@@ -196,6 +196,17 @@ function Get-Hash([string] $Path) {
 }
 
 # $Each is called before every file. What it throws ends the copy.
+# Why a file could not be copied, in words that everybody understands.
+function Get-CopyProblem($Exception) {
+    if ($Exception.Message -eq 'The copy is not identical to the original.') { return $Exception.Message }
+    switch ($Exception.HResult -band 0xFFFF) {
+        5 { return 'access was denied' }
+        { $_ -in 32, 33 } { return 'in use by another program' }
+        112 { return 'the target drive is full' }
+        default { return 'could not be copied' }
+    }
+}
+
 function Copy-Tree([string] $From, $Files, [string] $Folder, [string] $Inside, $Sums, [scriptblock] $Each) {
     $failed = New-Object Collections.Generic.List[object]
     $isFile = Test-Path -LiteralPath $From -PathType Leaf
@@ -213,7 +224,7 @@ function Copy-Tree([string] $From, $Files, [string] $Folder, [string] $Inside, $
             $Sums.Add("$before  $name")
         } catch {
             if ([IO.File]::Exists($target)) { [IO.File]::Delete($target) }
-            $failed.Add((New-LeftOut $plain $_.Exception.GetBaseException().Message))
+            $failed.Add((New-LeftOut $plain (Get-CopyProblem $_.Exception.GetBaseException())))
         }
     }
     return , $failed

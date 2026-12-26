@@ -1,6 +1,16 @@
 # The long work of "Move to Universal OS". It runs next to the window, which looks at $Shared:
 #   Stop       the window wants it to end         Error, Result, Finished   how it ended
 #   Urgent     folders to count first             Now, Done, Total          how far it is
+#   Trouble    where an error happened, for the log
+
+# Kind and place of an error for the log. Its message is left out, because names of files can be in it.
+function Get-Trouble($Problem) {
+    $record = $(if ($Problem -is [Management.Automation.ErrorRecord]) { $Problem } else { $null })
+    $inner = $(if ($record) { $record.Exception } else { $Problem }).GetBaseException()
+    if (-not $record -and $inner -is [Management.Automation.IContainsErrorRecord]) { $record = $inner.ErrorRecord }
+    $places = $(if ($record -and $record.ScriptStackTrace) { $record.ScriptStackTrace -split "`r?`n" -replace '^at (.+?), .*: line (\d+)$', '$1:$2' | Select-Object -First 5 })
+    return "$($inner.GetType().Name) 0x$($inner.HResult.ToString('X8')) $($inner.Data['Detail']) $($places -join ' < ')".Trim()
+}
 
 function Find-Thing([string] $MapFile) {
     $system = $env:SystemDrive

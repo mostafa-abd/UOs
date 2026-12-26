@@ -1,8 +1,9 @@
-# Shows every page of "Move to Universal OS" with a made-up computer, without opening a window:
-#   move-window.ps1 [-Pictures FOLDER] [-Pack FOLDER [-Disk]]
-# It writes the texts of each page, for tests/move-window.test.js, and pictures when asked to. With
-# -Pack it goes through the pages with their buttons instead, and packs two made-up files as a trial.
-param([string] $Pictures, [string] $Pack, [switch] $Disk)
+# Tries "Move to Universal OS" with a made-up computer. No window ever appears on the screen:
+#   move-window.ps1 [-Pictures FOLDER]        draws every page and writes its texts
+#   move-window.ps1 -Walk FOLDER              goes through all pages while sizes are still counted
+#   move-window.ps1 -Pack FOLDER [-Disk]      packs two made-up files as a trial
+# The last two use the real window with its timer, but far outside of every screen.
+param([string] $Pictures, [string] $Walk, [string] $Pack, [switch] $Disk)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -86,16 +87,125 @@ function Push-Button($Button) {
     $Button.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Button]::ClickEvent)))
 }
 
+# Lets the window do everything that waits, also what its timer wants.
+function Invoke-Waiting([int] $Milliseconds = 0) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $Window.Dispatcher.Invoke([Action] { }, [Windows.Threading.DispatcherPriority]::ApplicationIdle)
+        if ($Milliseconds) { Start-Sleep -Milliseconds 20 }
+    } while ($watch.ElapsedMilliseconds -lt $Milliseconds)
+}
+
 function Wait-For([scriptblock] $What) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
     while (-not (& $What)) {
         if ($watch.Elapsed.TotalSeconds -gt 60) { throw "This took too long: $What" }
-        Start-Sleep -Milliseconds 100
-        Update-Window
+        Invoke-Waiting 100
     }
 }
 
+# A message goes into a list here. Like a real box, it lets the window go on while it is open.
+$Boxes = New-Object Collections.Generic.List[string]
+function Show-Box([string] $Text) { $Boxes.Add($Text); Invoke-Waiting 700 }
+
+function Open-Hidden {
+    $Window.WindowStartupLocation = 'Manual'
+    $Window.Left = -32000; $Window.Top = -32000
+    $Window.ShowActivated = $false; $Window.ShowInTaskbar = $false
+    $Window.Show()
+    $Timer.Start()
+}
+
+function Close-Hidden {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $Timer.Stop()
+    Stop-Work
+    $Window.Close()
+    return $watch.ElapsedMilliseconds
+}
+
 New-MoveWindow
+if ($Walk) {
+    $LogFile = "$Walk\log.txt"
+    # Programs that nobody knows, and nothing counted yet, as on a real computer.
+    foreach ($id in 'app-1', 'app-2') {
+        $new = $programs[0].PSObject.Copy()
+        $new.Id = $id; $new.Name = $id; $new.Way = 'unknown'; $new.Target = $null; $new.SignIn = $null; $new.SignInNote = ''
+        $new.Bundle = [pscustomobject]@{ Data = @() }; $new.Copied = $id -eq 'app-1'
+        $State.Found.Programs += $new
+    }
+    $sizes = @{}
+    function Reset-Size {
+        foreach ($item in $State.Found.Programs) { $item.Sizes = $null }
+        foreach ($node in $State.Found.Files) { $node.Bytes = -1L }
+    }
+    # Counts slowly, so that every page is looked at while it goes on.
+    function Start-Counting {
+        Start-Work '$(foreach ($one in $Found.Programs + $Found.Files) {
+            if ($Shared.Stop) { return }
+            Start-Sleep -Milliseconds 1200
+            if ($one.PSObject.Properties["Bundle"]) { $one.Sizes = @() } else { $one.Bytes = 5MB }
+        })' @{ Found = $State.Found }
+    }
+    $been = New-Object Collections.Generic.List[string]
+    $still = 0
+    try {
+        # First while the programs are still looked for: only the language can be changed.
+        $found = $State.Found
+        $State.Found = $null
+        Show-Page
+        Open-Hidden
+        foreach ($again in 1, 2) { Push-Button $Language; Invoke-Waiting 350 }
+        $early = $Next.IsEnabled
+        $State.Found = $found
+
+        foreach ($tongue in 'en', 'ar') {
+            $State.Language = $tongue
+            foreach ($wait in 350, 0) {
+                $State.Page = 'Welcome'
+                Reset-Size
+                Start-Counting
+                Show-Page
+                foreach ($button in @($Next) * 4 + @($Back) * 4 + @($Next) * 4) {
+                    Push-Button $button
+                    Invoke-Waiting $wait
+                    if (@($State.Found.Programs | Where-Object { $null -eq $_.Sizes }).Count) { $still++ }
+                    $been.Add("$tongue $($State.Page)")
+                    foreach ($view in @($Views.Values)) {
+                        # Every answer of every row, and back again.
+                        if ($view.ContainsKey('Item')) { foreach ($answer in $view.Keep, $view.Data) { Push-Button $answer.Children[1]; Push-Button $answer.Children[0] } }
+                        elseif ($view.Answer) { Push-Button $view.Answer.Children[1]; Push-Button $view.Answer.Children[1] }
+                    }
+                    if ($State.Page -eq 'Programs') { $rows = $Views.Count }
+                }
+                foreach ($again in 1, 2) { Push-Button $Language; Invoke-Waiting $wait }
+            }
+        }
+        $calm = $Boxes.Count
+        # Now something goes wrong in the timer and in a button, again and again.
+        $real = ${function:Update-Window}
+        function Update-Window { throw 'C:\Users\Sam\secret.txt' }
+        Invoke-Waiting 700
+        function Update-Window { }
+        $loud = $Boxes.Count
+        function Step-Next { $empty = @{}; $empty.Nothing }
+        try { Push-Button $Next } catch { Show-Problem $_.Exception }
+        # And in the work next to the window. The start page says so, and offers to try again.
+        ${function:Update-Window} = $real
+        $State.Page = 'Welcome'; $State.Found = $null
+        $before = $Boxes.Count
+        Start-Work '$(function Read-Secret { throw "C:\Users\Sam\secret.txt" }; Read-Secret)' @{}
+        Wait-For { $Work.Handle.IsCompleted }
+        Update-Window
+        $failed = @{ Text = @(Get-Words $Root); Next = $Next.Content; Usable = $Next.IsEnabled; Boxes = $Boxes.Count - $before }
+        [Console]::Out.Write((ConvertTo-Json @{
+            Failed = $failed; Early = $early; Steps = $been; Still = $still; Rows = $rows; Calm = $calm; Loud = $loud; Boxes = $Boxes
+            Log = [IO.File]::ReadAllText($LogFile)
+        }))
+    } finally { $closed = Close-Hidden }
+    if ($closed -gt 3000) { throw "Closing took $closed ms." }
+    return
+}
 if ($Pack) {
     foreach ($name in 'one', 'two') {
         [void] [IO.Directory]::CreateDirectory("$Pack\$name")
@@ -108,9 +218,10 @@ if ($Pack) {
     $State.Open.Clear(); $State.SignIns.Clear()
     $State.Language = 'en'; $State.Target = "$Pack\target"; $State.Trial = $true; $State.Disk = [bool] $Disk
     [void] [IO.Directory]::CreateDirectory($State.Target)
-    Start-Counting
     try {
+        Start-Counting
         Show-Page
+        Open-Hidden
         Push-Button $Next
         Wait-For { $State.Found.Files[1].Bytes -gt 0 }
         $rows = $Views["$Pack\one"], $Views["$Pack\two"]
@@ -134,8 +245,9 @@ if ($Pack) {
             Push-Button $Back
             $first.Page = $State.Page
         }
+        $first.Boxes = $Boxes
         [Console]::Out.Write((ConvertTo-Json $first))
-    } finally { Stop-Work }
+    } finally { [void] (Close-Hidden) }
     return
 }
 $Window.Content = $null  # so that it can be drawn without a window

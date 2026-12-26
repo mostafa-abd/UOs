@@ -4,7 +4,8 @@
 
 .DESCRIPTION
 Started by "Move to Universal OS.cmd". It changes nothing in Windows, uses no network and writes only
-the package, to the place that was chosen.
+the package, to the place that was chosen. After a problem it adds a line to a log in the folder for
+temporary files. No name of a file is in that log.
 #>
 
 #Requires -Version 5.1
@@ -30,9 +31,15 @@ foreach ($one in $texts.PSObject.Properties) { $Arabic[$one.Name] = $one.Value }
 $State = @{
     Language = $(if ((Get-UICulture).Name -like 'ar*') { 'ar' } else { 'en' })
     Page = 'Welcome'; Found = $null; Open = @{}; SignIns = @{}
-    Trial = $false; Disk = $true; Target = $null; Error = $null; Done = $null
+    Trial = $false; Disk = $true; Target = $null; Error = $null; Done = $null; Running = $false; Failed = $false; Shown = ''
 }
 $Views = @{}     # path of a row -> the parts of it that change
+# Other parts that change. Every name is here from the start, because a missing one is an error.
+$Live = @{ Need = $null; Free = $null; Bar = $null; Now = $null; HowFar = $null }
+$Choice = @()    # the files as the summary showed them
+$Timer = $null
+$Telling = $false
+$LogFile = Join-Path ([IO.Path]::GetTempPath()) 'Move to Universal OS.log'
 $Shared = $null  # what the work next to the window and the window tell each other
 $Work = $null
 $Window = $null
@@ -59,14 +66,14 @@ function Get-SizeText([double] $Bytes) {
     return "$number $(T $unit)"
 }
 
-# Texts that come from the other files, some with a name or a size in them.
+# Texts of the other files, some with a name or a size in them. Nothing, when it is not one of them.
 function Get-KnownText([string] $Text) {
-    if ($State.Language -ne 'ar' -or $Arabic[$Text]) { return T $Text }
     foreach ($known in $Arabic.Keys) {
-        if ($known -notlike '*{0}*') { continue }
+        if ($known -eq $Text) { return T $known }
+        if ($known -notlike '*{0}*' -or $known.StartsWith('{')) { continue }
         $found = [regex]::Match($Text, '^' + ([regex]::Escape($known) -replace '\\\{\d}', '(.+)') + '$')
         if (-not $found.Success) { continue }
-        $words = $Arabic[$known]
+        $words = T $known
         for ($i = 1; $i -lt $found.Groups.Count; $i++) {
             $value = $found.Groups[$i].Value
             if ($value -match '^([\d.,]+) (GB|MB)$') { $value = "$($Matches[1]) $(T $Matches[2])" } else { $value = Get-Fixed $value }
@@ -74,7 +81,6 @@ function Get-KnownText([string] $Text) {
         }
         return $words
     }
-    return Get-Fixed $Text
 }
 
 # --- Parts of the window --------------------------------------------------------
@@ -134,11 +140,15 @@ $Look = @'
 
 $Colors = @{ soft = '#5A606C'; good = '#1E7B45'; ask = '#8A5300'; bad = '#B3261E'; text = '#1B1D22' }
 
-function Get-Brush([string] $Color) { (New-Object Windows.Media.BrushConverter).ConvertFromString($Color) }
-function Get-Edge([double] $Left, [double] $Top, [double] $Right, [double] $Bottom) { New-Object Windows.Thickness $Left, $Top, $Right, $Bottom }
+$Brushes = @{}
+function Get-Brush([string] $Color) {
+    if (-not $Brushes[$Color]) { $Brushes[$Color] = [Windows.Media.BrushConverter]::new().ConvertFromString($Color) }
+    return $Brushes[$Color]
+}
+function Get-Edge([double] $Left, [double] $Top, [double] $Right, [double] $Bottom) { [Windows.Thickness]::new($Left, $Top, $Right, $Bottom) }
 
 function New-Text([string] $Text, [double] $Size = 14, [string] $Color = 'text', [bool] $Bold = $false, $Margin = 0) {
-    $block = New-Object Windows.Controls.TextBlock
+    $block = [Windows.Controls.TextBlock]::new()
     $block.Text = $Text; $block.FontSize = $Size; $block.TextWrapping = 'Wrap'
     $block.Foreground = Get-Brush $Colors[$Color]
     if ($Bold) { $block.FontWeight = 'SemiBold' }
@@ -148,7 +158,7 @@ function New-Text([string] $Text, [double] $Size = 14, [string] $Color = 'text',
 
 # A handler finds what it is about in $this.Tag.
 function New-Button([string] $Text, [string] $Style, $Tag, [scriptblock] $Click, [string] $Spoken) {
-    $button = New-Object Windows.Controls.Button
+    $button = [Windows.Controls.Button]::new()
     $button.Content = $Text; $button.Style = $Root.Resources[$Style]; $button.Tag = $Tag
     if ($Spoken) { [Windows.Automation.AutomationProperties]::SetName($button, "$Text. $Spoken") }
     $button.Add_Click($Click)
@@ -156,7 +166,7 @@ function New-Button([string] $Text, [string] $Style, $Tag, [scriptblock] $Click,
 }
 
 function New-Stack([string] $Orientation = 'Vertical', $Children, $Margin = 0) {
-    $stack = New-Object Windows.Controls.StackPanel
+    $stack = [Windows.Controls.StackPanel]::new()
     $stack.Orientation = $Orientation; $stack.Margin = $Margin
     foreach ($child in $Children) { [void] $stack.Children.Add($child) }
     return $stack
@@ -164,10 +174,10 @@ function New-Stack([string] $Orientation = 'Vertical', $Children, $Margin = 0) {
 
 # Two parts in one line. The first one takes the room that is left.
 function New-Line($Wide, $Narrow, $Margin = 0) {
-    $line = New-Object Windows.Controls.Grid
+    $line = [Windows.Controls.Grid]::new()
     $line.Margin = $Margin
-    $first = New-Object Windows.Controls.ColumnDefinition
-    $second = New-Object Windows.Controls.ColumnDefinition
+    $first = [Windows.Controls.ColumnDefinition]::new()
+    $second = [Windows.Controls.ColumnDefinition]::new()
     $second.Width = [Windows.GridLength]::Auto
     $line.ColumnDefinitions.Add($first); $line.ColumnDefinitions.Add($second)
     [Windows.Controls.Grid]::SetColumn($Narrow, 1)
@@ -177,7 +187,7 @@ function New-Line($Wide, $Narrow, $Margin = 0) {
 }
 
 function New-Card($Content, [string] $Back = '#FFFFFF', [string] $Border = '#DDE1E8') {
-    $card = New-Object Windows.Controls.Border
+    $card = [Windows.Controls.Border]::new()
     $card.Background = Get-Brush $Back; $card.BorderBrush = Get-Brush $Border
     $card.BorderThickness = 1; $card.CornerRadius = 10
     $card.Padding = Get-Edge 18 14 18 14; $card.Margin = Get-Edge 0 0 0 12
@@ -214,7 +224,7 @@ function Open-Place([string] $Path) {
 function Start-Work([string] $Code, [hashtable] $Values) {
     Stop-Work
     $script:Shared = [hashtable]::Synchronized(@{
-        Stop = $false; Finished = $false; Error = $null; Result = $null; Now = ''; Done = 0L; Total = 0L
+        Stop = $false; Finished = $false; Error = $null; Trouble = ''; Result = $null; Now = ''; Done = 0L; Total = 0L
         Counted = $false; Urgent = [Collections.Queue]::Synchronized((New-Object Collections.Queue))
     })
     $space = [runspacefactory]::CreateRunspace()
@@ -231,7 +241,7 @@ Set-StrictMode -Version Latest
 try {
     foreach (`$file in `$Files) { . `$file }
     `$Shared.Result = $Code
-} catch { `$Shared.Error = "`$(`$_.Exception.GetBaseException().Message)" }
+} catch { `$Shared.Trouble = Get-Trouble `$_; `$Shared.Error = "`$(`$_.Exception.GetBaseException().Message)" }
 `$Shared.Finished = `$true
 "@)
     $script:Work = @{ Shell = $shell; Space = $space; Handle = $shell.BeginInvoke() }
@@ -240,11 +250,14 @@ try {
 function Stop-Work {
     if (-not $Work) { return }
     $Shared.Stop = $true
+    # Counting can be cut off at any point. Writing ends by itself, because it cleans up first.
+    if (-not $Shared.Finished) { $Work.Shell.Stop() }
     try { [void] $Work.Shell.EndInvoke($Work.Handle) } catch { }
     $Work.Shell.Dispose(); $Work.Space.Dispose()
     $script:Work = $null
 }
 
+function Start-Looking { Start-Work 'Find-Thing $MapFile' @{ MapFile = $MapFile } }
 function Start-Counting { Start-Work 'Measure-Thing $Found $Shared' @{ Found = $State.Found } }
 
 # --- Page: welcome --------------------------------------------------------------
@@ -262,7 +275,9 @@ function Show-Welcome {
         $number++
         New-Text "$number.  $line" 15 'text' $false (Get-Edge 0 4 0 4)
     })))
-    if (-not $State.Found) {
+    if ($State.Failed) {
+        Add-Body (New-Text (T 'Your programs and files could not be read. Select "Try again".') 14 'bad' $true)
+    } elseif (-not $State.Found) {
         $bar = New-Object Windows.Controls.ProgressBar
         $bar.IsIndeterminate = $true; $bar.Height = 6; $bar.Margin = Get-Edge 0 8 0 8
         Add-Body $bar
@@ -281,7 +296,7 @@ function Get-NodeName($Node) {
 }
 
 function New-NodeRow($Node, [int] $Depth) {
-    $view = @{ Node = $Node; Answer = $null }
+    $view = @{ Node = $Node; Answer = $null; Counted = $Node.Bytes -ge 0 }
     $name = New-Text (Get-NodeName $Node) 14 'text' ($Depth -eq 0)
     $under = New-Text '' 12 'soft'
     if ($Depth -eq 0) {
@@ -296,7 +311,7 @@ function New-NodeRow($Node, [int] $Depth) {
     $arrow.Width = 30; $arrow.VerticalAlignment = 'Top'
     if (-not $Node.Folder) { $arrow.Visibility = 'Hidden' }
     $view.Arrow = $arrow
-    $start = New-Object Windows.Controls.DockPanel
+    $start = [Windows.Controls.DockPanel]::new()
     [void] $start.Children.Add($arrow); [void] $start.Children.Add($left)
 
     if ($Node.Kind -eq 'program') {
@@ -405,7 +420,8 @@ function Show-Files {
 # --- Page: programs -------------------------------------------------------------
 
 function Get-WayText($Item) {
-    $name = Get-Fixed $(if ($Arabic[$Item.Target]) { T $Item.Target } else { $Item.Target })
+    # A program that nobody knows has no target.
+    $name = Get-Fixed (T "$($Item.Target)")
     switch ($Item.Way) {
         'linux' { return T 'On Universal OS: {0}, the Linux version' $name }
         'wine' { return T 'On Universal OS: the same Windows version' }
@@ -428,7 +444,7 @@ function New-ProgramRow($Item) {
     $second = New-Stack 'Vertical' @((New-Text (T 'Include its data') 12 'soft'), $data) (Get-Edge 18 0 0 0)
     # A program without data of its own has nothing to ask about.
     if (-not @($Item.Bundle.Data).Count) { $second.Visibility = 'Hidden' }
-    $view = @{ Item = $Item; Why = $why; Keep = $keep; Data = $data }
+    $view = @{ Item = $Item; Why = $why; Keep = $keep; Data = $data; Counted = $null -ne $Item.Sizes }
     $Views["program:$($Item.Id)"] = $view
     Update-ProgramView $view
     $line = New-Line $left (New-Stack 'Horizontal' @($first, $second) (Get-Edge 16 0 0 0))
@@ -471,7 +487,7 @@ function Get-SignInBrowser { @($State.Found.Programs | Where-Object { $_.Id -in 
 
 # The newest file that the extension of this browser put into the downloads.
 function Find-SignInFile([string] $Id) {
-    $folder = @($State.Found.Files | Where-Object { $_.To -eq '~/Downloads' })[0]
+    $folder = $State.Found.Files | Where-Object { $_.To -eq '~/Downloads' } | Select-Object -First 1
     if (-not $folder) { return }
     Get-ChildItem -LiteralPath $folder.Path -Filter "$Id*.uosmove" -File -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -match "^$Id( \(\d+\))?\.uosmove$" -and (Test-SignInFile $_.FullName) } |
@@ -557,11 +573,18 @@ function Show-SignIns {
 
 function Get-Choice { @(Get-FileChoice $State.Found.Files $State.Found.Owned $State.Found.Personal) }
 
-function Get-FreeSpace([string] $Path) { (New-Object IO.DriveInfo $Path.Substring(0, 2)).AvailableFreeSpace }
+# A drive can be pulled out at any moment. Then there is no space on it.
+function Get-FreeSpace([string] $Path) {
+    try { (New-Object IO.DriveInfo $Path.Substring(0, 2)).AvailableFreeSpace } catch { 0L }
+}
 
 function Get-Target {
-    [IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady -and $_.DriveType -in 'Fixed', 'Removable' -and $_.DriveFormat -ne 'FAT32' } |
-        ForEach-Object { [pscustomobject]@{ Path = $_.Name; Free = $_.AvailableFreeSpace; Windows = $_.Name.StartsWith($State.Found.System) } }
+    foreach ($drive in [IO.DriveInfo]::GetDrives()) {
+        try {
+            if (-not $drive.IsReady -or $drive.DriveType -notin 'Fixed', 'Removable' -or $drive.DriveFormat -eq 'FAT32') { continue }
+            [pscustomobject]@{ Path = $drive.Name; Free = $drive.AvailableFreeSpace; Windows = $drive.Name.StartsWith($State.Found.System) }
+        } catch { continue }
+    }
 }
 
 function New-List([string] $Title, [string] $Color, [string] $More, $Lines) {
@@ -592,13 +615,13 @@ function Get-PlaceBytes($Choice, [bool] $Trial) {
 }
 
 function Update-Need {
-    if ($State.Page -ne 'Summary' -or -not $Views.Need) { return }
-    $sum, $open = Get-PlaceBytes $Views.Choice $State.Trial
-    $Views.Need.Text = $(if ($open) { T 'Required so far: {0}. The calculation is still in progress.' (Get-SizeText ($sum + $Spare)) } else { T 'Required: {0}' (Get-SizeText ($sum + $Spare)) })
+    if ($State.Page -ne 'Summary' -or -not $Live.Need) { return }
+    $sum, $open = Get-PlaceBytes $Choice $State.Trial
+    $Live.Need.Text = $(if ($open) { T 'Required so far: {0}. The calculation is still in progress.' (Get-SizeText ($sum + $Spare)) } else { T 'Required: {0}' (Get-SizeText ($sum + $Spare)) })
     $free = Get-FreeSpace $State.Target
     $enough = $free -ge $sum + $Spare
-    $Views.Free.Text = $(if ($enough) { T 'Available: {0}' (Get-SizeText $free) } else { T 'Available: {0}. This is not sufficient.' (Get-SizeText $free) })
-    $Views.Free.Foreground = Get-Brush $Colors[$(if ($enough) { 'good' } else { 'bad' })]
+    $Live.Free.Text = $(if ($enough) { T 'Available: {0}' (Get-SizeText $free) } else { T 'Available: {0}. This is not sufficient.' (Get-SizeText $free) })
+    $Live.Free.Foreground = Get-Brush $Colors[$(if ($enough) { 'good' } else { 'bad' })]
     $Next.IsEnabled = $enough
 }
 
@@ -614,14 +637,14 @@ function New-Radio([string] $Text, [string] $More, [bool] $On, [scriptblock] $Cl
 function Show-Summary {
     $found = $State.Found
     $choice = Get-Choice
-    $Views.Choice = $choice
+    $script:Choice = $choice
     Add-Title (T 'Review your choices') (T 'You can go back and change every choice. Nothing has been written yet.')
 
     # Where it goes, and whether it is a trial.
     $targets = @(Get-Target)
     if (-not $State.Target) {
         $best = $targets | Sort-Object Windows, @{ Expression = 'Free'; Descending = $true } | Select-Object -First 1
-        $State.Target = $best.Path
+        $State.Target = $(if ($best) { $best.Path } else { "$($State.Found.System)\" })
     }
     $box = New-Object Windows.Controls.ComboBox
     $box.Padding = 7; $box.MinWidth = 320
@@ -634,14 +657,14 @@ function Show-Summary {
         if ($entry.Path -eq $State.Target) { $box.SelectedItem = $one }
     }
     [Windows.Automation.AutomationProperties]::SetName($box, (T 'Location of the package'))
-    $box.Add_SelectionChanged({ $State.Target = $this.SelectedItem.Tag; Update-Need })
+    $box.Add_SelectionChanged({ if ($this.SelectedItem) { $State.Target = $this.SelectedItem.Tag; Update-Need } })
     $folder = New-Button (T 'Choose another folder') 'Base' $null {
         $dialog = New-Object Windows.Forms.FolderBrowserDialog
         if ($dialog.ShowDialog() -eq 'OK' -and $dialog.SelectedPath -match '^[A-Za-z]:\\') { $State.Target = $dialog.SelectedPath; Show-Page }
     }
     $folder.Margin = Get-Edge 10 0 0 0
-    $Views.Need = New-Text '' 14 'text' $true (Get-Edge 0 10 0 0)
-    $Views.Free = New-Text '' 14 'good'
+    $Live.Need = New-Text '' 14 'text' $true (Get-Edge 0 10 0 0)
+    $Live.Free = New-Text '' 14 'good'
     $real = New-Radio (T 'The actual move') (T 'Your files remain in place and are transferred from there. The package contains only programs and sign-ins.') (-not $State.Trial) { $State.Trial = $false; Show-Page }
     $trial = New-Radio (T 'A trial') (T 'The files that you chose to keep are also copied, so that you can test everything in a virtual machine.') $State.Trial { $State.Trial = $true; Show-Page }
     $parts = @((New-Text (T 'What is the purpose of this package?') 16 'text' $true), $real, $trial)
@@ -654,7 +677,7 @@ function Show-Summary {
     }
     $parts += New-Text (T 'Location of the package') 16 'text' $true (Get-Edge 0 10 0 6)
     $parts += New-Stack 'Horizontal' @($box, $folder)
-    $parts += $Views.Need, $Views.Free
+    $parts += $Live.Need, $Live.Free
     Add-Body (New-Card (New-Stack 'Vertical' $parts))
 
     $path = { param($Node) "$(Get-Fixed $Node.Path)  ($(Get-SizeText $Node.Bytes))" }
@@ -685,9 +708,8 @@ function Get-DiskFile([string] $Folder) {
 }
 
 function Start-Writing {
-    $choice = $Views.Choice
     $move = @{
-        Programs = $State.Found.Programs; Files = $choice; SignIns = $State.SignIns; System = $State.Found.System
+        Programs = $State.Found.Programs; Files = $Choice; SignIns = $State.SignIns; System = $State.Found.System
         User = $State.Found.User; Folder = (Join-Path $State.Target $PackageName); Trial = $State.Trial
     }
     $disk = $(if ($State.Trial -and $State.Disk) { Get-DiskFile $State.Target } else { '' })
@@ -700,24 +722,24 @@ function Show-Writing {
     Add-Title (T 'The package is being created') (T 'Every copy is read again and compared with the original. You can continue to use the computer, but keep the programs that you transfer closed.')
     $bar = New-Object Windows.Controls.ProgressBar
     $bar.Height = 14; $bar.IsIndeterminate = $true
-    $Views.Bar = $bar
-    $Views.Now = New-Text '' 13 'soft'
-    $Views.Now.TextWrapping = 'NoWrap'; $Views.Now.TextTrimming = 'CharacterEllipsis'
-    $Views.Now.FlowDirection = 'LeftToRight'
-    if ($State.Language -eq 'ar') { $Views.Now.TextAlignment = 'Right' }
-    $Views.HowFar = New-Text (T 'The required space is being calculated.') 15 'text' $true (Get-Edge 0 12 0 2)
-    Add-Body (New-Card (New-Stack 'Vertical' @($bar, $Views.HowFar, $Views.Now)))
+    $Live.Bar = $bar
+    $Live.Now = New-Text '' 13 'soft'
+    $Live.Now.TextWrapping = 'NoWrap'; $Live.Now.TextTrimming = 'CharacterEllipsis'
+    $Live.Now.FlowDirection = 'LeftToRight'
+    if ($State.Language -eq 'ar') { $Live.Now.TextAlignment = 'Right' }
+    $Live.HowFar = New-Text (T 'The required space is being calculated.') 15 'text' $true (Get-Edge 0 12 0 2)
+    Add-Body (New-Card (New-Stack 'Vertical' @($bar, $Live.HowFar, $Live.Now)))
     Update-Writing
 }
 
 function Update-Writing {
-    if ($State.Page -ne 'Writing' -or -not $Views.Bar -or -not $Shared) { return }
-    $Views.Now.Text = $Shared.Now
-    if ($Shared.Stop) { $Views.HowFar.Text = T 'The process is stopping, and the incomplete package is being removed.' }
+    if ($State.Page -ne 'Writing' -or -not $Live.Bar -or -not $Shared) { return }
+    $Live.Now.Text = $Shared.Now
+    if ($Shared.Stop) { $Live.HowFar.Text = T 'The process is stopping, and the incomplete package is being removed.' }
     elseif ($Shared.Total -gt 0) {
-        $Views.Bar.IsIndeterminate = $false
-        $Views.Bar.Value = [Math]::Min(100, 100 * $Shared.Done / $Shared.Total)
-        $Views.HowFar.Text = T '{0} of {1}' (Get-SizeText $Shared.Done) (Get-SizeText $Shared.Total)
+        $Live.Bar.IsIndeterminate = $false
+        $Live.Bar.Value = [Math]::Min(100, 100 * $Shared.Done / $Shared.Total)
+        $Live.HowFar.Text = T '{0} of {1}' (Get-SizeText $Shared.Done) (Get-SizeText $Shared.Total)
     }
 }
 
@@ -725,7 +747,7 @@ function Show-End {
     if ($State.Error) {
         Add-Title (T 'The package was not created') (T 'Windows and your files remain unchanged.')
         $parts = @(New-Text (Get-KnownText $State.Error) 15 'bad' $true)
-        if ($State.Error -like 'Close these programs first*') {
+        if ($State.Running) {
             $parts += New-Text (T 'Some programs continue to run after their window is closed. Right-click the icon of the program next to the clock and choose to exit it. Then try again.') 14 'text' $false (Get-Edge 0 8 0 0)
         }
         Add-Body (New-Card (New-Stack 'Vertical' $parts))
@@ -746,12 +768,35 @@ function Show-End {
 
 # --- The window -----------------------------------------------------------------
 
-function Show-Message([string] $Text) { [void] [Windows.MessageBox]::Show($Text, (T 'Move to Universal OS')) }
+function Show-Box([string] $Text) { [void] [Windows.MessageBox]::Show($Window, $Text, (T 'Move to Universal OS')) }
+
+# One box at a time. The timer rests meanwhile, because it would go on behind the box.
+function Show-Message([string] $Text) {
+    if ($Telling) { return }
+    $script:Telling = $true
+    if ($Timer) { $Timer.Stop() }
+    try { Show-Box $Text }
+    finally {
+        $script:Telling = $false
+        if ($Timer) { $Timer.Start() }
+    }
+}
+
+# For the makers: where it happened, and nothing about the person or the files.
+function Add-Log([string] $Trouble) {
+    try { [IO.File]::AppendAllText($LogFile, "$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))  $Trouble`r`n") } catch { }
+}
+
+function Show-Problem($Exception) {
+    Add-Log (Get-Trouble $Exception)
+    Show-Message (T 'An unexpected problem occurred. Windows and your files were not changed. If it occurs again, close this window and open it again.')
+}
 
 function Show-Page {
     $place = $(if ($State.Shown -eq $State.Page) { $Scroll.VerticalOffset } else { 0 })
     $State.Shown = $State.Page
     $Views.Clear()
+    foreach ($name in @($Live.Keys)) { $Live[$name] = $null }
     $Body.Children.Clear()
     $isArabic = $State.Language -eq 'ar'
     $Root.FlowDirection = $(if ($isArabic) { 'RightToLeft' } else { 'LeftToRight' })
@@ -781,9 +826,9 @@ function Show-Page {
         'Summary' { T 'Create the package' }
         'Writing' { T 'Stop' }
         'End' { if ($State.Error) { T 'Try again' } else { T 'Close' } }
-        default { T 'Next' }
+        default { if ($State.Failed) { T 'Try again' } else { T 'Next' } }
     }
-    if ($State.Page -ne 'Summary') { $Next.IsEnabled = [bool] $State.Found }
+    if ($State.Page -ne 'Summary') { $Next.IsEnabled = $State.Failed -or [bool] $State.Found }
     $Foot.Text = $(if ($State.Page -eq 'End' -and -not $State.Error) { '' } else { T 'Nothing in Windows is changed.' })
     $Scroll.ScrollToVerticalOffset($place)
 }
@@ -795,6 +840,7 @@ function Set-Page([string] $Page) {
 }
 
 function Step-Next {
+    if ($State.Failed) { $State.Failed = $false; Start-Looking; Show-Page; return }
     switch ($State.Page) {
         'Summary' { Start-Writing }
         'Writing' { $Shared.Stop = $true; $Next.IsEnabled = $false }
@@ -812,16 +858,25 @@ function Step-Back {
 function Update-Window {
     if (-not $Work) { return }
     if ($Shared.Finished) {
-        $result = $Shared.Result; $problem = $Shared.Error
+        $result = $Shared.Result; $problem = $Shared.Error; $trouble = $Shared.Trouble
         Stop-Work
         if ($State.Page -eq 'Writing') {
             if ($problem -eq 'Stopped.') { Start-Counting; $State.Page = 'Summary' }
-            else { $State.Error = $problem; $State.Done = $result; $State.Page = 'End' }
+            else {
+                $State.Done = $result; $State.Page = 'End'; $State.Error = $null
+                $State.Running = "$problem" -like 'Close these programs first*'
+                if ($problem) {
+                    $State.Error = $problem
+                    if (-not (Get-KnownText $problem)) {
+                        Add-Log $trouble
+                        $State.Error = 'The package could not be created because of an unexpected problem.'
+                    }
+                }
+            }
             Show-Page
         } elseif (-not $State.Found) {
-            if ($problem) { throw $problem }
-            $State.Found = $result
-            Start-Counting
+            $State.Failed = [bool] $problem
+            if ($problem) { Add-Log $trouble } else { $State.Found = $result; Start-Counting }
             Show-Page
         }
         return
@@ -829,7 +884,7 @@ function Update-Window {
     if ($State.Page -eq 'Writing') { Update-Writing; return }
     if ($State.Page -eq 'Summary') { Update-Need; return }
     foreach ($view in @($Views.Values)) {
-        if ($view -isnot [hashtable] -or $view.Counted) { continue }
+        if ($view.Counted) { continue }
         $known = $(if ($view.ContainsKey('Node')) { $view.Node.Bytes -ge 0 } else { $null -ne $view.Item.Sizes })
         if (-not $known) { continue }
         $view.Counted = $true
@@ -837,25 +892,19 @@ function Update-Window {
     }
 }
 
+# The window with everything that it listens to. Open-MoveWindow shows it.
 function New-MoveWindow {
     $script:Window = [Windows.Markup.XamlReader]::Parse($Look)
     foreach ($name in 'Root', 'Language', 'Steps', 'Scroll', 'Body', 'Next', 'Back', 'Foot') {
         Set-Variable -Scope Script -Name $name -Value $Window.FindName($name)
     }
-    $State.Shown = ''
     $Language.Add_Click({ $State.Language = $(if ($State.Language -eq 'ar') { 'en' } else { 'ar' }); Show-Page })
     $Next.Add_Click({ Step-Next })
     $Back.Add_Click({ Step-Back })
-}
-
-if ($NoShow) { return }
-
-try {
-    New-MoveWindow
     $Window.Dispatcher.Add_UnhandledException({
         param($From, $What)
         $What.Handled = $true
-        Show-Message (T 'An error occurred: {0}' $What.Exception.GetBaseException().Message)
+        Show-Problem $What.Exception
     })
     $Window.Add_Closing({
         param($From, $What)
@@ -863,14 +912,23 @@ try {
         $What.Cancel = $true
         Show-Message (T 'The package is still being created. Select Stop first.')
     })
+    $script:Timer = New-Object Windows.Threading.DispatcherTimer
+    $Timer.Interval = [TimeSpan]::FromMilliseconds(300)
+    $Timer.Add_Tick({ Update-Window })
+}
+
+if ($NoShow) { return }
+
+try {
+    New-MoveWindow
     Show-Page
-    Start-Work 'Find-Thing $MapFile' @{ MapFile = $MapFile }
-    $timer = New-Object Windows.Threading.DispatcherTimer
-    $timer.Interval = [TimeSpan]::FromMilliseconds(300)
-    $timer.Add_Tick({ Update-Window })
-    $timer.Start()
+    Start-Looking
+    $Timer.Start()
     [void] $Window.ShowDialog()
-    $timer.Stop()
 } catch {
-    [void] [Windows.MessageBox]::Show("Move to Universal OS`n`n$($_.Exception.GetBaseException().Message)")
-} finally { Stop-Work }
+    Add-Log (Get-Trouble $_)
+    [void] [Windows.MessageBox]::Show((T 'The program could not start. Nothing was changed.'), (T 'Move to Universal OS'))
+} finally {
+    if ($Timer) { $Timer.Stop() }
+    Stop-Work
+}

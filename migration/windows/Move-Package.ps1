@@ -183,7 +183,11 @@ function Invoke-MoveDisk([string] $Action, [string] $File, [int] $Megabytes) {
     try {
         try { Start-Process @options } catch { throw 'Windows did not grant permission to create a virtual disk.' }
         $result = [IO.File]::ReadAllText($answer)
-        if ($result -notmatch '^ok ?([A-Z]:)?$') { throw "The virtual disk could not be used. $result" }
+        if ($result -notmatch '^ok ?([A-Z]:)?$') {
+            $problem = New-Object InvalidOperationException 'The virtual disk could not be used.'
+            $problem.Data['Detail'] = $result
+            throw $problem
+        }
         return $Matches[1]
     } finally { [IO.File]::Delete($answer) }
 }

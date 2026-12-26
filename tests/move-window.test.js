@@ -92,12 +92,49 @@ test('every page is there in both languages', options, () => {
   assert.equal(pages['7-end-en'].filter((text) => text.startsWith('-  ')).length, 3);
 });
 
+test('all pages work while sizes are still counted, and a problem is told calmly', options, () => {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'uos-window-')));
+  try {
+    const walk = show('-Walk', root);
+    assert.equal(walk.Early, false, 'Next has to wait for the programs');
+    const way = ['Files', 'Programs', 'Sign-ins', 'Summary', 'Sign-ins', 'Programs', 'Files'];
+    const pages = [...way, 'Welcome', 'Files', 'Programs', 'Sign-ins', 'Summary'];
+    const expected = ['en', 'ar'].flatMap((language) =>
+      [...pages, ...pages].map((page) => `${language} ${page}`),
+    );
+    assert.deepEqual(walk.Steps, expected);
+    assert.ok(walk.Still > 20, `only ${walk.Still} pages while it was counting`);
+    assert.equal(walk.Rows, 11, 'every program has its row, also the unknown ones');
+    // Nothing went wrong so far. Then the timer failed twice, but there was one box at a time.
+    assert.deepEqual(walk.Boxes.slice(0, walk.Calm), []);
+    assert.ok(walk.Loud >= 1 && walk.Boxes.length > walk.Loud);
+    // A failed search has its own page with a way to go on, and no box.
+    assert.deepEqual([walk.Failed.Boxes, walk.Failed.Usable], [0, true]);
+    assert.equal(walk.Failed.Next, arabic['Try again']);
+    const told = arabic['Your programs and files could not be read. Select "Try again".'];
+    assert.ok(walk.Failed.Text.includes(told));
+    for (const text of walk.Boxes) assert.equal(text, walk.Boxes[0]);
+    assert.ok(Object.values(arabic).includes(walk.Boxes[0]), 'only a text of the window is shown');
+    assert.match(walk.Log, /RuntimeException 0x[0-9A-F]{8}/);
+    assert.match(walk.Log, /PropertyNotFoundException 0x[0-9A-F]{8}\s+Step-Next:\d+/);
+    assert.match(
+      walk.Log,
+      /RuntimeException 0x[0-9A-F]{8} +Read-Secret:\d+/,
+      'work next to the window',
+    );
+    assert.doesNotMatch(walk.Log, /secret|Users|[A-Z]:\\/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('the buttons lead from the choice to a finished package', options, () => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'uos-window-')));
   try {
     const done = show('-Pack', root);
     assert.deepEqual(done.Seen, ['less than 1 MB, kept', 'less than 1 MB, stays behind', 1]);
     assert.deepEqual([done.Error, done.Files, done.Page], [null, 1, 'Summary']);
+    assert.deepEqual(done.Boxes, []);
     assert.match(done.Again, /already contains a package/);
     const move = JSON.parse(readFileSync(join(done.Folder, 'move.json'), 'utf8'));
     assert.deepEqual(

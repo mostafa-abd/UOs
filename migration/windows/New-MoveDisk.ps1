@@ -90,6 +90,8 @@ try {
         try { Close-DiskFile $File } catch { try { [void] (Dismount-DiskImage -ImagePath $File) } catch { } }
         [IO.File]::Delete($File)
     }
-    [IO.File]::WriteAllText($Answer, "$($why.Exception.GetBaseException().Message)")
+    # Goes to a log, so there is no name of a file in it.
+    $inner = $why.Exception.GetBaseException()
+    [IO.File]::WriteAllText($Answer, "disk:$($why.InvocationInfo.ScriptLineNumber) $($inner.GetType().Name) 0x$($inner.HResult.ToString('X8'))")
     exit 1
 }

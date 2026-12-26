@@ -15,7 +15,7 @@ import { addContextMenu, showContextMenu } from '../shell/context-menu.js';
 import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { layerIsOpen } from '../shell/overlays.js';
-import { getActive, renderWindow, sizeWindow, windows } from '../shell/windows.js';
+import { getActive, openWindow, renderWindow, sizeWindow, windows } from '../shell/windows.js';
 import { convertBody, convertTitle, initConvert } from './calculator-convert.js';
 import {
   initProgram,
@@ -320,7 +320,8 @@ export const calculator = {
         draw();
         notify('calculator', 'The history is empty', `${old.length} results were removed.`, {
           actions: [['undo', 'Undo']],
-          act() {
+          act(name) {
+            if (name !== 'undo') return openWindow('calculator');
             setPref('calcHistory', [...prefs.calcHistory, ...old].slice(0, MOST_HISTORY));
             draw();
           },

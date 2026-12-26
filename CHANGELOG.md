@@ -45,7 +45,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A start menu that is black like the start-up screen, with Universal OS, Windows and one page for everything else.
 - A lock that the compositor itself keeps: no window and no key gets past it, on any display, also when the program that asks for the password dies. Not tried on a computer yet.
 - In an installed system: a password that also opens the disk, a screen that is locked with it, and updates that keep the version from before.
-- Messages opens the services that people use, such as Google Messages for SMS, WhatsApp and Telegram, each in a window of its own. The invented conversations are gone.
+- **Messages** has the text messages of your linked phone: read, search, write, and answer from the notification. WhatsApp, Telegram and other services open beside its list, on their own official pages, with the number of new messages and the last line. You choose which ones stay awake. Not tried with a real phone yet.
 - Force Quit ends real programs that hang: Linux apps, Windows programs, Android and the browser. `Ctrl` `Shift` `Esc` opens it too.
 - The desktop asks before an app records the screen, and the menu bar shows it as long as one does, with a way to stop it.
 - Android is started only by the helper of the system, with fixed folders, and its data is separate from the home folder.
@@ -96,7 +96,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Forgot your PIN? Type your password on the locked screen and choose a new one. Pages say what only a person who manages the computer can change.
 - Open locked folders are always in the backup, encrypted. Printing, sharing and other added parts keep running after going back a version. The question about files with the same name shows the full names.
 - **Files** can have several windows, each with its own tabs, and opens with a start page: folders, favourites, recent files and disks. Select None and Invert Selection are in the Edit menu. Aliases work on USB sticks and other disks, and an ISO or IMG file opens as a disk with a double click.
-- One window for opening and saving in all apps, with favourites, recent folders, search and a new folder. The same Share menu is everywhere, also in Quick Look, and it can send to Notes.
+- One window for opening and saving in the built-in apps, in apps from Flathub, in browsers and in GTK programs, with favourites, recent folders, search and a new folder. The same Share menu is everywhere, also in Quick Look, and it can send to Notes, as a text message through your phone, and to the messengers that you use.
 - Drag files, pictures and texts between Files, the desktop and other apps. Not tried on a real computer yet.
 - **Calendar**: places, notes, links, several reminders, own calendars, repeats that end, changing one event of a row, .ics files, and invitations by mail.
 - **Internet Accounts.** Add an account once and use it in Mail, Calendar and Contacts, also without a network. It works with CalDAV and CardDAV servers. Google is only for Mail for now, with an app password, and Microsoft does not work yet.
@@ -107,10 +107,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Correction.** Wrong Arabic and English words can be put right while you write. It is off at first, under Keyboard › Text Replacements and Correction.
 - **Emoji** in 3D, with all of Unicode 18.
 - **Mouse and touchpad.** You choose what a right click is. Two fingers sideways, or the side buttons of a mouse, go back and forward. Not tried on a real computer yet.
-- One panel for fonts in Notes, Sticky Notes and the Text Editor. The menu **Services** does something with marked text or files: search, look up, translate, note, mail, speak, count, compress.
+- One panel for fonts in Notes, Sticky Notes, Text Editor, Mail, the Terminal, Drawing, and for text on pictures. The menu **Services** does something with marked text or files: search, look up, translate, note, mail, speak, count, compress.
 - **Installing.** Join a Wi-Fi network while installing, and the new system keeps it. Updates and drivers can come before the first start. A check says whether the computer fits, also as a small tool for Windows.
 - **The next Debian.** The system can move to the next big version of Debian by itself when it is ready, and goes back if something fails.
 - When the page of the desktop stops by itself, it comes back within seconds, and the programs that are open stay open.
+- **Tags.** Files and folders can have several tags, with names and colors of your own. Choose which ones are in the sidebar.
+- **Show Desktop** clears the windows of installed apps too, and brings all of them back as they were. The app switcher and the preview over the dock show a picture of each window.
+- **Tabs** in Notes, Mail, Photos and the Terminal, which come back after a restart. The Terminal is a new one: each tab has its own shell, and it asks before it closes something that is still running.
+- **Notes on your phone**, through a mail account for iPhone, iPad and Mac, or through Nextcloud. This is off until you switch it on, and locked notes never leave the computer. Not tried with a real account yet.
+- **Spelling.** Wrong words get a red line in the built-in apps, in the languages of your keyboards. Right-click one for suggestions, or to add it to your own words. The Dictionary explains many words without the internet.
+- **Sound Check** finds out why you hear nothing or why others do not hear you, tests your microphone, and can undo what it changed. Not tried with real sound hardware yet.
+- Before a downloaded program opens for the first time, you see where it came from, and who made it if its signature says so. AppImages open with a double click, after a question.
 - **Reports of problems.** When the desktop had a problem, you can make a report. It is shown whole before you send it, and nothing is sent by itself.
 - Software Update has a page of its own: what is new, the history, a pause, and the way back to the version before. Every release has to pass a test that fills a virtual computer like a person would, updates it, cuts its power in the middle, and looks for everything again.
 
@@ -130,6 +137,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Messages of the built-in apps appear above the windows, and Enter answers a question with the blue button.
 - A desktop that is hidden, such as that of another person, does not turn off the displays.
 - Programs that do not come from Flathub, such as Tables, are told whether the desktop is light or dark. The portal, which answers such questions, refused them.
+- Drawing no longer stops reacting to clicks.
+- The marks of Find in the Text Editor are in the right place in an Arabic interface.
+- When the language file cannot be read, the desktop stays in English instead of asking for it again and again.
 
 ## [0.1.0] - 2026-12-22
 

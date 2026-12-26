@@ -50,13 +50,14 @@ The numbers come from [a test that really opens the apps](docs/app-tests.md) eve
 
 ![Mission Control with windows of the system and of installed apps](docs/images/mission-control.jpg)
 
-- **Windows:** Mission Control, several desktops, Stage Manager, tiling at the edges, full screen, tabs, and an app switcher
-- **Files:** tabs and several windows, tags, Trash, drag and drop between apps, undo, own icons for folders, and copies that show their progress and can pause. ZIP, RAR and 7z archives, with a password if you like. USB sticks, external disks, discs and ISO files open by themselves, with an eject button. FAT32, exFAT, NTFS, ext4 and encrypted (LUKS) disks were tried in a virtual computer
+- **Windows:** Mission Control, several desktops, Stage Manager, tiling at the edges, full screen, tabs, an app switcher with a picture of each window, and Show Desktop
+- **Files:** tabs and several windows, tags with names and colors of your own, one window to open and save in most apps, Trash, drag and drop between apps, undo, own icons for folders, and copies that show their progress and can pause. ZIP, RAR and 7z archives, with a password if you like. USB sticks, external disks, discs and ISO files open by themselves, with an eject button. FAT32, exFAT, NTFS, ext4 and encrypted (LUKS) disks were tried in a virtual computer
 - **Office:** documents, tables, slides and PDF that open and save the files of Word, Excel and PowerPoint, also in Arabic. [What works and what is missing](docs/office.md) is written down, and a program asks before it would lose a part of your file.
 - **Code:** [ucode](docs/code-editor.md) looks and works like VS Code, shows Arabic in code correctly, and used about a third of the memory of VS Code when we measured both. It is in the Store.
 - **Finding things:** one search for apps, the Store, settings, and the names and words inside your files. It also answers sums, units and currencies. An Apps view, and Quick Look with the space bar
 - **Pictures and recordings** of the screen, a window or an area, with tools to draw on them
-- **Your day:** calendars with invitations and reminders, contacts, mail, and notes with pictures and checklists. Accounts with CalDAV and CardDAV servers keep calendars and contacts the same on your other devices
+- **Your day:** calendars with invitations and reminders, contacts, mail, and notes with pictures and checklists. Accounts with CalDAV and CardDAV servers keep calendars and contacts the same on your other devices, and notes can go to your phone through a mail account or Nextcloud
+- **Messages:** the text messages of your linked phone, with WhatsApp, Telegram and others beside the list on their own official pages. Written, and waiting for a test with a real phone
 - **Drawing and music:** paint with brushes, shapes, text and layers, and play your songs by album, artist, genre or playlist
 - **Automations:** several steps with one press, or at a time, in a Wi-Fi network or with a low battery
 - **Phones and other computers:** files, messages, calls, notifications and a shared clipboard, over Wi-Fi, Bluetooth or a cable. Written, and waiting for a test with a real phone
@@ -66,8 +67,9 @@ The numbers come from [a test that really opens the apps](docs/app-tests.md) eve
 - **Resource Saver:** apps that you do not see sleep, give back a part of their memory, and wake up when you need them
 - **Dock and menu bar:** keep any app, file or folder in the dock, full menus for the built-in apps, Control Center, widgets, messages where you want them, and a monitor for processor, memory and temperature
 - **Your look:** light and dark, any theme color, glass from clear to tinted, icon styles, 3D emoji, and your own picture as the wallpaper
-- **Arabic everywhere,** from right to left, also while installing and on the locked screen, with a correction for words while you write
+- **Arabic everywhere,** from right to left, also while installing and on the locked screen, with a correction for words while you write, a red line under wrong ones, and a dictionary that needs no internet
 - **Familiar keys:** [shortcuts](docs/shortcuts.md) like on a Mac or like on Windows, and every shortcut, key and extra mouse button can be changed
+- **Sound Check** finds out why you hear nothing or why others do not hear you, and tests your microphone. Not tried with real sound hardware yet
 - **Drivers:** one page shows every part of the computer, finds what is missing and fixes it. If a new driver breaks the start, the old one comes back
 
 Stage Manager and tabs work with the built-in apps today. Windows of installed apps are in the dock, the app switcher, the menu bar and, as cards with their icon, in Mission Control.
@@ -85,6 +87,7 @@ Files, Archives, Browser (Brave), Office, Mail, Calendar, Contacts, Reminders, N
 - A browser that blocks ads and trackers from the start
 - Linux apps in sandboxes, and a private space for each Windows installer. You choose which folders an app may reach
 - One page for all saved passwords, behind your password or PIN
+- Before a downloaded program opens for the first time, you see where it came from, and who made it if its signature says so
 - A firewall that refuses connections from outside, AppArmor on, and no remote login
 - System updates that install by themselves and keep earlier versions to go back to. Signed updates of Universal OS itself are built and tried on a small test system, and start with the first release
 - No telemetry

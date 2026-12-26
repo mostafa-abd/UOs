@@ -12,6 +12,7 @@ use crate::run::{run, words_of, Answer};
 use crate::warden;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 const TEST_PAGE: &str = "/usr/share/cups/data/default-testpage.pdf";
@@ -294,7 +295,9 @@ fn preview(wish: &Value) -> Answer<Value> {
     let file = paper::pdf(wish)?;
     let count = words_of("pdfinfo", &[&file.path.to_string_lossy()], 20).lines().find_map(|line| line.strip_prefix("Pages:")?.trim().parse::<u32>().ok());
     let page = wish["page"].as_u64().unwrap_or(1).clamp(1, 9999).to_string();
-    let start = paper::scratch()?.join("page");
+    // Two windows can ask at the same time.
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    let start = paper::scratch()?.join(format!("page-{}", COUNT.fetch_add(1, Ordering::Relaxed)));
     let made = run("pdftoppm", &["-png", "-r", "60", "-f", &page, "-l", &page, "-singlefile", &file.path.to_string_lossy(), &start.to_string_lossy()], 30);
     let picture = start.with_extension("png");
     let bytes = made.ok().and_then(|_| std::fs::read(&picture).ok());
@@ -325,7 +328,8 @@ fn save(pdf: &Path, title: &str, folder: &str) -> Answer<PathBuf> {
     let name = name.trim_start_matches('.');
     let name = if name.to_lowercase().ends_with(".pdf") { name.to_owned() } else { format!("{name}.pdf") };
     let place = files::free(&folder, files::good_name(&name)?);
-    std::fs::copy(pdf, &place).map_err(files::why)?;
+    // Half a file on a full disk helps nobody.
+    std::fs::copy(pdf, &place).inspect_err(|_| drop(std::fs::remove_file(&place))).map_err(files::why)?;
     Ok(place)
 }
 

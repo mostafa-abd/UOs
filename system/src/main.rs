@@ -96,6 +96,7 @@ mod mail;
 mod maps;
 mod mixer;
 mod monitor;
+mod moving;
 mod notes;
 mod network;
 mod notices;
@@ -317,6 +318,7 @@ impl System {
                 self.browser.allow(is_wanted && flag(0), is_wanted && flag(1));
                 Ok(Value::Null)
             }
+            _ if name.starts_with("move.") => moving::call(name, args),
             _ if name.starts_with("passwords.") => passwords::call(name, args),
             _ if name.starts_with("takes.") => takes::call(name, args),
             "calendar.read" => contacts::read_file(text(0)),
@@ -1085,6 +1087,8 @@ fn main() {
     let news = Arc::clone(&system);
     std::thread::spawn(move || disks::listen(move |value| news.browser.event("disks", &value)));
     std::thread::spawn(servers::start);
+    let news = Arc::clone(&system);
+    std::thread::spawn(move || moving::listen(|value| news.browser.event("move", &value)));
     let news = Arc::clone(&system);
     std::thread::spawn(move || wine::listen(|value| news.browser.event("wine", &value)));
     let news = Arc::clone(&system);

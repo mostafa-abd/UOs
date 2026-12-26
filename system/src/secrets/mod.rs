@@ -6,7 +6,7 @@
 pub mod aes;
 pub mod brave;
 pub mod service;
-mod sqlite;
+pub mod sqlite;
 
 use crate::files::{home, why};
 use crate::owner;

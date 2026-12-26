@@ -411,6 +411,18 @@ Before the questions about the disk, the installer says whether the computer fit
 - The key of Brave is given only to the program in `/opt/brave.com/`. Every other secret can be read by every program of the same person that may use the bus, as with other stores of this kind.
 - System Settings › Passwords gets only names (`system/src/passwords.rs`). The logins of Brave are read from its own files with a small reader for SQLite, and never written there, except to change their key once. A password is shown after the password or the PIN of the account, which then counts for two minutes or until the screen is locked. A copied one stays out of the history of the clipboard.
 
+### Moving from Windows
+
+The app "Bring Your Things" (`shell/src/apps/things.js`, bridge `system/src/moving/`) takes a folder "Universal OS Move", which "Move to Universal OS" made in Windows, and puts everything in place. It opens by itself once, on the first desktop that finds such a folder on any mounted disk, and is in System Settings after that.
+
+- **The package** is only read. Each path in it has to stay inside of it, links are refused, and each file is compared with its sha256 while it is copied.
+- **Nothing is overwritten.** What is there already gets "before-move" in its name. A file is written beside its place first and then renamed, so a power cut leaves a whole file or none. The state of each program is in `~/.local/share/universal-os/move/state.json`, and the work goes on after a new start of the desktop.
+- **Programs**: a table in `work.rs` says which Linux version takes the place of which program. Those from the Store come from Flathub. Chrome and Edge come from the servers of their makers, through the keeper (`browsers.rs` there), which only uses a key with the number that is written in it. Later updates come with those of the system. Any other program gets a Windows space of its own, with its folders and its part of the registry.
+- **States are true.** `ready` means that everything was compared, and that nobody has to look at it. Where only a person can see whether it works, the state is `ask` until that person says so.
+- **Sign-ins** come from a file `.uosmove`, which the extension for moving wrote and closed with a password. The bridge opens it in memory, starts the chosen browser without a window, gives it the cookies through a pipe, and asks it afterwards which ones it kept. Nothing of the content is written to a disk or a log. The person can delete the file when everything was looked at.
+- **Between browsers** bookmarks and history go through the interfaces of the browsers, after the password or the PIN of the account. Sign-ins only leave a browser through the extension, and passwords only through the export of the browser itself. Chrome and Edge let no other program put anything into their usual profile, so there the page says how to do it by hand.
+- **Files that stayed on the Windows drive** are copied, compared and written down in `kept.json` and `kept.sha256` in the same folder. `complete` in it is true only when nothing is left that nobody has decided about. The helper that erases the old partition reads this, and nothing in the bridge can erase it.
+
 ### Accounts
 
 - The first account has the desktop that starts with the computer. Everybody else has `universal-os-user@.service`, on a console of their own. The keeper starts it after the right password, shows that console and locks the others (`sessions.rs`). A second open desktop needs about as much memory as the first, so one that nobody has used yet ends at once. When a desktop cannot start, systemd gives up after five times and `universal-os-back@.service` shows the first one again, locked.

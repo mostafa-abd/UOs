@@ -12,9 +12,18 @@ if [ -s "$proxy" ]; then
   done < "$proxy"
 fi
 
+# Only the last list of this kind counts, so everything that is turned off is in one.
+off=
 # Two fingers sideways go back and forward, unless System Settings has turned it off.
 if [ -e "$HOME/.config/universal-os/no-swipe" ]; then
-  set -- --disable-features=TouchpadOverscrollHistoryNavigation "$@"
+  off=TouchpadOverscrollHistoryNavigation
+fi
+# Sites stay signed in when Brave closes, if the person wants that in "Bring Your Things".
+if [ -e "$HOME/.config/universal-os/stay-signed-in" ]; then
+  off="${off:+$off,}BraveCleanupSessionCookiesOnSessionRestore"
+fi
+if [ -n "$off" ]; then
+  set -- "--disable-features=$off" "$@"
 fi
 
 # What the start script of Brave tells it about itself. That script also stays in memory.

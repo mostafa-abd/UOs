@@ -100,6 +100,28 @@ pub fn offer_passwords(on: bool) -> io::Result<()> {
     Ok(())
 }
 
+/// "Continue where you left off", in the profile of the user. Without it, Brave ends every sign-in that
+/// a site made only for as long as the browser is open. Not while Brave is open, as above.
+pub fn go_on_where_it_stopped(on: bool) -> io::Result<()> {
+    if runs() {
+        return Err(io::Error::other("Close Brave first"));
+    }
+    go_on_in(&data().join("Default"), on)
+}
+
+fn go_on_in(profile: &Path, on: bool) -> io::Result<()> {
+    // The numbers of Brave: the last pages, and a new tab.
+    let (last, new_tab) = (1, 5);
+    let file = profile.join("Preferences");
+    let mut all = read(&fs::read_to_string(&file).unwrap_or_default());
+    if !all["session"].is_object() {
+        all["session"] = json!({});
+    }
+    all["session"]["restore_on_startup"] = if on { last } else { new_tab }.into();
+    fs::create_dir_all(profile)?;
+    replace(&file, &all.to_string())
+}
+
 /// Makes the profile of a web app, if there is none.
 pub fn begin_app(profile: &str, name: &str) -> io::Result<()> {
     let folder = data().join(profile);
@@ -149,6 +171,18 @@ pub fn prepare() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn brave_goes_on_where_it_stopped() {
+        let profile = std::env::temp_dir().join(format!("uos-go-on-{}", std::process::id()));
+        let now = || read(&fs::read_to_string(profile.join("Preferences")).unwrap());
+        go_on_in(&profile, true).unwrap();
+        assert_eq!(now(), json!({ "session": { "restore_on_startup": 1 } }));
+        fs::write(profile.join("Preferences"), r#"{"a":1,"session":{"b":2,"restore_on_startup":1}}"#).unwrap();
+        go_on_in(&profile, false).unwrap();
+        assert_eq!(now(), json!({ "a": 1, "session": { "b": 2, "restore_on_startup": 5 } }));
+        fs::remove_dir_all(profile).unwrap();
+    }
 
     #[test]
     fn the_shell_is_not_the_brave_of_the_user() {

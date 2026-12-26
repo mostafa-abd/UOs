@@ -553,17 +553,19 @@ fn from_shortcuts(drive: &Drive) -> Vec<Program> {
 fn from_folders(drive: &Drive, before: &HashSet<PathBuf>) -> Vec<Program> {
     let mut folders: Vec<PathBuf> = drive.installed().into_iter().filter(|folder| !before.contains(folder)).collect();
     folders.sort();
-    let program = |folder: PathBuf| {
-        let exes = drive.collect(&folder, ".exe", 3).into_iter().filter(|exe| {
-            let name = exe.file_stem().unwrap_or_default().to_string_lossy().to_lowercase();
-            !is_extra("", &exe.to_string_lossy()) && !["setup", "update", "crash", "helper"].iter().any(|word| name.contains(word))
-        });
-        let size = |exe: &PathBuf| drive.file(exe).and_then(|file| file.metadata().ok()).map_or(0, |about| about.len());
-        let exe = exes.max_by_key(size)?;
-        let name = drive.file(&exe).and_then(|file| Exe::new(file).name());
-        Some(Program::new(&name.unwrap_or_else(|| folder.file_name().unwrap_or_default().to_string_lossy().into()), &exe))
-    };
-    folders.into_iter().filter_map(program).collect()
+    folders.iter().filter_map(|folder| largest(drive, folder)).collect()
+}
+
+/// The biggest program in a folder, which is most likely the one that people open.
+fn largest(drive: &Drive, folder: &Path) -> Option<Program> {
+    let exes = drive.collect(folder, ".exe", 3).into_iter().filter(|exe| {
+        let name = exe.file_stem().unwrap_or_default().to_string_lossy().to_lowercase();
+        !is_extra("", &exe.to_string_lossy()) && !["setup", "update", "crash", "helper"].iter().any(|word| name.contains(word))
+    });
+    let size = |exe: &PathBuf| drive.file(exe).and_then(|file| file.metadata().ok()).map_or(0, |about| about.len());
+    let exe = exes.max_by_key(size)?;
+    let name = drive.file(&exe).and_then(|file| Exe::new(file).name());
+    Some(Program::new(&name.unwrap_or_else(|| folder.file_name().unwrap_or_default().to_string_lossy().into()), &exe))
 }
 
 fn read_programs(space: &Space) -> Vec<Program> {
@@ -1029,6 +1031,60 @@ pub fn install_loaded(program: &Loaded, id: &str) -> Answer<Value> {
         tell(json!({ "changed": true }));
     }
     done
+}
+
+/// What a program that moves here from Windows brings along.
+pub struct Brought {
+    /// Its folders on drive C, such as "Program Files/Editor".
+    pub folders: Vec<PathBuf>,
+    /// Its part of the registry, as a file for regedit.
+    pub registry: Option<Vec<u8>>,
+}
+
+/// Gives a program that comes from another computer a space of its own. `fill` puts its files on drive
+/// C, for the user of that name. Called again after a power cut, it goes on. Returns its id.
+pub fn adopt(id: &str, name: &str, fill: impl FnOnce(&Path, &str) -> Answer<Brought>) -> Answer<String> {
+    let space = Space::new(&format!("moved-{id}"))?;
+    let first = |programs: &[Program]| programs.first().map(|program| program.id.clone());
+    if let Some(done) = first(&read_programs(&space)) {
+        return Ok(done);
+    }
+    let _one = Work::begin("wine-run").map_err(|_| "Another Windows program is being installed. Finish that one first")?;
+    let _space = Work::begin(&format!("win-{}", space.name))?;
+    if !space.wine().join("drive_c/windows").is_dir() {
+        if apps::room() < SPACE_SIZE {
+            return Err("There is not enough free space".into());
+        }
+        space.prepare()?;
+    }
+    let drive = space.drive().ok_or("Wine could not make a space for this program")?;
+    let is_person = |path: &PathBuf| !path.ends_with("Public");
+    let user = drive.users().into_iter().find(is_person).and_then(|path| Some(path.file_name()?.to_str()?.to_owned()));
+    let brought = fill(&space.wine().join("drive_c"), &user.ok_or("Wine could not make a space for this program")?)?;
+    if let Some(registry) = &brought.registry {
+        let own = Path::new(APP).join("moved.reg");
+        let folder = space.wine().join("drive_c").join(APP);
+        fs::create_dir_all(&folder).and_then(|()| fs::write(folder.join("moved.reg"), registry)).map_err(|error| error.to_string())?;
+        let mut child = space.start(None, &["regedit".into(), "/S".into(), windows_path(&own)])?;
+        wait_quietly(&space, &mut child)?;
+        drive.delete(&own);
+        if !space.wait_until_quiet(60) {
+            space.stop();
+        }
+    }
+    let mut found: Vec<Program> = brought.folders.iter().filter_map(|folder| largest(&drive, folder)).collect();
+    // The name that the person knew it by in Windows.
+    if let Some(program) = found.first_mut() {
+        program.name = clean(name);
+    }
+    let programs = save(&space, found)?;
+    tell(json!({ "changed": true }));
+    first(&programs).ok_or_else(|| "The program itself was not found in what came along. Install it again".into())
+}
+
+/// Whether a program that moved here has its space.
+pub fn adopted(id: &str) -> Option<String> {
+    read_programs(&Space::new(&format!("moved-{id}")).ok()?).first().map(|program| program.id.clone())
 }
 
 /// Waits for an installer, but not for ever.

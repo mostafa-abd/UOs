@@ -17,8 +17,8 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::Path;
 use std::process::Command;
-use std::sync::atomic::Ordering;
-use std::sync::{Arc, Condvar, Mutex, Once};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, SystemTime};
 
 const TIME: Duration = Duration::from_secs(20);
@@ -29,6 +29,8 @@ const LARGEST_FAR: u64 = 12 << 20;
 /// So many pictures are kept, and unused ones for so long.
 const MOST_KEPT: usize = 6000;
 const LONGEST_KEPT: Duration = Duration::from_secs(120 * 86_400);
+/// After so many new pictures the oldest ones are looked for again.
+const TIDY_EACH: u64 = 500;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Way {
@@ -254,6 +256,11 @@ fn is_far(path: &str) -> bool {
     id.is_some_and(|id: u32| id >= disks::FAR)
 }
 
+/// The first picture after the start, and then again and again: a desktop can run for months.
+fn is_time_to_tidy(made: u64) -> bool {
+    made % TIDY_EACH == 0
+}
+
 /// Makes a small picture of a file, or finds the one that is kept. The answer is its path for the
 /// page. `large` ones have up to 512 points at each side, photos of phones 1024, the others 256.
 /// The picture of a file in a folder with a password is kept nowhere, so the answer is the picture.
@@ -281,10 +288,10 @@ pub fn thumb(path: &str, large: bool) -> Answer<Value> {
         return Err(NONE.into());
     }
     let _turn = Turn::wait();
-    static ONCE: Once = Once::new();
-    ONCE.call_once(|| {
+    static MADE: AtomicU64 = AtomicU64::new(0);
+    if is_time_to_tidy(MADE.fetch_add(1, Ordering::Relaxed)) {
         std::thread::spawn(|| ["large", "x-large", "xx-large"].iter().for_each(|name| tidy(&home().join(".cache/thumbnails").join(name), MOST_KEPT)));
-    });
+    }
     let picture = make(&full, way, size).ok_or(NONE)?;
     if is_secret {
         return Ok(files::data_address("image/png", &picture));
@@ -296,6 +303,11 @@ pub fn thumb(path: &str, large: bool) -> Answer<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_pictures_go_also_while_the_desktop_runs_for_long() {
+        assert_eq!((0..=1000).filter(|made| is_time_to_tidy(*made)).collect::<Vec<_>>(), [0, 500, 1000]);
+    }
 
     #[test]
     fn md5_is_right_for_every_length() {

@@ -42,6 +42,13 @@ export function foldersOf({ package: found, state }) {
 /** What is still on the old drive and stops the last step: nobody decided, or it cannot be read. */
 export const leftOf = ({ state }) => state?.kept?.left ?? [];
 
+/** How many names were too long for this system, and have a shorter form now. */
+export const shortenedOf = ({ state }) =>
+  Object.values(state?.items ?? {}).reduce(
+    (all, item) => all + (item.shortened ?? 0),
+    state?.kept?.shortened ?? 0,
+  );
+
 /** Whether the window for the last yes makes sense: Windows is still there, and nothing is missing. */
 export const mayRemoveWindows = ({ hasWindows, state }) =>
   Boolean(hasWindows && state?.kept?.complete && !state.busy);

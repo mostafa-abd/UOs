@@ -4,9 +4,11 @@
 
 use super::package::{files_at, open_plain, safe, sum_of, walk, Sums};
 use crate::files::why;
+use crate::long_name;
 use crate::run::Answer;
 use crate::safe::settle;
-use std::ffi::OsString;
+use ring::digest::{digest, SHA256};
+use std::collections::HashSet;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
@@ -34,11 +36,17 @@ pub fn room(folder: &Path) -> u64 {
     if is_known { about.f_bavail as u64 * about.f_frsize as u64 } else { 0 }
 }
 
-fn beside(path: &Path, before: &str, after: &str) -> PathBuf {
-    let mut name = OsString::from(before);
-    name.push(path.file_name().unwrap_or_default());
-    name.push(after);
-    path.with_file_name(name)
+/// The name of a copy until it is whole. It is short, also where the name itself is as long as it can
+/// be, and the same after a power cut.
+fn beside(path: &Path) -> PathBuf {
+    let sum = digest(&SHA256, path.file_name().unwrap_or_default().as_encoded_bytes());
+    path.with_file_name(format!(".universal-os-{}.moving", crate::sealed::hex(&sum.as_ref()[..8])))
+}
+
+/// The names in these paths that are too long for the disk, each of them once.
+pub fn long_names<'a>(paths: impl IntoIterator<Item = &'a Path>) -> HashSet<PathBuf> {
+    let is_long = |path: &&Path| path.file_name().is_some_and(|name| name.len() > long_name::MOST);
+    paths.into_iter().filter(|path| long_name::count(path) > 0).flat_map(|path| path.ancestors().filter(is_long).map(Path::to_owned)).collect()
 }
 
 fn exists(path: &Path) -> bool {
@@ -48,7 +56,7 @@ fn exists(path: &Path) -> bool {
 /// What the system itself keeps in the home folder. No package may change it.
 const OWN: [&str; 2] = [".config/universal-os", ".local/share/universal-os"];
 
-/// A place below the home folder. A link on the way could lead somewhere else, so there may be none.
+/// A place below the home folder, with names that fit on the disk. A link on the way could lead somewhere else, so there may be none.
 pub fn below(home: &Path, relative: &Path) -> Answer<PathBuf> {
     let relative = relative.to_str().and_then(safe).ok_or("This place cannot be used")?;
     if OWN.iter().any(|own| relative.starts_with(own) || Path::new(own).starts_with(&relative)) {
@@ -57,7 +65,7 @@ pub fn below(home: &Path, relative: &Path) -> Answer<PathBuf> {
     let mut place = home.to_owned();
     let mut parts = relative.components().peekable();
     while let Some(part) = parts.next() {
-        place.push(part);
+        place.push(long_name::fit(&part.as_os_str().to_string_lossy()).as_ref());
         if parts.peek().is_some() && place.symlink_metadata().is_ok_and(|about| !about.is_dir()) {
             return Err(format!("This is not a folder, so nothing can be put into it: {}", place.display()));
         }
@@ -79,7 +87,8 @@ pub fn set_aside(place: &Path) -> Answer<Option<PathBuf>> {
         return Ok(None);
     }
     let names = std::iter::once(".before-move".to_owned()).chain((2..).map(|count| format!(".before-move-{count}")));
-    let aside = names.map(|end| beside(place, "", &end)).find(|name| !exists(name)).ok_or("No unused name was found")?;
+    let name = place.file_name().unwrap_or_default().to_string_lossy();
+    let aside = names.map(|end| place.with_file_name(long_name::fit(&format!("{name}{end}")).as_ref())).find(|name| !exists(name)).ok_or("No unused name was found")?;
     fs::rename(place, &aside).map_err(why)?;
     settle(place.parent().unwrap_or(place));
     Ok(Some(aside))
@@ -124,7 +133,7 @@ fn copy(from: &Path, to: &Path, wanted: Option<&str>, on_bytes: &mut dyn FnMut(u
 
 /// Whether a folder or file has exactly these files, all of them right.
 fn is_same(place: &Path, files: &[(PathBuf, String)]) -> bool {
-    let is_right = |(path, sum): &(PathBuf, String)| sum_at(&within(place, path)).as_ref() == Some(sum);
+    let is_right = |(path, sum): &(PathBuf, String)| sum_at(&within(place, &long_name::fit_path(path))).as_ref() == Some(sum);
     exists(place) && !files.is_empty() && files.iter().all(is_right)
 }
 
@@ -154,17 +163,26 @@ fn within(base: &Path, path: &Path) -> PathBuf {
     if path.as_os_str().is_empty() { base.to_owned() } else { base.join(path) }
 }
 
-/// It takes its place as a whole, a folder or a file. Returns where the things are that were there
-/// before.
-pub fn put(source: &Source, to: &Path, on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<Option<PathBuf>> {
+/// What came of it when something took its place.
+#[derive(Debug, Default, PartialEq)]
+pub struct Put {
+    /// Where the things are that were there before.
+    pub aside: Option<PathBuf>,
+    /// So many names were too long.
+    pub shortened: usize,
+}
+
+/// It takes its place as a whole, a folder or a file.
+pub fn put(source: &Source, to: &Path, on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<Put> {
     let files = source.files()?;
     let from = source.root.join(source.part);
     let is_folder = from.is_dir();
+    let mut done = Put { aside: None, shortened: long_names(files.iter().map(|(path, _)| path.as_path())).len() };
     if is_same(to, &files) || (is_folder && files.is_empty() && to.is_dir()) {
-        return Ok(None);
+        return Ok(done);
     }
     let size: u64 = files.iter().filter_map(|(path, _)| within(&from, path).metadata().ok()).map(|about| about.len()).sum();
-    let new = beside(to, ".", ".moving");
+    let new = beside(to);
     let has = files_at(&new, Path::new("")).map_or(0, |files| files.iter().map(|(_, size)| size).sum::<u64>());
     if room(to) < size.saturating_sub(has) + RESERVE {
         return Err(FULL.into());
@@ -174,7 +192,7 @@ pub fn put(source: &Source, to: &Path, on_bytes: &mut dyn FnMut(u64) -> bool) ->
         make_folder(&new)?;
     }
     for (path, sum) in &files {
-        let target = within(&new, path);
+        let target = within(&new, &long_name::fit_path(path));
         // From before a power cut.
         if sum_at(&target).as_ref() == Some(sum) {
             continue;
@@ -183,10 +201,10 @@ pub fn put(source: &Source, to: &Path, on_bytes: &mut dyn FnMut(u64) -> bool) ->
         copy(&within(&from, path), &target, Some(sum), on_bytes)?;
     }
     settle(&new);
-    let aside = set_aside(to)?;
+    done.aside = set_aside(to)?;
     fs::rename(&new, to).map_err(why)?;
     settle(to.parent().unwrap_or(to));
-    Ok(aside)
+    Ok(done)
 }
 
 /// Makes the programs of a folder ones that can be started.
@@ -214,7 +232,7 @@ pub fn put_file(from: &Path, to: &Path, wanted: Option<&str>, on_bytes: &mut dyn
         return Err(FULL.into());
     }
     make_folder(to.parent().unwrap_or(to))?;
-    let new = beside(to, ".", ".moving");
+    let new = beside(to);
     let sum = copy(from, &new, wanted, on_bytes)?;
     let aside = set_aside(to)?;
     fs::rename(&new, to).map_err(why)?;
@@ -232,7 +250,7 @@ pub fn put_with(to: &Path, size: u64, wanted: &str, write: &mut dyn FnMut(&mut d
         return Err(FULL.into());
     }
     make_folder(to.parent().unwrap_or(to))?;
-    let new = beside(to, ".", ".moving");
+    let new = beside(to);
     let _ = fs::remove_file(&new);
     let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new).map_err(why)?;
     let done = write(&mut |part| file.write_all(part).map_err(why)).and_then(|()| file.sync_all().map_err(why)).and_then(|()| {
@@ -295,15 +313,15 @@ pub mod tests {
         let to = made.home().join(".config/a");
         fs::create_dir_all(&to).unwrap();
         fs::write(to.join("own"), "mine").unwrap();
-        let aside = put(&at(&package, &sums, "data/a/1"), &to, &mut go).unwrap().unwrap();
+        let aside = put(&at(&package, &sums, "data/a/1"), &to, &mut go).unwrap().aside.unwrap();
         assert_eq!(fs::read_to_string(aside.join("own")).unwrap(), "mine");
         assert_eq!(fs::read_to_string(to.join("in/two")).unwrap(), "22");
         assert_eq!(to.join("one").metadata().unwrap().permissions().mode() & 0o777, 0o600);
         // A second time there is nothing to do, and nothing is set aside again.
-        assert_eq!(put(&at(&package, &sums, "data/a/1"), &to, &mut go).unwrap(), None);
+        assert_eq!(put(&at(&package, &sums, "data/a/1"), &to, &mut go).unwrap(), Put::default());
         // Another change of the person gets a name of its own.
         fs::write(to.join("one"), "changed").unwrap();
-        let second = put(&at(&package, &sums, "data/a/1"), &to, &mut go).unwrap().unwrap();
+        let second = put(&at(&package, &sums, "data/a/1"), &to, &mut go).unwrap().aside.unwrap();
         assert!(second != aside && fs::read_to_string(second.join("one")).unwrap() == "changed");
     }
 
@@ -313,9 +331,9 @@ pub mod tests {
         let to = made.home().join(".x/settings");
         fs::create_dir_all(to.parent().unwrap()).unwrap();
         fs::write(&to, "old").unwrap();
-        let aside = put(&at(&package, &sums, "data/a/2/file.txt"), &to, &mut go).unwrap().unwrap();
+        let aside = put(&at(&package, &sums, "data/a/2/file.txt"), &to, &mut go).unwrap().aside.unwrap();
         assert_eq!((fs::read_to_string(&to).unwrap().as_str(), fs::read_to_string(aside).unwrap().as_str()), ("text", "old"));
-        assert_eq!(put(&at(&package, &sums, "data/a/2/file.txt"), &to, &mut go).unwrap(), None);
+        assert_eq!(put(&at(&package, &sums, "data/a/2/file.txt"), &to, &mut go).unwrap(), Put::default());
         // From an old drive there are no checksums, and the copy is compared with what is there.
         let old = Source { root: &made.0, part: Path::new("old"), sums: None };
         assert!(put(&old, &made.home().join("x"), &mut go).is_err());
@@ -334,8 +352,10 @@ pub mod tests {
         assert!(put(&at(&package, &sums, "data/a/1"), &to, &mut stop).is_err());
         assert!(!to.exists());
         // Half a file has the name of a whole one.
-        fs::create_dir_all(made.home().join(".a.moving/in")).unwrap();
-        fs::write(made.home().join(".a.moving/in/two"), "2").unwrap();
+        let half = fs::read_dir(made.home()).unwrap().next().unwrap().unwrap().path();
+        assert_eq!(half, beside(&to));
+        fs::create_dir_all(half.join("in")).unwrap();
+        fs::write(half.join("in/two"), "2").unwrap();
         put(&at(&package, &sums, "data/a/1"), &to, &mut go).unwrap();
         assert_eq!(fs::read_to_string(to.join("in/two")).unwrap(), "22");
         assert_eq!(fs::read_dir(made.home()).unwrap().count(), 1);
@@ -351,6 +371,43 @@ pub mod tests {
         fs::remove_file(package.root.join("data/a/1/in/two")).unwrap();
         symlink("/etc/passwd", package.root.join("data/a/1/in/two")).unwrap();
         assert!(put(&at(&package, &sums, "data/a/1"), &to, &mut go).is_err() && !to.exists());
+    }
+
+    /// 129 letters of a real name, in 239 bytes.
+    pub const LONG: &str = "محاضرات الفصل الدراسي الأول لمادة تاريخ العمارة الإسلامية مع شرح مفصل للأمثلة والصور والخرائط التي عرضها الأستاذ في القاعة الكبرى";
+
+    /// 250 letters. Windows allows this name, and here it is far too long.
+    pub fn long() -> String {
+        format!("{LONG} {}", LONG.chars().take(120).collect::<String>())
+    }
+
+    #[test]
+    fn long_names_get_a_short_form() {
+        let made = Made::new("long", &json!({ "version": 1 }), &[]);
+        let home = made.home();
+        // A name that just fits leaves no room for more.
+        let most = format!("{}{}", LONG, "س".repeat((250 - LONG.len()) / 2));
+        assert!((248..=250).contains(&most.len()));
+        let from = made.0.join("from");
+        fs::write(&from, "new").unwrap();
+        let to = below(&home, &Path::new("Videos").join(&most)).unwrap();
+        for text in ["one", "two"] {
+            put_file(&from, &to, None, &mut go).unwrap();
+            fs::write(&to, text).unwrap();
+        }
+        let (_, aside) = put_file(&from, &to, None, &mut go).unwrap();
+        assert!(aside.unwrap().to_str().unwrap().ends_with(".before-move-2"));
+        assert_eq!(fs::read_dir(home.join("Videos")).unwrap().count(), 3);
+        put_with(&home.join(&most), 3, &sum_at(&from).unwrap(), &mut |out| out(b"new")).unwrap();
+        // One that does not fit, as a folder and as a file.
+        let long = long();
+        assert!(long.chars().count() == 250 && fs::write(home.join(&long), "x").is_err());
+        let place = below(&home, &Path::new(&long).join(format!("{long}.mp4"))).unwrap();
+        put_file(&from, &place, None, &mut go).unwrap();
+        assert_eq!(place.extension().unwrap(), "mp4");
+        assert_eq!(place, home.join(long_name::fit(&long).as_ref()).join(long_name::fit(&format!("{long}.mp4")).as_ref()));
+        let (one, two) = (Path::new(&long).join("a"), Path::new(&long).join(&long));
+        assert_eq!(long_names([one.as_path(), &two, Path::new("a/b")]).len(), 2);
     }
 
     #[test]

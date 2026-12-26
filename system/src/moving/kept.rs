@@ -11,12 +11,15 @@
 //!                                                               person left out or what Windows locked for one computer
 //!     "programs": [{ "id", "name", "state", "why", "signins" }],  "ready", "ask" or "no", and "waiting" when it is not here yet;
 //!                                                               "signins" is "none", "waiting" or "ready"
+//!     "shortened": 0,                                           names that were too long, see long_name.rs. "to" and
+//!                                                               the list have them as they are here
 //!     "complete": false }                                       true only when nothing is missing
 //! kept.sha256 beside it: "<sha256>  <path below the home folder>", as sha256sum writes it.
 
 use super::package::{is_in, open_plain, windows_parts, Kept, Package};
 use super::place;
 use crate::files::{home, why};
+use crate::long_name;
 use crate::run::Answer;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -362,6 +365,7 @@ fn run(package: &Package, places: &Move, now: &str, tell: &mut dyn FnMut(&Value)
     let (mut paths, mut left): (Vec<Value>, Vec<(String, String)>) = (Vec::new(), Vec::new());
     let mut decided: Vec<Vec<String>> = Vec::new();
     let mut is_stopped = false;
+    let mut long = HashSet::new();
     for kept in &package.files {
         let Some((drive, parts)) = windows_parts(&kept.from).filter(|(drive, _)| *drive == package.drive) else { continue };
         decided.push(parts.clone());
@@ -378,7 +382,7 @@ fn run(package: &Package, places: &Move, now: &str, tell: &mut dyn FnMut(&Value)
             Some(path) => Ok(path),
             None => on_drive().inspect(|_| { from_old.insert(&kept.from); }),
         };
-        let mut entry = json!({ "from": windows_name(drive, &parts), "to": format!("~/{}", to.display()), "files": 0, "bytes": 0, "moved": false });
+        let mut entry = json!({ "from": windows_name(drive, &parts), "to": format!("~/{}", long_name::fit_path(to).display()), "files": 0, "bytes": 0, "moved": false });
         let start = match start {
             Ok(start) => start,
             // Windows had nothing to pack: all that is in this folder has an entry of its own.
@@ -405,7 +409,9 @@ fn run(package: &Package, places: &Move, now: &str, tell: &mut dyn FnMut(&Value)
             let relative = if rest.as_os_str().is_empty() { to.clone() } else { to.join(rest) };
             let target = base.clone().and_then(|_| place::below(places.home, &relative));
             let done = target.and_then(|target| {
-                let name = relative.to_str().filter(|name| !name.contains('\n')).ok_or("This name cannot be used here")?;
+                long.extend(place::long_names([relative.as_path()]));
+                let short = long_name::fit_path(&relative);
+                let name = short.to_str().filter(|name| !name.contains('\n')).ok_or("This name cannot be used here")?;
                 let (from, there) = (file.metadata().map_err(why)?, target.symlink_metadata().ok());
                 let is_known = known.contains_key(name)
                     && there.is_some_and(|there| there.is_file() && there.len() == from.len() && there.modified().ok() == from.modified().ok());
@@ -477,7 +483,7 @@ fn run(package: &Package, places: &Move, now: &str, tell: &mut dyn FnMut(&Value)
     let complete = !is_stopped && places.old.is_some() && left.is_empty() && all_moved;
     let result = json!({
         "version": 1, "made": now, "partition": { "drive": package.drive.to_string(), "serial": package.serial }, "list": "kept.sha256",
-        "paths": paths, "left": left.iter().map(|(from, why)| json!({ "from": from, "why": why })).collect::<Vec<_>>(), "given": given, "known": package.known.iter().map(|(from, why)| json!({ "from": from, "why": why })).collect::<Vec<_>>(), "programs": places.programs, "full": is_full, "complete": complete,
+        "paths": paths, "left": left.iter().map(|(from, why)| json!({ "from": from, "why": why })).collect::<Vec<_>>(), "given": given, "known": package.known.iter().map(|(from, why)| json!({ "from": from, "why": why })).collect::<Vec<_>>(), "programs": places.programs, "full": is_full, "shortened": long.len(), "complete": complete,
     });
     crate::safe::write(&note, result.to_string().as_bytes(), 0o600).map_err(why)?;
     Ok(result)
@@ -551,6 +557,7 @@ pub fn changed() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::super::package::tests::Made;
+    use super::super::place::tests::long;
     use super::*;
     use std::os::unix::fs::symlink;
 
@@ -707,6 +714,22 @@ mod tests {
         // It is only known after the files were counted.
         assert_eq!((&view["files"][0]["bytes"], &view["files"][1]["bytes"]), (&json!(0), &json!(5)));
         assert_eq!(round.run()["paths"][0]["bytes"], "Outer/a".len());
+    }
+
+    /// Windows allows names that no disk of a test takes, so here only the new place has one.
+    #[test]
+    fn a_name_that_is_too_long_is_shortened_and_counted() {
+        let long = long();
+        let entries = json!([entry("Short", true, Some(&format!("Videos/{long}"))), entry("file.mp4", true, Some(&format!("{long}.mp4")))]);
+        let round = Round::new("long-place", entries, &[], &["Short/a", "Short/b", "file.mp4"]);
+        let result = round.run();
+        assert_eq!((names(&result["left"]), &result["complete"], &result["shortened"]), (vec![], &json!(true), &json!(2)));
+        // The keeper looks at the places that the note and the list name.
+        let list = fs::read_to_string(round.made.0.join("note/kept.sha256")).unwrap();
+        assert!(list.lines().count() == 3 && look_again(&round.made.home(), &list).is_empty());
+        let to = result["paths"][1]["to"].as_str().unwrap();
+        assert!(to.ends_with(".mp4") && round.made.home().join(&to[2..]).is_file());
+        run(&round.package(), &Move { home: &round.made.home(), folder: &round.made.0.join("note"), old: Some(round.old.clone()), waiting: Vec::new(), programs: Value::Null }, "now", &mut |_| panic!("nothing is copied twice")).unwrap();
     }
 
     fn made(name: &str) -> (Made, Package) {

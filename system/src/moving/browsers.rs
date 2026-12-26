@@ -543,7 +543,7 @@ fn put_site_data_in(locked: &Locked, source: &str, folder: &str, profile: &Path)
                 return Err("This browser already contains data of websites, and it stays as it is".into());
             }
             for (item, rest) in &items {
-                locked.put(item, &if rest.as_os_str().is_empty() { new.clone() } else { new.join(rest) })?;
+                locked.put(item, &if rest.as_os_str().is_empty() { new.clone() } else { new.join(crate::long_name::fit_path(rest)) })?;
             }
             crate::safe::write(&mark, b"", 0o600).and_then(|()| fs::rename(&new, &place)).map_err(why)?;
             crate::safe::settle(profile);

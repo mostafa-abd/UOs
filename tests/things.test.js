@@ -13,6 +13,7 @@ import {
   opens,
   passwordWay,
   resultOf,
+  shortenedOf,
   sampleBrowsers,
   sampleThings,
   savers,
@@ -140,6 +141,12 @@ test('Windows can be removed only when nothing is missing', () => {
   assert.ok(mayRemoveWindows(all(true, false)));
   assert.ok(!mayRemoveWindows(all(false, false)) && !mayRemoveWindows(all(true, true)));
   assert.ok(!mayRemoveWindows(all(true, false, false)) && !mayRemoveWindows({}));
+});
+
+test('names that were too long are counted for programs and files together', () => {
+  const items = { a: { shortened: 2 }, b: {} };
+  assert.equal(shortenedOf({ state: { items, kept: { shortened: 1 } } }), 3);
+  assert.equal(shortenedOf({}), 0);
 });
 
 test('the password from Windows is asked for only while it helps', () => {

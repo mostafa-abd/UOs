@@ -545,7 +545,7 @@ impl Package {
             })
         });
         let files = self.files.iter().filter(|file| file.keep).map(|file| {
-            let to = file.to.as_ref().map(|to| format!("~/{}", to.display()));
+            let to = file.to.as_ref().map(|to| format!("~/{}", crate::long_name::fit_path(to).display()));
             let (bytes, count) = if self.has_inner(file) { (0, 0) } else { (file.bytes, file.count) };
             json!({ "from": file.from, "to": to, "bytes": bytes, "count": count, "place": if file.inside.is_some() { "package" } else { "stays" } })
         });

@@ -90,6 +90,7 @@ mod keyboard;
 mod keys;
 mod labels;
 mod lock;
+mod long_name;
 mod lookup;
 mod looks;
 mod mail;

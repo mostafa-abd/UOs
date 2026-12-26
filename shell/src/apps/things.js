@@ -20,6 +20,7 @@ import {
   opens,
   passwordWay,
   resultOf,
+  shortenedOf,
   sampleBrowsers,
   sampleThings,
   savers,
@@ -175,6 +176,7 @@ function programsPart() {
       ),
     );
   const [things, folders, left] = [thingsOf(all), foldersOf(all), leftOf(all)];
+  const shortened = shortenedOf(all);
   const { busy } = all.state;
   const go = busy
     ? button('things:stop', '', 'Stop')
@@ -203,6 +205,9 @@ function programsPart() {
       : '',
     things.length ? heading('Programs') + group(...things.map(programRow)) : '',
     folders.length ? heading('Files') + group(...folders.map(folderRow)) : '',
+    shortened
+      ? `<p class="setting-note">${shortened === 1 ? '1 name was too long for this system and was shortened' : `${shortened} names were too long for this system and were shortened`}. The content is unchanged.</p>`
+      : '',
     leftPart(left),
     knownPart(all.package.known),
     mayRemoveWindows(all)

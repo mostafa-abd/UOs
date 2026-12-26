@@ -391,8 +391,8 @@ pub fn follow(person: &Person) {
 
 /// Asked before the desktop opens. When the time is over, the password of somebody who manages the
 /// computer gives some more of it. A PIN does not count then.
-pub fn enter(person: &Person, password: &str) -> Answer<()> {
-    let check = || if person.uid == GUEST { Ok(()) } else { account::verify_or_pin(person, password) };
+pub fn enter(asker: u32, person: &Person, password: &str) -> Answer<()> {
+    let check = || if person.uid == GUEST { Ok(()) } else { account::verify_or_pin(asker, person, password) };
     let Some(rules) = rules_of(person) else { return check() };
     let mut book = Book::of(&person.user);
     let now = now();
@@ -402,7 +402,7 @@ pub fn enter(person: &Person, password: &str) -> Answer<()> {
     }
     let parents: Vec<Person> = people::all().into_iter().filter(household::is_admin).collect();
     let names: Vec<&str> = std::iter::once(&person.user).chain(parents.iter().map(|parent| &parent.user)).map(String::as_str).collect();
-    if account::verify_one_of(&names, password)? == 0 {
+    if account::verify_one_of(asker, &names, password)? == 0 {
         return Err(format!("{}. The password of a parent adds {MORE} more minutes", over(why)));
     }
     book.pass = now.seconds + u64::from(MORE) * 60;

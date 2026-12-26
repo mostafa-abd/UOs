@@ -1,7 +1,8 @@
 //! Copies the icons of apps out of the data of Android to where the desktop can read them. They
 //! come from apps, so only small PNG files with the name of a package are taken.
 
-use crate::android_facts::{good_package, Folder, ICONS};
+use crate::android_facts::{good_package, ICONS};
+use crate::folder::Folder;
 use crate::run::Answer;
 use crate::session::DATA;
 use std::collections::HashSet;

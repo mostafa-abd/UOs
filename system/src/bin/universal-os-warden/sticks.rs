@@ -70,12 +70,15 @@ fn settle(target: &Target) {
 /* ---------- A disk image onto a stick ---------- */
 
 /// The image, if it is a file of the user. Links are not followed, so it is the file it seems to be.
+/// It is looked at before it is really opened: a pipe would wait for somebody to write, and some
+/// devices begin to work.
 fn image(uid: u32, file: &str) -> Answer<(File, u64)> {
-    let mut input = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(file).map_err(|_| "This file cannot be read")?;
-    let about = input.metadata().map_err(|error| error.to_string())?;
+    let found = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_PATH).open(file).map_err(|_| "This file cannot be read")?;
+    let about = found.metadata().map_err(|error| error.to_string())?;
     if !about.is_file() || about.uid() != uid || about.len() < 1024 {
         return Err("This is not a disk image".into());
     }
+    let mut input = File::open(format!("/proc/self/fd/{}", found.as_raw_fd())).map_err(|_| "This file cannot be read")?;
     let mut start = [0; 512];
     input.read_exact(&mut start).map_err(|error| error.to_string())?;
     let mut disc = [0; 5];
@@ -361,6 +364,29 @@ mod tests {
         assert!(pass(&mut image, &mut stick, PART as u64 + 5, false, |percent| seen.push(percent)).unwrap());
         assert!(pass(&mut image, &mut stick, PART as u64 + 5, true, |_| ()).unwrap());
         assert_eq!(seen, [99, 100]);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn only_a_file_of_the_user_is_an_image() {
+        let folder = std::env::temp_dir().join(format!("uos-image-kinds-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let path = |name: &str| folder.join(name).to_string_lossy().into_owned();
+        let me = unsafe { libc::geteuid() };
+        fs::write(path("good"), vec![0; 4096]).unwrap();
+        std::os::unix::fs::symlink(path("good"), path("link")).unwrap();
+        let pipe = std::ffi::CString::new(path("pipe")).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(pipe.as_ptr(), 0o600) }, 0);
+        assert!(image(me, &path("good")).is_ok());
+        assert!(image(me + 1, &path("good")).is_err());
+        for name in ["link", "missing", "."] {
+            assert!(image(me, &path(name)).is_err(), "{name}");
+        }
+        // Nobody writes into this pipe, so opening it could take forever.
+        let (tell, told) = std::sync::mpsc::channel();
+        let pipe = path("pipe");
+        std::thread::spawn(move || tell.send(image(me, &pipe).is_err()));
+        assert_eq!(told.recv_timeout(std::time::Duration::from_secs(5)), Ok(true));
         fs::remove_dir_all(folder).unwrap();
     }
 

@@ -1,4 +1,4 @@
-# What Get-MigrationPlan.ps1 and Copy-Programs.ps1 share. It only reads.
+# What the scripts in this folder share. It only reads.
 
 function Format-Size([double] $Bytes) {
     $culture = [Globalization.CultureInfo]::InvariantCulture
@@ -102,11 +102,99 @@ function Get-StoreProgram {
             if ($title) {
                 [pscustomobject]@{
                     Name = $title; Version = "$($package.Version)"; Kind = 'store'; Folder = $null; Publisher = ''
-                    Family = $package.PackageFamilyName
+                    Family = $package.PackageFamilyName; Runs = $package.InstallLocation
                 }
             }
         }
     } catch { Write-Warning 'The list of Store apps could not be read.' }
+}
+
+# --- Folders ------------------------------------------------------------------
+
+function Get-PersonalFolder {
+    $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders'
+    $known = @(
+        @('Desktop', 'Desktop', 'Desktop'),
+        @('Documents', 'Personal', 'Documents'),
+        @('Downloads', '{374DE290-123F-4565-9164-39C4925E467B}', 'Downloads'),
+        @('Pictures', 'My Pictures', 'Pictures'),
+        @('Music', 'My Music', 'Music'),
+        @('Videos', 'My Video', 'Videos'),
+        @('Saved Games', '{4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4}', 'Saved Games')
+    )
+    foreach ($entry in $known) {
+        $default = Join-Path $env:USERPROFILE $entry[2]
+        $path = Get-RegistryValue $key $entry[1]
+        if (-not $path) { $path = $default }
+        $path = $path.TrimEnd('\')
+        [pscustomobject]@{ Name = $entry[0]; Path = $path; Moved = $path -ne $default }
+    }
+    foreach ($path in Get-OneDriveRoot) {
+        [pscustomobject]@{ Name = 'OneDrive'; Path = $path; Moved = $false }
+    }
+}
+
+function Get-OneDriveRoot {
+    @($env:OneDriveConsumer, $env:OneDriveCommercial, $env:OneDrive) |
+        Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') } | Sort-Object -Unique
+}
+
+# Counts files from the folder listing only, so no file is opened or downloaded. $Stop says when to give up.
+function Measure-Folder([string] $Root, [string[]] $Others, [scriptblock] $Stop) {
+    $hiddenSystem = 0x6
+    $directory = 0x10
+    $reparse = 0x400
+    $online = 0x441000  # offline, recall on open, recall on data access
+    $recallOnOpen = 0x40000
+    $result = [ordered]@{
+        files = 0L; bytes = 0L; onlineOnlyFiles = 0L; onlineOnlyBytes = 0L
+        skippedFolders = 0; complete = $true
+    }
+    $prefix = '\\?\'  # allows long paths
+    $skip = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($other in $Others) { [void] $skip.Add($prefix + $other) }
+    foreach ($name in '$RECYCLE.BIN', 'System Volume Information') {
+        [void] $skip.Add("$prefix$Root\$name")
+    }
+
+    $queue = New-Object 'Collections.Generic.Stack[string]'
+    # A drive letter alone means the current folder of that drive.
+    $queue.Push($prefix + $(if ($Root.EndsWith(':')) { "$Root\" } else { $Root }))
+    while ($queue.Count -gt 0) {
+        if (& $Stop) {
+            $result.complete = $false
+            break
+        }
+        try {
+            $folder = New-Object IO.DirectoryInfo $queue.Pop()
+            foreach ($item in $folder.EnumerateFileSystemInfos()) {
+                $bits = [int] $item.Attributes
+                if ($bits -band $reparse) {
+                    # Windows keeps hidden links with old folder names. They lead to the same files.
+                    if (($bits -band $hiddenSystem) -eq $hiddenSystem) { continue }
+                    # OneDrive marks its files this way too, so only real links are left out.
+                    # A file with a size is never a link.
+                    if (($bits -band $directory) -or $item.Length -eq 0) {
+                        $link = Get-Item -LiteralPath $item.FullName -Force -ErrorAction SilentlyContinue
+                        if ($null -eq $link) { $result.skippedFolders++; continue }
+                        if ($link.LinkType) { continue }
+                    }
+                }
+                if ($bits -band $directory) {
+                    if ($skip.Contains($item.FullName)) { continue }
+                    if ($bits -band $recallOnOpen) { $result.skippedFolders++; continue }
+                    $queue.Push($item.FullName)
+                } elseif ($bits -band $online) {
+                    $result.onlineOnlyFiles++
+                    $result.onlineOnlyBytes += $item.Length
+                } else {
+                    $result.files++
+                    $result.bytes += $item.Length
+                }
+            }
+        } catch { $result.skippedFolders++ }
+    }
+    return $result
 }
 
 # --- The list of known programs -----------------------------------------------

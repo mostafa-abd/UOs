@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL(`../migration/${path}`, import.meta.
 const map = JSON.parse(read('app-map.json'));
 const common = read('windows/Common.ps1');
 const scanner = read('windows/Get-MigrationPlan.ps1') + common;
-const copier = read('windows/Copy-Programs.ps1');
+const copier = read('windows/Copy-Programs.ps1') + read('windows/Programs.ps1');
 
 const matching = (rules, name) => rules.filter((rule) => new RegExp(rule.match, 'i').test(name));
 

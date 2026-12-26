@@ -29,7 +29,7 @@ fn is_shell(pid: u64) -> bool {
     [&pid.to_string(), parent].iter().any(|pid| read(pid, "cmdline").contains(SHELL))
 }
 
-fn stream(node: &Value) -> Option<Value> {
+pub fn stream(node: &Value) -> Option<Value> {
     let info = &node["info"];
     let props = &info["props"];
     if props["media.class"] != STREAM {

@@ -54,7 +54,7 @@ pub fn fix(asked: &Value) -> Answer<Value> {
     for word in words {
         match word {
             "sound-on" => drop(sound::set_volume(50)?),
-            "sound-again" => drop(run("systemctl", &["--user", "restart", "wireplumber.service", "pipewire.service", "pipewire-pulse.service"], 20)?),
+            "sound-again" => sound::start_again()?,
             _ => match Remedy::read(word).ok_or("Unknown request")? {
                 Remedy::WifiOn => drop(device::set_wifi(true)?),
                 Remedy::BluetoothOn => drop(device::set_bluetooth(true)?),

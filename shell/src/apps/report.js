@@ -64,6 +64,7 @@ function render() {
     heading: '',
     body: `<h2>${program ? titleOfStop(program) : 'Report a Problem'}</h2>
       <p>This is the whole report. Nothing has been sent, and nothing is sent without you.</p>
+      ${program ? '' : `<p class="report-first">Is it about sound or a microphone? <button class="text-button" ${on('settings:open', 'sound-check')}>Sound Check…</button></p>`}
       ${field('words', 'What happened?', words, 'rows="4" maxlength="4000" placeholder="What did you do, and what did you see?"')}
       ${
         waits

@@ -436,6 +436,13 @@ Each kind of thing has a folder of its own, as `system/src/save_places.rs` and `
 - Older versions put screenshots on the desktop. They are counted by their exact names, and moved only when the user says so.
 - Downloads can be sorted by kind (`downloads.rs`). It is off at first. While it is on, the kernel tells about new files, and one that is empty or still growing waits.
 
+### Sound Check
+
+`apps/sound-check.js` asks one question at a time, and `data/sound-check.js` knows what can be wrong and in which order. `sound_check.rs` looks at everything at once and changes nothing: the chosen device, its plug, its volume, apps that play to another device, the mode of Bluetooth headphones, and whether PipeWire answers.
+
+- Something is only changed after a click, and each change keeps how it was, so it can be undone until the desktop starts again. A device that was tried and not heard is left again by itself.
+- The test of the microphone listens for five seconds without the filters of the browser. The microphone is closed before the recording is played, and also when somebody leaves the page. The recording is only in the memory of the page.
+
 ### Camera and microphone
 
 Camera and Voice Recorder are part of the page (`apps/camera.js`, `apps/voice.js`), so nothing starts for them before they are opened. Brave shows the camera and records.

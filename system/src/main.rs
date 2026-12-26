@@ -148,6 +148,7 @@ mod shortcut;
 #[allow(dead_code)]
 mod socket;
 mod sound;
+mod sound_check;
 mod startup;
 mod storage;
 mod songs;
@@ -369,6 +370,7 @@ impl System {
             "scan.stop" => scanning::stop(),
             "sound.volume" => sound::set_volume(number(0)),
             "sound.list" => sound::list(),
+            _ if name.starts_with("sound-check.") => self.changed(sound_check::call(name, args)),
             "sound.use" => self.changed(sound::choose(text(0))),
             "sound.input" => sound::set_input(number(0)),
             "sound.apps" => mixer::list(),

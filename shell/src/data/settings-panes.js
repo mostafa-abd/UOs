@@ -271,6 +271,15 @@ export const settingsPanes = [
     words: 'volume mixer apps output speakers headphones microphone',
   },
   {
+    id: 'sound-check',
+    name: 'Sound Check',
+    glyph: 'pulse',
+    color: '#ff2d55',
+    group: 3,
+    parent: 'sound',
+    words: 'no sound silent quiet microphone not working test problem repair troubleshoot',
+  },
+  {
     id: 'text',
     name: 'Text & Clipboard',
     glyph: 'text',

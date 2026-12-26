@@ -31,6 +31,7 @@ import {
 import { initPrivacyPane, openPrivacyPane, privacyPane } from './privacy-pane.js';
 import { initRestPane, openRestPane, restPane } from './rest-pane.js';
 import { initSharingPane, openSharingPane, sharingPane } from './sharing-pane.js';
+import { initSoundCheck, openSoundCheck, soundCheckPane } from './sound-check.js';
 import { initStartupPane, openStartupPane, startupPane } from './startup-pane.js';
 import { initStoragePane, openStoragePane, storagePane } from './storage-pane.js';
 import { initVpnPane, openVpnPane, vpnPane } from './vpn-pane.js';
@@ -45,6 +46,7 @@ export const morePanes = {
   vpn: vpnPane,
   firewall: firewallPane,
   'network-check': checkPane,
+  'sound-check': soundCheckPane,
   fit: fitPane,
   printers: printersPane,
   printer: printerPane,
@@ -74,6 +76,7 @@ const open = {
   vpn: openVpnPane,
   firewall: openFirewallPane,
   'network-check': openCheckPane,
+  'sound-check': openSoundCheck,
   fit: loadFit,
   printers: openPrintersPane,
   battery: openEnergyPane,
@@ -104,6 +107,7 @@ export function initMorePanes(paneOf) {
   initVpnPane();
   initFirewallPane();
   initNetworkCheck();
+  initSoundCheck(() => paneOf() === 'sound-check');
   initFitPane();
   initEnergyPane();
   initRestPane(() => paneOf() === 'rest');

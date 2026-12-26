@@ -553,6 +553,36 @@ def spelling(machine):
     machine.close_all()
 
 
+def sound_check(machine):
+    """A virtual computer may have no sound card. The check has to tell what is there."""
+    facts = machine.page("return call('sound-check.look')")
+    check('the sound answers', facts['answers'] is True, facts)
+    read = "one('.sound-step')?.innerText ?? ''"
+    if facts['output']:
+        machine.page("await call('sound-check.level', 'output', 40, true)")
+    text = machine.page(f"""
+      act('settings:open', 'sound-check');
+      await until(() => one('.sound-step'));
+      act('sound-check:kind', 'silent');
+      await until(() => !one('[data-action="sound-check:kind"]') && !{read}.startsWith('Looking'));
+      return {read};
+    """)
+    machine.shot('sound-check')
+    if not facts['output']:
+        check('it says what is missing', 'no speakers' in text or 'two notes' in text, text)
+    else:
+        check('it finds that the sound is off', 'turned off' in text, text)
+        text = machine.page(f"act('sound-check:repair'); await until(() => {read}.includes('two notes')); return {read}")
+        now = machine.page("return (await call('sound-check.look')).output")
+        check('it turns the sound on', now == {'volume': 40, 'muted': False}, now)
+        now = machine.page("act('sound-check:undo', '0'); await wait(3000); return (await call('sound-check.look')).output")
+        check('and undoes that', now == {'volume': 40, 'muted': True}, now)
+        machine.page("await call('sound-check.level', 'output', 40, false)")
+    uses = machine.page("return call('uses.now')")
+    check('nothing listens', not uses['microphone'], uses)
+    machine.close_all()
+
+
 def emoji(machine):
     font = machine.run("fc-match emoji family file; fc-list | grep -ci emoji").strip()
     print('  ' + font.replace('\n', ' '))
@@ -650,7 +680,7 @@ def arabic(machine):
         machine.page(f"act('window:close', '{name}')")
 
 
-PARTS = [every_page, every_app, files, disk_image, notes, drawing, music, automations, words, spelling, emoji, right_click, services, airplane, activity, reach, arabic, locked, reports]
+PARTS = [every_page, every_app, files, disk_image, notes, drawing, music, automations, words, spelling, sound_check, emoji, right_click, services, airplane, activity, reach, arabic, locked, reports]
 
 
 def main():

@@ -185,7 +185,7 @@ impl Source<'_> {
         let start = self.root.join(self.part);
         let name = |path: PathBuf| path.strip_prefix(&start).unwrap_or(&path).to_owned();
         let found = kept::gather(&start, &Default::default());
-        let mut files = Files { links: found.links.into_iter().map(name).collect(), left: found.not.into_iter().map(|(path, why)| (name(path), why)).collect(), all: Vec::new() };
+        let mut files = Files { links: found.links.into_iter().filter(|path| !kept::is_old_name(path)).map(name).collect(), left: found.not.into_iter().map(|(path, why)| (name(path), why)).collect(), all: Vec::new() };
         for path in found.files {
             match open_plain(&path).and_then(|file| sum_of(file, |_| ())) {
                 Ok(sum) => files.all.push((name(path), sum)),

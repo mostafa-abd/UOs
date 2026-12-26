@@ -5,6 +5,7 @@ on:
     branches: [main, 'work/**']
     paths: &paths
       - 'system/src/phone/**'
+      - 'system/src/pairing.rs'
       - 'system/src/bin/universal-os-doors/**'
       - 'tests/phone/**'
       - 'image/config/includes.chroot/etc/universal-os/firewall.nft'
@@ -40,6 +41,7 @@ jobs:
           (python3 tests/phone/pretend_phone.py >/tmp/blue/phone.log 2>&1 &)
           for _ in $(seq 50); do grep -q ready /tmp/blue/phone.log && break; sleep 0.2; done
           timeout 300 cargo test --locked --manifest-path system/Cargo.toml it_works_with_a_phone_over_bluetooth -- --ignored --nocapture || { cat /tmp/blue/phone.log; exit 1; }
+          timeout 300 cargo test --locked --manifest-path system/Cargo.toml it_connects_a_keyboard_with_a_code -- --ignored --nocapture || { cat /tmp/blue/phone.log; exit 1; }
       - name: Two networks
         run: |
           ip netns add other

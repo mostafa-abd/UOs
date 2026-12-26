@@ -105,6 +105,7 @@ mod online;
 mod overlay;
 mod owner;
 mod past;
+mod pairing;
 mod paste;
 mod passwords;
 mod pdf;
@@ -440,7 +441,8 @@ impl System {
             "radios.set" => self.changed(radios::set(args.first().unwrap_or(&Value::Null))),
             "bluetooth.on" => self.changed(device::set_bluetooth(flag(0))),
             "bluetooth.list" => device::list_devices(flag(0)),
-            "bluetooth.use" => device::use_device(text(0), text(1)),
+            "bluetooth.use" => device::use_device(text(0), text(1), |about| self.browser.event("pairing", &about)),
+            "bluetooth.answer" => pairing::answer(text(0), args.get(1).and_then(Value::as_str)),
 
             "install.disks" => {
                 disks::make_way();

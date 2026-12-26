@@ -4666,7 +4666,6 @@
     "Place pictures in the Pictures folder to show them here.": "ضع صورًا في مجلد «الصور» فتظهر هنا.",
     "Place songs in the Music folder to show them here.": "ضع الأغاني في مجلد الموسيقى لتظهر هنا.",
     "Place songs in the Music folder to show them here. A folder of songs becomes an album.": "ضع الأغاني في مجلد الموسيقى لتظهر هنا. مجلد الأغاني يصبح ألبومًا.",
-    "First put the device in pairing mode. Devices that ask for a code, such as some keyboards, cannot connect yet.": "ضع الجهاز في وضع الاقتران أولًا. الأجهزة التي تطلب رمزًا، مثل بعض لوحات المفاتيح، لا يمكن توصيلها بعد.",
     "Place the file that was made by measuring this display (.icc) in Downloads": "ضع الملف الناتج عن قياس هذه الشاشة (.icc) في «التنزيلات»",
     "Show the weather or a calendar on the desktop": "وضع الطقس أو تقويم على سطح المكتب",
     "Restore this item to open it.": "أعد هذا العنصر إلى مكانه لفتحه.",
@@ -6003,7 +6002,6 @@
     "The device cannot be reached. Is it on and in pairing mode?": "لا يمكن الوصول إلى الجهاز. هل هو قيد التشغيل وفي وضع الإقران؟",
     "The device cannot be reached. Is it on and near this computer?": "لا يمكن الوصول إلى الجهاز. هل هو قيد التشغيل وقريب؟",
     "The device changed its name while it was connecting": "غيّر الجهاز اسمه أثناء الاتصال",
-    "The device did not accept the connection. It may ask for a code, which is not supported yet": "لم يقبل الجهاز الاتصال. ربما يطلب رمزًا، وهذا غير مدعوم بعد",
     "The device did not respond in time": "لم يستجب الجهاز في الوقت المحدد",
     "The device did not specify where the file is": "لم يقل الجهاز أين الملف",
     "The device did not identify itself": "لم يقل الجهاز من هو",
@@ -9233,6 +9231,17 @@
     "by Day": "حسب اليوم",
     "by Week": "حسب الأسبوع",
     "by Month": "حسب الشهر",
-    "by Year": "حسب السنة"
+    "by Year": "حسب السنة",
+    "First put the device in pairing mode. If it needs a code, such as many keyboards do, the code is shown here.": "ضع الجهاز في وضع الاقتران أولًا. إذا احتاج إلى رمز، كما في كثير من لوحات المفاتيح، يظهر الرمز هنا.",
+    "The code was not correct, or the device refused the connection": "الرمز غير صحيح، أو أن الجهاز رفض الاتصال",
+    "Another device is being connected. Try again afterwards": "يجري توصيل جهاز آخر. أعد المحاولة بعد ذلك",
+    "This device no longer asks": "لم يعد هذا الجهاز يطلب شيئًا",
+    "The device could not be connected": "تعذّر توصيل الجهاز",
+    "Type this code on the keyboard that you are connecting, and then press Enter.": "اكتب هذا الرمز على لوحة المفاتيح التي توصلها، ثم اضغط مفتاح الإدخال.",
+    "Does the device show the same code?": "هل يعرض الجهاز الرمز نفسه؟",
+    "Only allow this if it is your device.": "لا تسمح بذلك إلا إذا كان الجهاز لك.",
+    "Enter the code of the device. It is in its manual, and often it is 0000 or 1234.": "أدخل رمز الجهاز. تجده في دليل الاستخدام، وكثيرًا ما يكون 0000 أو 1234.",
+    "Connect a device": "توصيل جهاز",
+    "Connect “{}”?": "هل تريد توصيل «{}»؟"
   }
 }

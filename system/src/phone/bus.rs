@@ -497,6 +497,11 @@ impl Bus {
         rules.iter().try_for_each(|rule| self.call(TOP, "/org/freedesktop/DBus", TOP, "AddMatch", &[(*rule).into()], 10).map(drop))
     }
 
+    /// Ends the connection, for somebody who only had something small to ask.
+    pub fn end(&self) {
+        let _ = self.door.lock().unwrap().0.shutdown(std::net::Shutdown::Both);
+    }
+
     /// Answers what others ask at a path.
     pub fn serve(&self, path: &str, serve: impl Fn(&Message) -> Answer<Vec<Arg>> + Send + Sync + 'static) {
         self.serves.lock().unwrap().insert(path.to_owned(), Arc::new(serve));

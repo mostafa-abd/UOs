@@ -318,4 +318,25 @@ mod tests {
         }
         assert!(maker("brave").is_err() && maker("").is_err());
     }
+
+    /// A made-up server with a made-up Chrome, both from the script that starts this in a system that
+    /// nobody uses. UOS_NUMBER is the number of its key, which lies with others in UOS_KEYS.
+    #[test]
+    #[ignore = "installs a package"]
+    fn a_browser_comes_from_its_server() {
+        let own = |name: &str| std::env::var(name).unwrap();
+        let folder = own("RUNTIME_DIRECTORY");
+        let chrome = maker("chrome").unwrap();
+        let bring = |number: &str| {
+            let keys = only(&bytes_of(&fs::read_to_string(own("UOS_KEYS")).unwrap()).unwrap(), &[number], Path::new(&folder)).unwrap();
+            fs::write(chrome.key, &keys).unwrap();
+            update::look(chrome.server)
+        };
+        println!("with another key: {}", bring(&own("UOS_OTHER")));
+        println!("with the right key: {}", bring(&own("UOS_NUMBER")));
+        let options = update::options(&[chrome.server]).unwrap();
+        println!("{}", update::apt(&options, &["--simulate", "--with-new-pkgs", "upgrade"], 60).unwrap());
+        println!("installed: {:?}", install_package(chrome.name, chrome.package, chrome.settings, &options));
+        println!("is here: {}", is_here(chrome.server));
+    }
 }

@@ -34,9 +34,13 @@ function patchByKey(old, before, after) {
     return current;
   });
   before.filter((node) => !used.has(node)).forEach((node) => node.remove());
-  result.forEach((node, i) => {
-    if (old.childNodes[i] !== node) old.insertBefore(node, old.childNodes[i] ?? null);
-  });
+  // What an app put there itself is no part of the order and stays where it is.
+  const skipExtra = (node) => (node?.dataset?.extra ? skipExtra(node.nextSibling) : node);
+  let place = skipExtra(old.firstChild);
+  for (const node of result) {
+    if (place === node) place = skipExtra(node.nextSibling);
+    else old.insertBefore(node, place);
+  }
 }
 
 const FIELDS = 'input, textarea, select, [contenteditable]';

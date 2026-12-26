@@ -449,7 +449,7 @@ foreach ($words in 'en', 'ar') {
         $rows[5].Bytes = $(if ($one[0] -like '*-space' -or $one[1] -eq 'End') { 3GB } else { -1L })
         $State.Running = $one[0] -eq '8-problem'
         $State.Error = $(if ($one[0] -eq '8-problem') { 'Close these programs first: Telegram Desktop, Visual Studio Code' } else { $null })
-        $script:Shared = @{ Now = "$me\Pictures\2025\beach.jpg"; Done = 0.6GB; Total = 1.4GB; Stop = $false; Busy = $false; Counted = $true; Step = 0; Urgent = New-Object Collections.Queue }
+        $script:Shared = @{ Now = "$me\Pictures\2025\beach.jpg"; Done = 0.6GB; Total = 1.4GB; Stop = $false; Busy = $false; Counted = $true; Near = $true; Step = 0; Urgent = New-Object Collections.Queue }
         Show-Page
         $all["$($one[0])-$words"] = @(Get-Words $Root)
         if ($Pictures) { Save-Picture "$($one[0])-$words" $one[2] }

@@ -33,9 +33,10 @@ function Find-Thing([string] $MapFile) {
 # Counts until the window ends it. What the person looks at comes first.
 function Measure-Thing($Found, $Shared) {
     $files = @($Found.Files | Where-Object { $_.Kind -eq 'files' })
-    # Other drives stay as they are, so they can wait.
+    # Other drives stay as they are, so they come last.
     $here = @($files | Where-Object { Test-Inside $_.Path "$($Found.System)\" })
-    $rows = $here + $Found.Programs + @($files | Where-Object { $_ -notin $here }) + @($Found.Files | Where-Object { $_.Kind -eq 'settings' }) + $Found.Temporary.Nodes
+    $away = @($files | Where-Object { $_ -notin $here })
+    $rows = $here + $Found.Programs + @($Found.Files | Where-Object { $_.Kind -eq 'settings' }) + $Found.Temporary.Nodes + $away
     $waiting = New-Object Collections.Generic.Queue[object]
     foreach ($row in $rows) { $waiting.Enqueue($row) }
     $again = New-Object Collections.Generic.Queue[object]
@@ -63,6 +64,7 @@ function Measure-Thing($Found, $Shared) {
             continue
         }
         if ($Shared.Busy -and -not $Shared.Again) { $Shared.Busy = $false }
+        if ($waiting.Count -le $away.Count) { $Shared.Near = $true }
         if (-not $waiting.Count) { $Shared.Counted = $true; Start-Sleep -Milliseconds 200; continue }
         $one = $waiting.Peek()
         # Something that cannot be counted stays without a size. The copy names it.

@@ -238,7 +238,7 @@ function Start-Work([string] $Code, [hashtable] $Values) {
     Stop-Work
     $script:Shared = [hashtable]::Synchronized(@{
         Stop = $false; Finished = $false; Error = $null; Trouble = ''; Result = $null; Now = ''; Done = 0L; Total = 0L
-        Counted = $false; Again = $null; Busy = $false; Rest = 0; Step = 0; Urgent = [Collections.Queue]::Synchronized((New-Object Collections.Queue))
+        Counted = $false; Near = $false; Again = $null; Busy = $false; Rest = 0; Step = 0; Urgent = [Collections.Queue]::Synchronized((New-Object Collections.Queue))
     })
     $space = [runspacefactory]::CreateRunspace()
     $space.ApartmentState = 'STA'
@@ -478,7 +478,7 @@ function Show-Files {
         Add-Body (New-Section (T 'Drive {0}' (Get-Fixed $group.Name)) $text $group.Group $false)
     }
     Add-Body (New-TemporaryCard)
-    $Live.Sorted = [bool] ($Shared -and $Shared.Counted)
+    $Live.Sorted = [bool] ($Shared -and $Shared.Near)
     $settings = @($found.Files | Where-Object { $_.Kind -eq 'settings' } | Sort-Object { -$_.Bytes }, Path)
     $groups = @{ owned = @(); refused = @(); none = @() }
     foreach ($row in $settings) { $groups[$(if (-not $row.Owners.Count) { 'none' } elseif (Test-Refused $row) { 'refused' } else { 'owned' })] += $row }
@@ -1389,8 +1389,8 @@ function Update-Window {
         return
     }
     if ($Live.Temporary) {
-        # The largest ones come first as soon as every size is known.
-        if (-not $Live.Sorted -and $Shared.Counted) { Show-Page; return }
+        # The largest ones come first as soon as the sizes on the drive of Windows are known.
+        if (-not $Live.Sorted -and $Shared.Near) { Show-Page; return }
         if (Test-Changed) { $Live.Temporary.Text = Get-TemporaryText $State.Found.Files; Update-Group }
     }
     foreach ($view in @($Views.Values)) {

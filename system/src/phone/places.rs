@@ -151,7 +151,7 @@ fn mount(phone: &Phone) -> Answer<()> {
     unmount(phone);
     with(|all| change(all, phone.id, "opening", None));
     disks::again();
-    let mut args = vec!["--user".to_owned(), "--quiet".into(), "--collect".into(), format!("--unit={}", phone.unit()), "--property=TimeoutStopSec=5".into()];
+    let mut args = vec!["--user".to_owned(), "--quiet".into(), "--collect".into(), "--expand-environment=no".into(), format!("--unit={}", phone.unit()), "--property=TimeoutStopSec=5".into()];
     if let Way::Wifi { password, .. } = &phone.way {
         args.extend(["--property=StandardInput=data".into(), format!("--property=StandardInputData={}", crate::mail::imap::base64(format!("{password}\n").as_bytes()))]);
     }

@@ -307,6 +307,19 @@ fn plain_reason(text: &str, address: &Address) -> String {
     last.rsplit("error was: ").next().unwrap_or(last).chars().take(200).collect()
 }
 
+/// A note of rclone. It writes them in place, so one can be half for a moment, and that does not mean
+/// that its file has arrived.
+fn note_of(path: &Path) -> Value {
+    for _ in 0..10 {
+        match fs::read(path).map(|text| serde_json::from_slice(&text)) {
+            Ok(Ok(note)) => return note,
+            Ok(Err(_)) => std::thread::sleep(Duration::from_millis(30)),
+            Err(_) => break,
+        }
+    }
+    Value::Null
+}
+
 /// Files that rclone still has to send, by the notes that it keeps beside them, and their size.
 fn on_the_way(notes: &Path) -> (usize, u64) {
     let mut all = (0, 0);
@@ -317,7 +330,7 @@ fn on_the_way(notes: &Path) -> (usize, u64) {
             all = (all.0 + count, all.1 + size);
             continue;
         }
-        let note: Value = fs::read_to_string(path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+        let note = note_of(&path);
         if note["Dirty"] == true {
             all = (all.0 + 1, all.1 + note["Size"].as_u64().unwrap_or(0));
         }
@@ -404,7 +417,7 @@ fn attach(server: &Server, secret: &Path, place: &Path) -> Answer<u64> {
     let has_password = secret.metadata().is_ok_and(|about| about.len() > 1);
     let command = if is_sftp { sshfs(address, place, has_password) } else { rclone(address, secret, place, &cache(server.id)) };
     let mut args = vec![
-        "--user".to_owned(), "--quiet".into(), "--collect".into(), format!("--unit={}", server.unit()), "--property=TimeoutStopSec=20".into(),
+        "--user".to_owned(), "--quiet".into(), "--collect".into(), "--expand-environment=no".into(), format!("--unit={}", server.unit()), "--property=TimeoutStopSec=20".into(),
         format!("--property=StandardError=file:{}", log.display()), "--property=Nice=5".into(),
     ];
     if is_sftp && has_password {
@@ -875,6 +888,27 @@ mod tests {
             assert_eq!(reveal(closed).unwrap(), text);
         }
         assert!(reveal("abc").is_none() && reveal("???").is_none());
+    }
+
+    #[test]
+    fn a_note_that_is_just_being_written_counts() {
+        let notes = std::env::temp_dir().join(format!("uos-notes-{}", std::process::id()));
+        fs::create_dir_all(notes.join("server")).unwrap();
+        let note = notes.join("server/Plan.txt");
+        fs::write(&note, "").unwrap();
+        let writer = std::thread::spawn({
+            let note = note.clone();
+            move || {
+                std::thread::sleep(Duration::from_millis(60));
+                fs::write(note, r#"{ "Dirty": true, "Size": 7 }"#).unwrap();
+            }
+        });
+        assert_eq!(on_the_way(&notes), (1, 7));
+        writer.join().unwrap();
+        // One that stays broken does not hold everything up.
+        fs::write(&note, "{ half").unwrap();
+        assert_eq!(on_the_way(&notes), (0, 0));
+        fs::remove_dir_all(notes).unwrap();
     }
 
     #[test]

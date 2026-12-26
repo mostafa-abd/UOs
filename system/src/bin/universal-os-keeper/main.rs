@@ -204,6 +204,7 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
             }))
         }
         "lock" => sessions::lock(uid).map(done),
+        "first-screen" => sessions::show_first(uid).map(done),
         // Also before the password: it is typed with the same hands.
         "keys" => slow_keys::set(uid, request["slow"].as_u64(), request["bounce"].as_u64()).map(done),
         "unlock" => unlock(&asker, request),

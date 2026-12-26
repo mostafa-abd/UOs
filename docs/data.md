@@ -48,7 +48,7 @@ Each part has a number that goes up with every change. At the start, the higher 
 | Displays, color profile                                                         | `~/.config/universal-os/displays.json`, `display.icc`                                            |
 | Mail accounts with their passwords, readable only for the user                  | `~/.config/universal-os/mail/accounts.json`                                                      |
 | Internet accounts: what each is used for, and their passwords or keys           | `~/.config/universal-os/accounts/accounts.json`, readable only for the user                      |
-| Calendars and contacts of accounts, with changes that were not sent yet         | `~/.local/share/universal-os/sync/`, readable only for the user                                  |
+| Calendars, contacts and notes of accounts, with changes that were not sent yet  | `~/.local/share/universal-os/sync/`, readable only for the user                                  |
 | Phones that were connected, and the key of this computer                        | `~/.config/universal-os/phone/`                                                                  |
 | Picture and message of the lock screen                                          | `~/.config/universal-os/lock-picture`, `lock-note`                                               |
 | Servers that were saved in Files, and their passwords                           | `~/.config/universal-os/servers/`, readable only for the user and never shown in Files           |

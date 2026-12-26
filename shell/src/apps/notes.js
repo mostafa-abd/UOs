@@ -56,6 +56,7 @@ import {
   stillNote,
 } from './note-editor.js';
 import { exportMenu, exportNotes, importNotes } from './note-files.js';
+import { goneForEver, initNoteSync } from './note-sync.js';
 import { printText } from './print-dialog.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
@@ -245,7 +246,9 @@ function menus() {
         keys: '⌘P',
         icon: 'printer',
         disabled: !note || isClosed(note),
-      }),
+      }) +
+      line +
+      item('Notes on Other Devices…', 'settings:open', 'accounts'),
     Edit:
       item('Add a Picture…', 'notes:picture', '', {
         icon: 'pictures',
@@ -269,8 +272,10 @@ function leave() {
   );
   const now = find(state.selected);
   const isLeft = now && !now.deleted && isEmpty(now) && !waiting.includes(now.id);
-  if (isLeft || kept.length < prefs.notes.length)
-    setPref('notes', isLeft ? kept.filter((note) => note !== now) : kept);
+  if (!isLeft && kept.length === prefs.notes.length) return;
+  const stay = isLeft ? kept.filter((note) => note !== now) : kept;
+  goneForEver(prefs.notes.filter((note) => !stay.includes(note)));
+  setPref('notes', stay);
 }
 
 function open(id) {
@@ -337,6 +342,7 @@ async function remove(id = state.selected) {
   if (!note || isClosed(note)) return;
   if (!note.deleted) {
     if (isEmpty(note)) {
+      goneForEver([note]);
       setPref(
         'notes',
         prefs.notes.filter((one) => one !== note),
@@ -356,6 +362,7 @@ async function remove(id = state.selected) {
     APP,
   );
   if (!answer) return;
+  goneForEver([note]);
   setPref(
     'notes',
     prefs.notes.filter((one) => one.id !== note.id),
@@ -597,5 +604,6 @@ export const notes = {
       draw();
     });
     initNoteLocks();
+    initNoteSync();
   },
 };

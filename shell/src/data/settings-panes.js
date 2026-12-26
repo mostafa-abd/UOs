@@ -347,7 +347,7 @@ export const settingsPanes = [
     color: '#0a84ff',
     group: 4,
     words:
-      'mail calendar contacts google gmail icloud apple microsoft outlook yahoo fastmail nextcloud caldav carddav sync',
+      'mail calendar contacts notes google gmail icloud apple microsoft outlook yahoo fastmail nextcloud caldav carddav sync',
   },
   {
     id: 'privacy',

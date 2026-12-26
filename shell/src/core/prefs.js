@@ -407,6 +407,8 @@ export const defaults = {
   stickies: [],
   /** Folders of Notes: { id, name }. */
   noteFolders: [],
+  /** Which note is which one in an account: { book, links }. See data/note-sync.js. */
+  noteLinks: {},
   notes: samples([
     {
       id: 1,
@@ -495,6 +497,7 @@ export const onPrefChange = (listener) => listeners.push(listener);
 const CONTENT = [
   'notes',
   'noteFolders',
+  'noteLinks',
   'stickies',
   'mapPlaces',
   'reminders',

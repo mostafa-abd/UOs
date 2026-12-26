@@ -107,7 +107,7 @@ test('on the system the files are the second home', async (t) => {
   const [, part, text] = asked.find(([name]) => name === 'saved.write');
   assert.equal(part, 'notes');
   // The folders of the notes and the sticky notes lie in the same file.
-  const data = { notes: [], noteFolders: [], stickies: [] };
+  const data = { notes: [], noteFolders: [], noteLinks: {}, stickies: [] };
   assert.deepEqual(JSON.parse(text), { format: 1, number: 8, data });
   assert.equal(JSON.parse(store.get('universal-os')).saved.numbers.notes, 8);
 });

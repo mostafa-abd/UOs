@@ -319,10 +319,12 @@ def notes(machine):
     ''')
     found = machine.page(f'''
       const sent = await call('notes.export', 'Documents', 'Out', {{ files: [{{ name: 'a.md', text: 'One' }}, {{ name: 'a.md', text: 'Two' }}] }});
-      return {{ sent, text: one('.window[data-window="notes"]').innerText }};
+      const there = await call('online.notes', {{}});
+      return {{ sent, there, text: one('.window[data-window="notes"]').innerText }};
     ''')
     check('a text becomes a note', 'Milk and bread' in found['text'], found['text'][:300])
     check('notes are written as files', len(machine.run(f"find {HOME}/Documents -name '*.md'").split()) >= 2, machine.run(f'find {HOME}/Documents'))
+    check('notes go nowhere without an account', found['there'] is None, found['there'])
     machine.page("act('font:open', 'notes'); await wait(1200)")
     machine.shot('font-panel')
     check('the panel of fonts has fonts', machine.page("return document.body.innerText.includes('DejaVu') || all('[data-action^=\"font:\"]').length > 5"))

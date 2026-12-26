@@ -61,11 +61,12 @@ Letters are not stored on the computer. Mail asks the server each time.
 
 ## Internet accounts
 
-Calendars and contacts of accounts are fetched by the process of Mail, with the same limits.
+Calendars, contacts and notes of accounts are fetched by the process of Mail, with the same limits.
 
 - Everything goes over TLS. A password is sent only after the server asked for one, and only to a server that the person has seen in the dialog or that is in the same domain. When a server sends somewhere else, the account is not added, and the message names the other server.
 - To find the servers of an address, the name service is asked about the part after the @, and the server of that name is asked whether it has calendars. Neither hears who asks.
 - Who signs in on a website does it in the browser. The answer comes to a door that only this computer can reach, with a number that nobody else knows, and it is worth nothing without a second secret that never left the process (PKCE). The long key is in the file of the accounts, the short ones only in the memory.
+- Notes go to a server only after somebody chose the account for them. Whoever runs that server can read them. Locked notes are never sent. One that is locked later is removed there, but a server can keep older copies.
 - What a server sends is text of strangers. Sizes, depth and numbers of things have limits, and the page shows it escaped.
 
 ## Servers in Files

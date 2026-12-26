@@ -1,3 +1,4 @@
+import { isFresh } from '../core/fresh.js';
 import { call, onStatus, status, system } from '../core/system.js';
 import { onPrefChange, prefs } from '../core/prefs.js';
 import { degrees, hourText } from '../core/region.js';
@@ -193,7 +194,7 @@ export const reloadWeather = () => load();
 
 const isOld = (place) => {
   const { error, time } = known.get(keyOf(place)) ?? { time: 0 };
-  return Boolean(error) || Date.now() - time > HOUR;
+  return Boolean(error) || !isFresh(time, HOUR);
 };
 
 /** Asks for the places in the list of the window, at most every 10 minutes when nothing answers. */

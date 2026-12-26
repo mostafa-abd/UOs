@@ -19,6 +19,23 @@ end
 
 local function save() store.write(PATH, list) end
 
+--- Whether a file lies in an open folder with a password. Such a file leaves nothing outside of it.
+--- `mounts` is /proc/self/mountinfo. The bridge reads it in the same way (system/src/vault/cipher.rs).
+function history.is_secret(path, mounts)
+  if not mounts then
+    local file = io.open('/proc/self/mountinfo', 'r')
+    mounts = file and file:read('*a') or ''
+    if file then file:close() end
+  end
+  for line in mounts:gmatch('[^\n]+') do
+    local place = line:match(' %- fuse%.gocryptfs universal%-os%-locked ') and line:match('^%S+ %S+ %S+ %S+ (%S+)')
+    -- A space is written as "\040" in that list.
+    place = place and place:gsub('\\(%d%d%d)', function(digits) return string.char(tonumber(digits, 8)) end)
+    if place and path:sub(1, #place + 1) == place .. '/' then return true end
+  end
+  return false
+end
+
 --- Puts the file on top. `values` are the fields to remember.
 function history.note(path, values)
   local entry, at = history.find(path)
@@ -52,10 +69,15 @@ function history.clear()
   save()
 end
 
+--- Films that were secret once. The folder may be locked while one still plays.
+local secrets = {}
+
 --- Where the current file is now.
 function history.keep()
   local state = app.state
   if not state.path or not state.kind or state.kind == 'picture' then return end
+  secrets[state.path] = secrets[state.path] or history.is_secret(state.path) or nil
+  if secrets[state.path] then return history.remove(state.path) end
   history.note(state.path, {
     title = state.title, kind = state.kind, duration = state.duration > 0 and state.duration or nil,
     place = state.duration > 0 and state.position or nil,

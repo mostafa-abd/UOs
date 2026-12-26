@@ -3,6 +3,7 @@
  * open.er-api.com once a day, and only after the user said yes. The sum itself is done here, so
  * the site never sees it.
  */
+import { isFresh } from '../core/fresh.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { dateText } from '../core/region.js';
 import { call, system } from '../core/system.js';
@@ -82,7 +83,6 @@ export function readMoney(text) {
   return to && to !== from ? { number: Number(match[2]), from, to } : null;
 }
 
-const isFresh = (kept, now = Date.now()) => Boolean(kept) && now - kept.at < DAY;
 export const knowsRates = () => Boolean(prefs.currencyRates?.rates);
 export const mayAskRates = () => prefs.askRates;
 
@@ -100,7 +100,7 @@ let asking = null;
 /** Fetches the rates when they are older than a day. The promise says whether there are some. */
 export function askRates() {
   if (!mayAskRates()) return Promise.resolve(false);
-  if (isFresh(prefs.currencyRates)) return Promise.resolve(true);
+  if (isFresh(prefs.currencyRates?.at, DAY)) return Promise.resolve(true);
   asking ??= (async () => {
     try {
       const text = system

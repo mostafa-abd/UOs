@@ -10,6 +10,7 @@ import {
   again,
   due,
   lengthText,
+  nearer,
   nextMoment,
   nextRing,
   turned,
@@ -77,6 +78,11 @@ function look() {
   if (zone !== currentZone()) {
     zone = currentZone();
     setPref('alarms', again(prefs.alarms));
+  }
+  const { alarms, timers } = nearer(prefs.alarms, prefs.timers);
+  if (alarms !== prefs.alarms || timers !== prefs.timers) {
+    keep(alarms, timers);
+    tell();
   }
   const now = due(prefs.alarms, prefs.timers);
   if (!now.rings.length && !now.missed.length) return wait();

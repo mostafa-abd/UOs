@@ -104,7 +104,7 @@ Each part has a number that goes up with every change. At the start, the higher 
 
 A program that is added later and keeps something in a hidden folder that a person would call "my file" has to name that place in `MADE` in `reset.rs` of the keeper. Otherwise "Keep My Files" puts it aside.
 
-Files in a folder with a password leave nothing outside of it: their small pictures and pages are only in the memory while the folder is open, and Recents and the search forget them when it closes.
+Files in a folder with a password leave nothing outside of it: their small pictures and pages are only in the memory while the folder is open, the player does not remember them, and Recents and the search forget them when it closes.
 
 Tags stay when a file is moved, copied, renamed or put in the Trash. Disks with FAT or exFAT and some servers cannot hold them. For files there, this computer keeps the tags in a list of its own and says so once: they show here each time the disk is plugged in, and other computers do not show them. If a file on such a disk is moved or renamed by another computer, its tags here are lost. Mails do not carry tags.
 
@@ -115,7 +115,7 @@ An older version of the system knows one label for each file and still finds it:
 There are three kinds, and each helps with something else:
 
 1. **The older copies of settings and notes**, in `~/.local/share/universal-os/desktop/older/`. For a choice or a note that went wrong. System Settings > Backup shows them.
-2. **Earlier versions**, in `/home/.versions/`. Once an hour the keeper takes a read-only btrfs snapshot of all home folders (`past.rs`). It keeps those of the last 24 hours and one for each day of a month, and fewer when the disk gets full. They only take the room of what has changed. A person sees only the own ones, and nobody can change them. They do not help when the disk breaks.
+2. **Earlier versions**, in `/home/.versions/`. Once an hour the keeper takes a read-only btrfs snapshot of all home folders (`past.rs`). It keeps those of the last 24 hours and one for each of the last 30 days that have one, and fewer when the disk gets full. They only take the room of what has changed. A person sees only the own ones, and nobody can change them. They do not help when the disk breaks.
 3. **The backup** on another disk (`system/src/backup/`), made by restic as the user. It takes the files from an earlier version, so nothing changes while it is copied. On the disk it is the folder `Universal OS Backups/<user> on <computer>`, with a `README.txt` that says how to open it on any other computer. Hourly ones stay for a day, daily ones for a month, weekly ones as long as there is room.
 
 Not in the backup: the Trash, caches, apps from the Store (a list of them is kept, with everything that they have saved), Android apps, folders that the user leaves out, and the system itself.

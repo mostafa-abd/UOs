@@ -1,6 +1,7 @@
 /** Runs automations, one step after the other, and starts them by themselves. */
 import { registerActions, runAction } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
+import { isFresh } from '../core/fresh.js';
 import { onPrefChange, prefs } from '../core/prefs.js';
 import { call, onStatus, onSystem, screenIsLocked, system } from '../core/system.js';
 import {
@@ -115,7 +116,7 @@ function startAlone(list) {
   const now = Date.now();
   for (const { id } of list) {
     if (screenIsLocked()) waiting.set(id, now);
-    else if (now - (lately.get(id) ?? 0) > AGAIN) {
+    else if (!isFresh(lately.get(id), AGAIN, now)) {
       lately.set(id, now);
       run(id, { byHand: false });
     }
@@ -124,7 +125,7 @@ function startAlone(list) {
 
 /** An hour behind the lock is too late for what belongs to a moment. */
 function afterLock() {
-  const soon = [...waiting].filter(([, at]) => Date.now() - at < 3_600_000).map(([id]) => id);
+  const soon = [...waiting].filter(([, at]) => isFresh(at, 3_600_000)).map(([id]) => id);
   waiting.clear();
   startAlone(prefs.automations.filter(({ id }) => soon.includes(id)));
 }

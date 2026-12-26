@@ -252,6 +252,7 @@ if ($Pack) {
 }
 $Window.Content = $null  # so that it can be drawn without a window
 $left = @((New-LeftOut "$me\Documents\Budget.xlsx" 'stored online only'), (New-LeftOut "$me\AppData\Roaming\Telegram Desktop\tdata" 'gives access to an account'))
+$left += @(1..5000 | ForEach-Object { New-LeftOut "$me\Documents\$_.txt" 'in use by another program' })
 $done = [pscustomobject]@{ Folder = 'E:\Universal OS Move'; Files = 18204; Bytes = 1.4GB; Left = $left }
 $pagesToShow = @(
     @('1-welcome', 'Welcome', 560), @('2-files', 'Files', 1250), @('3-programs', 'Programs', 1180), @('4-sign-ins', 'Sign-ins', 1050),
@@ -264,6 +265,7 @@ foreach ($words in 'en', 'ar') {
         $State.Page = $one[1]
         $State.Done = $done
         $State.Trial = $one[0] -eq '5-trial'
+        $State.Running = $one[0] -eq '8-problem'
         $State.Error = $(if ($one[0] -eq '8-problem') { 'Close these programs first: Telegram Desktop, Visual Studio Code' } else { $null })
         $script:Shared = @{ Now = "$me\Pictures\2025\beach.jpg"; Done = 0.6GB; Total = 1.4GB; Stop = $false }
         Show-Page

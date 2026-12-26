@@ -69,8 +69,8 @@ function Get-SizeText([double] $Bytes) {
 
 # Texts of the other files, some with a name or a size in them. Nothing, when it is not one of them.
 function Get-KnownText([string] $Text) {
+    if ($Arabic.ContainsKey($Text)) { return T $Text }
     foreach ($known in $Arabic.Keys) {
-        if ($known -eq $Text) { return T $known }
         if ($known -notlike '*{0}*' -or $known.StartsWith('{')) { continue }
         $found = [regex]::Match($Text, '^' + ([regex]::Escape($known) -replace '\\\{\d}', '(.+)') + '$')
         if (-not $found.Success) { continue }
@@ -588,14 +588,12 @@ function Get-Target {
     }
 }
 
-function New-List([string] $Title, [string] $Color, [string] $More, $Lines) {
-    $lines = @($Lines)
+# $Text makes the line of one item. Only what is shown is asked for, because a list can be very long.
+function New-List([string] $Title, [string] $Color, [string] $More, $Items, [scriptblock] $Text) {
+    $lines = @($Items)
     if (-not $lines.Count) { return }
     $parts = @((New-Text "$Title ($($lines.Count))" 16 $Color $true), (New-Text $More 13 'soft' $false (Get-Edge 0 0 0 6)))
-    foreach ($line in $lines | Select-Object -First 100) {
-        $text = New-Text $line 13
-        $parts += $text
-    }
+    $parts += @(foreach ($line in $lines | Select-Object -First 100) { New-Text (& $Text $line) 13 })
     if ($lines.Count -gt 100) { $parts += New-Text (T '{0} more items are not shown.' ($lines.Count - 100)) 13 'soft' }
     Add-Body (New-Card (New-Stack 'Vertical' $parts))
 }
@@ -683,18 +681,19 @@ function Show-Summary {
 
     $path = { param($Node) "$(Get-Fixed $Node.Path)  ($(Get-SizeText $Node.Bytes))" }
     $gone = @($choice | Where-Object { (Get-Decision $_) -eq $false })
-    New-List (T 'Files that are left behind') 'bad' (T 'These files will not be available on Universal OS.') @($gone | ForEach-Object { & $path $_ })
+    New-List (T 'Files that are left behind') 'bad' (T 'These files will not be available on Universal OS.') $gone $path
     $open = @($choice | Where-Object { $_.Kind -eq 'files' -and $null -eq (Get-Decision $_) })
     $text = $(if ($State.Trial) { T 'These files remain in place and are not part of the trial.' } else { T 'These files are kept.' })
-    New-List (T 'Files without a decision') 'ask' $text @($open | ForEach-Object { & $path $_ })
+    New-List (T 'Files without a decision') 'ask' $text $open $path
+    $plain = { param($Line) $Line }
     $states = @{ ready = @(); ask = @(); no = @() }
     foreach ($item in $found.Programs) {
         $expect, $why = Get-Expectation $item ([bool] $State.SignIns[$item.Id])
         $states[$expect] += "$(Get-Fixed $item.Name): $(T $why)"
     }
-    New-List (T 'Programs that require one step from you') 'ask' (T 'Most of these programs require you to sign in again.') $states.ask
-    New-List (T 'Programs that are not transferred') 'bad' (T 'The page "Programs" shows what replaces them.') $states.no
-    New-List (T 'Programs that are expected to be ready') 'good' (T 'Universal OS checks these programs again after the move.') $states.ready
+    New-List (T 'Programs that require one step from you') 'ask' (T 'Most of these programs require you to sign in again.') $states.ask $plain
+    New-List (T 'Programs that are not transferred') 'bad' (T 'The page "Programs" shows what replaces them.') $states.no $plain
+    New-List (T 'Programs that are expected to be ready') 'good' (T 'Universal OS checks these programs again after the move.') $states.ready $plain
     Update-Need
 }
 
@@ -750,6 +749,7 @@ function Show-End {
         $parts = @(New-Text (Get-KnownText $State.Error) 15 'bad' $true)
         if ($State.Running) {
             $parts += New-Text (T 'Some programs continue to run after their window is closed. Right-click the icon of the program next to the clock and choose to exit it. Then try again.') 14 'text' $false (Get-Edge 0 8 0 0)
+            $parts += New-Text (T 'If a program cannot be closed, go back and select "No" for its data or for the program itself.') 14 'text' $false (Get-Edge 0 8 0 0)
         }
         Add-Body (New-Card (New-Stack 'Vertical' $parts))
         return
@@ -763,8 +763,8 @@ function Show-End {
     $todo += (T 'Do not sign out of your websites, and do not change the files that you keep, until the move is complete.')
     $todo += (T 'Do not share the package. It contains the data of your programs.')
     Add-Body (New-Card (New-Stack 'Vertical' (@(New-Text (T 'Next steps') 16 'text' $true) + @(foreach ($line in $todo) { New-Text "-  $line" 14 'text' $false (Get-Edge 0 4 0 0) }))))
-    $lines = @($done.Left | ForEach-Object { "$(Get-Fixed $_.From): $(Get-KnownText $_.Why)" })
-    New-List (T 'Items that are not in the package') 'ask' (T 'These items are still on the Windows drive.') $lines
+    $line = { param($One) "$(Get-Fixed $One.From): $(Get-KnownText $One.Why)" }
+    New-List (T 'Items that are not in the package') 'ask' (T 'These items are still on the Windows drive.') $done.Left $line
 }
 
 # --- The window -----------------------------------------------------------------

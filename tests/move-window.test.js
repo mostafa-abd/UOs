@@ -61,6 +61,9 @@ test('the window has no network and starts from the file next to it', () => {
 test('a new virtual disk has no letter before it is formatted', () => {
   const text = read('windows/New-MoveDisk.ps1');
   assert.match(text, /Mount-DiskImage .*-NoDriveLetter/);
+  // It waits for the word of the program, and cleans up when the program is gone.
+  assert.match(text, /while \(-not .*Get-Process -Id \$Owner/);
+  assert.match(text, /if \(-not \[IO\.File\]::Exists\("\$Answer\.close"\)\) \{ throw/);
   assert.ok(text.indexOf('Format-Volume') < text.indexOf('-AssignDriveLetter'));
   assert.equal(text.match(/-AssignDriveLetter/g).length, 1);
   assert.doesNotMatch(text, /automount/i);

@@ -184,5 +184,6 @@
   "access was denied": "رُفض الوصول إليه",
   "in use by another program": "يستخدمه برنامج آخر",
   "the target drive is full": "القرص الهدف ممتلئ",
-  "could not be copied": "تعذّر نسخه"
+  "could not be copied": "تعذّر نسخه",
+  "If a program cannot be closed, go back and select \"No\" for its data or for the program itself.": "إذا تعذّر إغلاق أحد البرامج، فارجع واختر \"لا\" لبياناته أو للبرنامج نفسه."
 }

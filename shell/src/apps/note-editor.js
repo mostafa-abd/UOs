@@ -3,6 +3,7 @@
  * again never touches it, so the caret and Undo stay.
  */
 import { runAction } from '../core/actions.js';
+import { esc } from '../core/dom.js';
 import { plainLines, readPage, textOf, toHtml } from '../core/note-text.js';
 import { call, system } from '../core/system.js';
 import { lookStyle, readLook } from '../data/font-look.js';
@@ -77,14 +78,20 @@ export async function addPicture(picture) {
 
 /* ---------- Showing and saving ---------- */
 
+/** Everything on the sheet grows with the size of its text. */
+const styleOf = ({ look }) =>
+  `${lookStyle(look)};--note-scale:${(readLook(look).size ?? NOTE_SIZE) / NOTE_SIZE}`;
+
+/** How a note looks without the sheet, for the picture of a tab. */
+export const stillNote = (note) =>
+  `<div class="note-text" dir="auto" style="${esc(styleOf(note))}">${toHtml(note, pictureUrl)}</div>`;
+
 /** Puts the sheet into its place in the window, with this note on it. */
 export function showNote(holder, note, locked) {
   if (sheet.parentNode !== holder) holder.append(sheet);
   const mode = locked ? 'false' : 'true';
   if (sheet.contentEditable !== mode) sheet.contentEditable = mode;
-  // Everything on the sheet grows with the size of its text.
-  const size = readLook(note.look).size ?? NOTE_SIZE;
-  sheet.style.cssText = `${lookStyle(note.look)};--note-scale:${size / NOTE_SIZE}`;
+  sheet.style.cssText = styleOf(note);
   if (shown.id === note.id && shown.text === note.text) return;
   const isOther = shown.id !== note.id;
   shown = { id: note.id, text: note.text };

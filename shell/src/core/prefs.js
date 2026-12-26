@@ -253,6 +253,8 @@ export const defaults = {
   startApps: [],
   reopenApps: false,
   lastApps: [],
+  /** The tabs of their windows, by app: { tabs, at }. See keptTabs in shell/tabs.js. */
+  lastTabs: {},
   /** Shuts down, restarts or sleeps by itself: { what, time: "23:30", days: [0 to 6], on }. */
   offPlan: null,
   powerButton: 'off',

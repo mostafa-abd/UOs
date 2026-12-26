@@ -74,6 +74,13 @@ Mission Control, Stage Manager and Show Desktop do not move windows themselves. 
 
 A window has the id of its app. Files can have several windows: the first is `files`, the next ones `files:2` and `files:3`, and `appOf` in `data/system-apps.js` gives the app of any of them. The dock, the app switcher and the menus count apps, and everything that moves a window works with its id. `apps/files.js` keeps one state for each window, and what a menu or a key does belongs to the one that was used last.
 
+### Tabs
+
+Every app with tabs uses `shell/tabs.js`. The tab in front uses the state of its app, and every other tab is only a copy of such a state: it draws nothing, asks nothing, and is brought up to date when it comes to the front. An app may take out of the copy what is large and can be read again. Mail does this with letters and long lists. When apps open again after a restart, each tab comes back from a few words, such as the number of a note. They are in the settings as `lastTabs`, and no text of a note or a letter is among them.
+
+- **Mail** writes each letter in its own tab. Closing the tab or the window puts the letter into Drafts first, and stays open when that fails.
+- **Photos** has one editor for pictures, which belongs to the tab where it was started.
+
 ### Office, one app in one window
 
 The page of Office belongs to the shell, and a document to one of four programs. So one window takes the place of another, and the new one is drawn before the old one goes. `shell/office-window.js` leads this, and `real-windows.js` counts the windows of the four programs as windows of Office.

@@ -155,6 +155,7 @@ const silentSettings = new Set([
   'wallpaperLast',
   'replacements',
   'ownWords',
+  'lastTabs',
 ]);
 
 const parts = [

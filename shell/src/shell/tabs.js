@@ -3,7 +3,7 @@ import { $, $$, esc, on } from '../core/dom.js';
 import { timings } from '../core/motion.js';
 import { reducedMotion } from '../core/prefs.js';
 import { symbol } from '../art/icons.js';
-import { addTab, moveItem, removeTab } from '../core/tab-list.js';
+import { addTab, keepTabs, moveItem, removeTab, takeTabs } from '../core/tab-list.js';
 import {
   closeWindow,
   getActive,
@@ -25,20 +25,22 @@ const CLOSING = 190;
 let nextId = 1;
 
 /**
- * `fresh()` returns the state of a new tab and `title(state)` its name. `icon(state)` and
- * `ready(isNew)`, which runs after another tab came to the front, may be left out. So may
- * `holds(state, id)`, which returns true to keep a tab open for now.
+ * `fresh()` returns the state of a new tab and `title(state)` its name. All others may be left out:
+ * - `icon(state)`, and `ready(isNew)`, which runs after another tab came to the front.
+ * - `holds(state, id)` returns true to keep a tab open for now.
+ * - `leaves()` runs before the tab in front goes behind, and `rests(state)` takes out of its copy
+ *   what is large and can be made again.
+ * - `fills(state)` says that a closed window still has something, which a new tab must not replace.
+ * - `drops(state)` hears of a tab that goes together with its window.
+ * - `keeps(state)` returns what brings a tab back after a restart, or null, and `takes(kept)` makes
+ *   the values of a state out of it, or null when the thing is gone.
  */
-export function useTabs(app, { state, fresh, title, icon, ready, holds }) {
+export function useTabs(app, { state, ...ways }) {
   const first = { id: nextId++ };
   groups.set(app, {
     app,
     state,
-    fresh,
-    title,
-    icon,
-    ready,
-    holds,
+    ...ways,
     tabs: [first],
     current: first.id,
     showsBar: false,
@@ -52,6 +54,7 @@ export const dropTabs = (window) => groups.delete(window);
 const living = (group) => group.tabs.filter((tab) => !tab.leaving);
 const stateOf = (group, tab) => (tab.id === group.current ? group.state : tab.saved);
 const bodyOf = (app) => $(`[data-window="${app}"] > .pane > .body`);
+const listOf = (app) => $(`[data-window="${app}"] > .middle [data-scroll]`);
 const tabNode = (app, id) => $(`[data-window="${app}"] .tab[data-key="tab-${id}"]`);
 
 export const hasTabs = (app) => groups.has(app);
@@ -75,6 +78,20 @@ export const tabStates = (app) => {
   return living(group).map((tab) => ({ id: tab.id, state: stateOf(group, tab) }));
 };
 
+/**
+ * For work that takes a moment. Returns a function that gives the state of the tab that is in front
+ * now, wherever that tab is later, or null when it was closed.
+ */
+export function thisTab(app) {
+  const group = groups.get(app);
+  const tab = living(group).find((one) => one.id === group.current);
+  return () => (group.tabs.includes(tab) && !tab.leaving ? stateOf(group, tab) : null);
+}
+
+const listeners = [];
+/** Hears that a window with tabs was drawn, so what its tabs show can be another thing now. */
+export const onTabs = (listener) => listeners.push(listener);
+
 /* ---------- Drawing ---------- */
 
 function strip(group) {
@@ -94,10 +111,12 @@ function strip(group) {
 function pageOf(group, tab, render) {
   const live = { ...group.state };
   Object.assign(group.state, stateOf(group, tab));
-  const { body } = render();
+  const { body, still } = render();
+  // What a page only gets after it was drawn comes from `still()`.
+  const markup = still?.() ?? body;
   Object.assign(group.state, live);
   // The copy must not answer for the page itself. Drawn icons need their ids.
-  return body.replace(/ (id="(?!art)|for="|data-ref="|data-form=")[^"]*"/g, '');
+  return markup.replace(/ (id="(?!art)|for="|data-ref="|data-form=")[^"]*"/g, '');
 }
 
 const overview = (group, render) =>
@@ -116,13 +135,18 @@ export function withTabs(app, render) {
   const view = render();
   const tab = living(group).find((one) => one.id === group.current);
   const page = view.page ?? view.title;
-  if (group.overview)
-    return { ...view, page: 'overview', tab: 'overview', body: overview(group, render) };
+  listeners.forEach((listener) => listener(app));
+  if (group.overview) {
+    const all = { ...view, page: 'overview', tab: 'overview', body: overview(group, render) };
+    // The page that `ready` works on is not there.
+    return view.still ? { ...all, ready: undefined } : all;
+  }
   return {
     ...view,
     page: `${page}`,
     tab: group.current,
     scroll: tab.scroll,
+    listScroll: tab.listScroll,
     strip: view.sidebarHasTabs ? '' : strip(group),
   };
 }
@@ -132,8 +156,12 @@ export function withTabs(app, render) {
 function park(group) {
   const tab = group.tabs.find((one) => one.id === group.current);
   if (!tab) return;
+  group.leaves?.();
   tab.saved = { ...group.state };
-  if (!group.overview) tab.scroll = bodyOf(group.app)?.scrollTop ?? 0;
+  group.rests?.(tab.saved);
+  if (group.overview) return;
+  tab.scroll = bodyOf(group.app)?.scrollTop ?? 0;
+  tab.listScroll = listOf(group.app)?.scrollTop ?? 0;
 }
 
 const pillBox = (group) => {
@@ -175,13 +203,14 @@ export function newTab(where, values = {}) {
   const app = windowsOf(where)[0] ?? where;
   const group = groups.get(app);
   if (!group) return;
-  if (!windows.has(app)) {
-    openWindow(app);
+  const wasOpen = windows.has(app);
+  if (wasOpen) showWindow(app);
+  else openWindow(app);
+  if (!wasOpen && !group.fills?.(group.state)) {
     Object.assign(group.state, group.fresh(), values);
     renderWindow(app);
     return group.ready?.(true);
   }
-  showWindow(app);
   const tab = { id: nextId++, saved: { ...group.fresh(), ...values }, isNew: !group.overview };
   group.tabs = addTab(group.tabs, group.current, tab);
   bringForward(group, tab, true);
@@ -244,9 +273,39 @@ function toggleOverview(app) {
 function forgetClosed() {
   for (const group of groups.values()) {
     if (windows.has(group.app) || (group.tabs.length < 2 && !group.overview)) continue;
+    if (group.drops)
+      for (const tab of living(group)) if (tab.id !== group.current) group.drops(tab.saved);
     group.tabs = group.tabs.filter((tab) => tab.id === group.current);
     group.overview = false;
   }
+}
+
+/* ---------- After a restart ---------- */
+
+/** What brings back the tabs of the windows that are open: { app: { tabs, at } }. */
+export function keptTabs() {
+  const result = {};
+  for (const group of groups.values()) {
+    if (!group.keeps || !windows.has(group.app)) continue;
+    const front = living(group).find(({ id }) => id === group.current);
+    const kept = keepTabs(living(group), front, (tab) => group.keeps(stateOf(group, tab)));
+    if (kept) result[group.app] = kept;
+  }
+  return result;
+}
+
+/** Puts the tabs from before into a window that has just opened. */
+export function bringTabs(app, kept) {
+  const group = groups.get(app);
+  if (!group?.takes || !Array.isArray(kept?.tabs) || !windows.has(app)) return;
+  const { list, front } = takeTabs(kept, group.takes);
+  if (!list.length) return;
+  const tabs = list.map((values) => ({ id: nextId++, saved: { ...group.fresh(), ...values } }));
+  const chosen = tabs[front];
+  Object.assign(group, { tabs, current: chosen.id, overview: false });
+  Object.assign(group.state, chosen.saved);
+  renderWindow(app);
+  group.ready?.(false);
 }
 
 /* ---------- Dragging ---------- */
@@ -261,6 +320,8 @@ function startDrag(event) {
   const nodes = $$('.tab', node.parentElement);
   const from = nodes.indexOf(node);
   const { offsetWidth: width, offsetLeft: left } = node;
+  // In languages from right to left the first tab is at the right.
+  const way = getComputedStyle(node).direction === 'rtl' ? -1 : 1;
   let to = from;
   let moved = false;
 
@@ -272,11 +333,12 @@ function startDrag(event) {
     const shift = Math.max(-left, Math.min(most, dx));
     node.classList.add('held');
     node.style.translate = `${shift}px`;
-    to = Math.max(0, Math.min(nodes.length - 1, Math.round((left + shift) / width)));
+    const place = Math.round((left + shift) / width);
+    to = Math.max(0, Math.min(nodes.length - 1, way < 0 ? nodes.length - 1 - place : place));
     nodes.forEach((other, i) => {
       if (other === node) return;
       const side = i > from && i <= to ? -1 : i < from && i >= to ? 1 : 0;
-      other.style.translate = side ? `${side * width}px` : '';
+      other.style.translate = side ? `${side * way * width}px` : '';
     });
   };
   const end = () => {
@@ -302,6 +364,18 @@ function startDrag(event) {
   addEventListener('pointercancel', end);
 }
 
+const middles = [];
+/** The middle button opens what `selector` finds in a tab of its own: `open(node)`. */
+export const onMiddleClick = (selector, open) => middles.push([selector, open]);
+
+function middleAt(target) {
+  for (const [selector, open] of middles) {
+    const node = target.closest?.(selector);
+    if (node) return [node, open];
+  }
+  return [];
+}
+
 export function initTabs() {
   const parse = (value) => {
     const [app, id] = value.split('=');
@@ -325,7 +399,16 @@ export function initTabs() {
   });
   // The middle button closes a tab, as in every browser.
   document.addEventListener('auxclick', (event) => {
-    const node = event.button === 1 && event.target.closest('.tab');
-    if (node) runAction('tabs:close', node.dataset.value);
+    if (event.button !== 1) return;
+    const node = event.target.closest('.tab');
+    if (node) return runAction('tabs:close', node.dataset.value);
+    const [thing, open] = middleAt(event.target);
+    if (!thing) return;
+    event.preventDefault();
+    open(thing);
+  });
+  // Else the browser begins to scroll with the pointer.
+  document.addEventListener('mousedown', (event) => {
+    if (event.button === 1 && middleAt(event.target)[0]) event.preventDefault();
   });
 }

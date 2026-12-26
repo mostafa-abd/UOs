@@ -1,6 +1,7 @@
 /** Widgets that show something of the user: a note, a picture, and what is playing. */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { onPrefChange, prefs } from '../core/prefs.js';
 import { call, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
@@ -59,7 +60,7 @@ function musicWidget() {
   const colors = album ? `style="--a:${album.colors[0]};--b:${album.colors[1]}"` : '';
   const press = (action, value, name, icon, weight) =>
     `<button ${on(action, value)} aria-label="${name}">${symbol(icon, weight)}</button>`;
-  return `<div class="widget music-widget"><button ${on('window:open', 'music')} aria-label="Music"><span class="cover" ${colors}></span><b dir="auto">${esc(album?.name ?? 'Not Playing')}</b></button><div>${
+  return `<div class="widget music-widget"><button ${on('window:open', 'music')} aria-label="Music"><span class="cover" ${colors}></span><b dir="auto">${esc(album?.name ?? t('Not Playing'))}</b></button><div>${
     press('playing:step', '-1', 'Previous', 'prev', 1) +
     press(
       'playing:toggle',

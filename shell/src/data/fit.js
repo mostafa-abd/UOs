@@ -19,7 +19,7 @@ export const sampleFit = {
       state: 'works',
       text: '64 bit, and new enough for all apps.',
     },
-    { id: 'start', name: 'Start', state: 'works', text: 'Secure Boot is on and can stay on.' },
+    { id: 'start', name: 'Startup', state: 'works', text: 'Secure Boot is on and can stay on.' },
     {
       id: 'memory',
       name: 'Memory',

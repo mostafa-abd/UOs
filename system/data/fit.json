@@ -47,7 +47,7 @@
     },
     {
       "id": "start",
-      "name": "Start",
+      "name": "Startup",
       "rules": [
         {
           "fact": "firmware",

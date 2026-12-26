@@ -424,7 +424,7 @@ def tabs(machine):
 
 def terminal(machine):
     program = '/usr/libexec/universal-os/terminal'
-    shells = lambda: int(machine.run('pgrep -c -P "$(pgrep -f universal-os/terminal | head -1)" || true').strip() or 0)
+    shells = lambda: int(machine.run('pgrep -c -P "$(pgrep -f "[u]niversal-os/terminal" | head -1)" || true').strip() or 0)
     machine.python(saver.START, program)
     time.sleep(5)
     machine.keys('ctrl', 'shift', 't')
@@ -438,7 +438,7 @@ def terminal(machine):
     check('a tab with something running asks before it closes', shells() == 2, shells())
     machine.keys('esc')
     time.sleep(0.5)
-    machine.run('pkill -f universal-os/terminal || true')
+    machine.run('pkill -f "[u]niversal-os/terminal" || true')
     time.sleep(1)
 
 

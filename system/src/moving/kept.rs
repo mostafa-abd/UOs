@@ -39,17 +39,14 @@ pub fn old_place() -> PathBuf {
 pub fn open_old() {
     static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
     let has_windows = super::package::has_choices();
-    if !has_windows && !super::package::has_rest() {
-        return;
-    }
     let mut last = LAST.lock().unwrap();
     if last.is_none_or(|last| last.elapsed().as_secs() >= 10) {
-        let own = has_windows && !is_open(&old_place());
-        for ask in own.then_some("windows-open").into_iter().chain(["windows-drives"]) {
-            if let Err(reason) = crate::socket::ask(crate::owner::KEEPER, &json!({ "ask": ask }), |_| ()) {
-                eprintln!("The drives of Windows were not opened ({ask}): {reason}");
+        if has_windows && !is_open(&old_place()) {
+            if let Err(reason) = crate::socket::ask(crate::owner::KEEPER, &json!({ "ask": "windows-open" }), |_| ()) {
+                eprintln!("The drive of Windows was not opened: {reason}");
             }
         }
+        crate::disks::look_inside();
         *last = Some(std::time::Instant::now());
     }
 }
@@ -347,7 +344,12 @@ fn is_empty(folder: &Path) -> bool {
 
 /// The place where the partition with this number is open. Windows shows the last 8 letters of it.
 fn place_of(serial: &str, names: &[(String, PathBuf)], mounts: &str) -> Option<PathBuf> {
-    let device = names.iter().find(|(name, _)| serial.len() == 8 && name.len() == 16 && name.to_ascii_uppercase().ends_with(serial)).map(|(_, device)| device)?;
+    // NTFS writes 16 digits, and exFAT 8 with a line between them.
+    let is_it = |name: &str| {
+        let digits = name.replace('-', "").to_ascii_uppercase();
+        serial.len() == 8 && [8, 16].contains(&digits.len()) && digits.ends_with(serial)
+    };
+    let device = names.iter().find(|(name, _)| is_it(name)).map(|(_, device)| device)?;
     mounts.lines().find_map(|line| {
         let (before, after) = line.split_once(" - ")?;
         let is_it = after.split(' ').nth(1).map(Path::new) == Some(device);
@@ -363,6 +365,12 @@ thread_local! {
     pub static OTHERS: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// The number of each partition, and its device.
+fn numbers() -> Vec<(String, PathBuf)> {
+    let all = fs::read_dir("/dev/disk/by-uuid").into_iter().flatten().flatten();
+    all.filter_map(|entry| Some((entry.file_name().into_string().ok()?, entry.path().canonicalize().ok()?))).collect()
+}
+
 /// The old partition, if it is open right now.
 pub fn old_partition(package: &Package) -> Option<PathBuf> {
     #[cfg(test)]
@@ -370,11 +378,9 @@ pub fn old_partition(package: &Package) -> Option<PathBuf> {
         OLD.set(Some(old.clone()));
         return Some(old);
     }
-    let names: Vec<(String, PathBuf)> = fs::read_dir("/dev/disk/by-uuid").into_iter().flatten().flatten()
-        .filter_map(|entry| Some((entry.file_name().into_string().ok()?, entry.path().canonicalize().ok()?))).collect();
     let mounts = fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
     let open = super::package::places(&mounts);
-    place_of(&package.serial, &names, &mounts).or_else(|| Some(old_place()).filter(|place| open.contains(place)))
+    place_of(&package.serial, &numbers(), &mounts).or_else(|| Some(old_place()).filter(|place| open.contains(place)))
 }
 
 /// Something of the old computer that is not in the package, on whatever drive it still is. The error
@@ -387,8 +393,15 @@ pub fn on_old_drives(package: &Package, from: &str) -> Answer<PathBuf> {
     }
     let mounts = fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
     let others = super::package::places(&mounts).into_iter().filter(|place| place != Path::new("/") && Some(place) != old.as_ref());
+    // The system has places too that only root can look into.
+    let others = others.filter(|place| fs::read_dir(place).is_ok());
     #[cfg(test)]
     let others = others.chain(OTHERS.with_borrow(Clone::clone));
+    let others: Vec<PathBuf> = match package.letters.iter().find(|(_, letter)| letter.starts_with(drive)) {
+        // Two drives can have the same folder, and the number says which of them is meant.
+        Some((serial, _)) => place_of(serial, &numbers(), &mounts).into_iter().collect(),
+        None => others.collect(),
+    };
     let mut reason = format!("It is on drive {drive} of the old computer, and no connected drive contains it. Please connect this drive. Then select “Start” or “Check for Files Again”");
     for place in others {
         match find_in(&place, &parts) {
@@ -1587,5 +1600,6 @@ mod tests {
         assert_eq!(place_of("AABBCCDD", &names, mounts), Some("/media/Old C".into()));
         assert_eq!(place_of("", &names, mounts), None);
         assert_eq!(place_of("44556677", &names, mounts), None);
+        assert_eq!(place_of("1234ABCD", &names, mounts), Some("/boot".into()), "exFAT writes a shorter one");
     }
 }

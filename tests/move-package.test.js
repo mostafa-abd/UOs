@@ -92,6 +92,10 @@ test('a real move: files stay in place, programs and sign-ins come along', optio
   assert.equal(all.result.error, undefined);
   checkPackage(all);
   const { move, root, names } = all;
+  // The letters of the drives go along, because they are the names that people know.
+  const { drive, serial, drives } = move.from;
+  assert.ok(drives.some((one) => one.drive === drive && one.serial === serial));
+  assert.ok(drives.every((one) => /^[A-Z]$/.test(one.drive) && /^[0-9A-F]+$/i.test(one.serial)));
   const entries = move.files.filter(({ temporary }) => !temporary);
   const files = Object.fromEntries(entries.map((file) => [short(file.from, root), file]));
   assert.deepEqual(Object.keys(files).toSorted(), [

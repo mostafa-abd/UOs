@@ -601,9 +601,13 @@ function Write-CheckedPackage($Move, [string] $folder, $Checked, [scriptblock] $
     } finally { if ($out.Locked) { $out.Locked.Key.Dispose() } }
 
     $serial = (Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$($Move.System.Substring(0, 2))'").VolumeSerialNumber
+    # Their letters are the names that people know.
+    $drives = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Where-Object { $_.VolumeSerialNumber } | ForEach-Object {
+        [ordered]@{ drive = $_.DeviceID.Substring(0, 1).ToUpper(); serial = "$($_.VolumeSerialNumber)" }
+    })
     $result = [ordered]@{
         version = 1; made = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); trial = [bool] $Move.Trial
-        from = [ordered]@{ drive = $Move.System.Substring(0, 1).ToUpper(); serial = "$serial"; user = $Move.User }
+        from = [ordered]@{ drive = $Move.System.Substring(0, 1).ToUpper(); serial = "$serial"; user = $Move.User; drives = $drives }
         files = $files.ToArray(); programs = @($programs.Values)
         left = @(foreach ($one in $left) {
             $lost = [ordered]@{ from = $one.From; why = $one.Why }

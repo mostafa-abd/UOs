@@ -1,8 +1,12 @@
 //! Disks that are plugged in: USB sticks, external disks, memory cards and discs.
 //!
-//! udisks2 mounts them. It runs as root and lets the person at the computer use such disks, but
-//! not the disks inside the computer. The kernel tells about every new disk, so nothing here
-//! looks again and again, and udisks2 does not even start before the first disk is plugged in.
+//! udisks2 mounts them. It runs as root and lets the person at the computer use such disks. The
+//! kernel tells about every new disk, so nothing here looks again and again, and udisks2 does not
+//! even start before there is a disk for it.
+//!
+//! Drives inside the computer are only shown when Windows made them for files, such as D and E. A
+//! rule of polkit allows them to people who manage the computer. The drive of a Windows is not one of
+//! them: that is found out by looking into it once, only for reading.
 //!
 //! An image of a disk is a file that udisks2 shows as a disk. It is always only read.
 
@@ -32,6 +36,8 @@ const PLACES: [&str; 2] = ["/media/", "/run/media/"];
 
 const UNKNOWN: &str = "This disk is empty, or its format is not supported here.";
 const NOT_EJECTED: &str = "This disk was not ejected the last time, so it is read only here. Windows can check and repair it.";
+
+const NOT_CLOSED: &str = "Windows did not close this drive completely, so its files can only be read here. To change them, start Windows, select “Restart” there, and then start Universal OS.";
 
 /* ---------- What udisks2 knows ---------- */
 
@@ -64,6 +70,8 @@ struct Found {
     /// The encrypted partition behind it, once that is open.
     vault: Option<String>,
     name: String,
+    /// The name was given to it, and is not the one of its maker.
+    has_label: bool,
     kind: Kind,
     format: String,
     size: u64,
@@ -72,6 +80,8 @@ struct Found {
     disc: bool,
     /// The file behind it, when it is an image.
     image: Option<PathBuf>,
+    /// A drive of Windows for files, inside the computer. It never leaves.
+    inside: bool,
 }
 
 /// Paths and names come as bytes with a zero at the end.
@@ -87,6 +97,22 @@ impl Found {
     /// What this disk is known by the next time: the number that its format gave it.
     fn mark(&self) -> &str {
         self.key.rsplit(' ').next().unwrap_or_default()
+    }
+
+    /// The number that Windows shows for it: the last half of what is written in the drive.
+    fn serial(&self) -> String {
+        let digits: String = self.mark().chars().filter(char::is_ascii_hexdigit).collect();
+        digits.get(digits.len().saturating_sub(8)..).unwrap_or_default().to_ascii_uppercase()
+    }
+
+    /// Its name, and for a drive inside the computer the letter that it had in Windows.
+    fn shown(&self, letters: &Value) -> String {
+        match letters[self.serial()].as_str().filter(|_| self.inside) {
+            Some(letter) if self.has_label => format!("{} ({letter}:)", self.name),
+            Some(letter) => format!("{letter}:"),
+            None if self.inside && !self.has_label => format!("{} ({} GB)", self.name, self.size / 1_000_000_000),
+            None => self.name.clone(),
+        }
     }
 }
 
@@ -153,6 +179,11 @@ pub fn plain(name: &str) -> String {
     name.chars().filter(|letter| !odd(*letter)).take(60).collect::<String>().trim().to_owned()
 }
 
+/// Smaller ones start Windows or repair it.
+const LEAST_INSIDE: u64 = 1_000_000_000;
+/// The formats that Windows gives to a drive for files.
+const OF_WINDOWS: [&str; 2] = ["ntfs", "exfat"];
+
 /// Reads the list of udisks2. `is_outside` tells whether a device, such as "sdb1", can be pulled out.
 fn read(objects: &Value, is_outside: &dyn Fn(&str) -> bool) -> Vec<Found> {
     let all = Objects(objects);
@@ -198,6 +229,7 @@ fn read(objects: &Value, is_outside: &dyn Fn(&str) -> bool) -> Vec<Found> {
                 drive: drive.to_owned(),
                 visit: visit.clone(),
                 vault: Some(all.real(block)).filter(|real| *real != block).map(str::to_owned),
+                has_label: !names[0].is_empty(),
                 name: names.into_iter().find(|name| !name.is_empty()).unwrap_or_default(),
                 kind,
                 format: about("IdType").to_owned(),
@@ -206,6 +238,7 @@ fn read(objects: &Value, is_outside: &dyn Fn(&str) -> bool) -> Vec<Found> {
                 way,
                 disc: optical,
                 image: image.clone(),
+                inside: false,
             }
         };
         let is_files = |block: &str| all.text(block, "Block", "IdUsage") == "filesystem" && all.has(block, "Filesystem");
@@ -235,7 +268,44 @@ fn read(objects: &Value, is_outside: &dyn Fn(&str) -> bool) -> Vec<Found> {
             found.push(make(largest, Kind::Unknown));
         }
     }
+    found.extend(inside(&all, is_outside));
     found
+}
+
+/// The drives for files that Windows made inside the computer, also on the disk of the system.
+fn inside(all: &Objects, is_outside: &dyn Fn(&str) -> bool) -> Vec<Found> {
+    let is_one = |block: &&str| {
+        let about = |key: &str| all.text(block, "Block", key);
+        let device = path(all.get(block, "Block", "Device"));
+        let device = device.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+        // An open encrypted one has another device behind it, and an image a file.
+        let is_plain = about("CryptoBackingDevice").len() <= 1 && !all.has(block, "Loop") && about("Drive").len() > 1;
+        let is_open_elsewhere = !all.places(block).iter().all(|place| PLACES.iter().any(|start| place.starts_with(start)));
+        OF_WINDOWS.contains(&about("IdType")) && all.has(block, "Filesystem") && !all.flag(block, "Block", "HintIgnore")
+            && all.get(block, "Block", "Size").as_u64() >= Some(LEAST_INSIDE) && is_plain && !is_open_elsewhere && !is_outside(device)
+    };
+    let make = |block: &str| {
+        let (drive, label) = (all.text(block, "Block", "Drive"), plain(all.text(block, "Block", "IdLabel")));
+        let model = plain(all.text(drive, "Drive", "Model"));
+        Found {
+            key: format!("{block} {}", all.text(block, "Block", "IdUUID")),
+            block: block.to_owned(),
+            drive: drive.to_owned(),
+            visit: block.to_owned(),
+            vault: None,
+            has_label: !label.is_empty(),
+            name: [label, model, "Disk".into()].into_iter().find(|name| !name.is_empty()).unwrap_or_default(),
+            kind: Kind::Files,
+            format: all.text(block, "Block", "IdType").to_owned(),
+            size: all.get(block, "Block", "Size").as_u64().unwrap_or(0),
+            places: all.places(block),
+            way: Way::Stay,
+            disc: false,
+            image: None,
+            inside: true,
+        }
+    };
+    all.blocks().filter(is_one).map(make).collect()
 }
 
 /// Whether a device can be pulled out while the computer runs. `place` is where it is in /sys.
@@ -272,7 +342,19 @@ fn something_is_there() -> bool {
             number(&device, "size") != "0"
         };
         has_medium && (is_outside(&device) || is_image_of_people(&entry.path()))
-    })
+    }) || has_inside()
+}
+
+/// Whether a disk inside the computer has a drive of Windows, by the notes of udev. While the system
+/// runs from a stick, those drives are left alone: the installer works on them.
+fn has_inside() -> bool {
+    let is_one = |entry: fs::DirEntry| {
+        let device = entry.file_name().to_string_lossy().into_owned();
+        let number = fs::read_to_string(entry.path().join("dev")).unwrap_or_default();
+        let notes = fs::read_to_string(format!("/run/udev/data/b{}", number.trim())).unwrap_or_default();
+        OF_WINDOWS.iter().any(|format| notes.lines().any(|line| line.strip_prefix("E:ID_FS_TYPE=") == Some(format))) && !is_outside(&device)
+    };
+    owner::is_installed() && fs::read_dir("/sys/class/block").into_iter().flatten().flatten().any(is_one)
 }
 
 /* ---------- Asking udisks2 ---------- */
@@ -344,7 +426,7 @@ struct Disk {
 impl Disk {
     fn can_rename(&self) -> bool {
         let writes = self.root.as_ref().is_some_and(|root| !root.read_only);
-        self.state == State::Ready && writes && !self.found.disc && labels::can_change(&self.found.format)
+        self.state == State::Ready && writes && !self.found.disc && !self.found.inside && labels::can_change(&self.found.format)
     }
 }
 
@@ -358,6 +440,9 @@ struct All {
     leaving: HashSet<String>,
     /// What was ejected and is still in its drive. It is not shown again.
     gone: HashSet<String>,
+    /// Drives inside the computer that are not shown: the one of a Windows, and what this person may
+    /// not open.
+    hidden: HashSet<String>,
     /// Pulled out while they were open.
     lost: Vec<String>,
     /// What the page heard last.
@@ -386,8 +471,12 @@ impl All {
         let mut before = std::mem::take(&mut self.disks);
         self.resting.retain(|drive| found.iter().any(|found| found.drive == *drive));
         self.gone.retain(|visit| found.iter().any(|found| found.visit == *visit));
-        for found in found {
+        for found in found.into_iter().filter(|found| !self.hidden.contains(&found.key)).collect::<Vec<_>>() {
             let root = found.places.first().cloned().and_then(root_at);
+            // Another person who is signed in has opened it.
+            if found.inside && root.is_none() && !found.places.is_empty() {
+                continue;
+            }
             if let Some(at) = before.iter().position(|disk| disk.found.key == found.key) {
                 let mut disk = before.remove(at);
                 match (&root, disk.state) {
@@ -424,6 +513,9 @@ impl All {
         // While a drive leaves, what is closed on it is as good as gone.
         let leaves = |disk: &Disk| disk.state == State::Closed && self.leaving.contains(&disk.found.drive);
         let shown = self.disks.iter().filter(|disk| !self.gone.contains(&disk.found.visit) && !leaves(disk));
+        // Until it is known that this is no Windows, nothing is said about it.
+        let shown = shown.filter(|disk| !disk.found.inside || disk.state != State::Opening);
+        let letters = letters();
         shown
             .map(|disk| {
                 let state = match disk.state {
@@ -434,8 +526,8 @@ impl All {
                     State::Broken => "broken",
                 };
                 json!({
-                    "id": disk.id, "name": disk.found.name, "size": disk.found.size, "state": state, "note": disk.note,
-                    "disc": disk.found.disc, "image": disk.found.image.is_some(), "root": disk.root.as_ref().map(|root| root.path.to_string_lossy()),
+                    "id": disk.id, "name": disk.found.shown(&letters), "size": disk.found.size, "state": state, "note": disk.note,
+                    "disc": disk.found.disc, "image": disk.found.image.is_some(), "inside": disk.found.inside, "root": disk.root.as_ref().map(|root| root.path.to_string_lossy()),
                     "readOnly": disk.root.as_ref().is_some_and(|root| root.read_only),
                     // Its name and its icon belong to this disk, wherever it is plugged in.
                     "key": disk.found.mark(), "canRename": disk.can_rename(),
@@ -451,8 +543,38 @@ impl All {
 
 const GONE: &str = "This disk is no longer available";
 
+/// Which letter a drive had in Windows, by its number there. The package from Windows knows it.
+fn letters_place() -> PathBuf {
+    files::home().join(".local/share/universal-os/old-letters.json")
+}
+
+fn letters() -> Value {
+    fs::read_to_string(letters_place()).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+}
+
+/// Keeps the letters, so that the drives have the names that the person knows.
+pub fn note_letters(found: &BTreeMap<String, String>) {
+    let all = json!(found);
+    if found.is_empty() || all == letters() {
+        return;
+    }
+    let place = letters_place();
+    let _ = place.parent().map(fs::create_dir_all);
+    if let Err(error) = crate::safe::write(&place, all.to_string().as_bytes(), 0o600) {
+        return eprintln!("The letters of the drives were not saved: {error}");
+    }
+    announce();
+}
+
 pub fn list() -> Value {
     with(|all| json!({ "disks": all.view(), "lost": [] }))
+}
+
+/// For whoever needs the drives inside the computer now, and cannot wait until the desktop has them.
+pub fn look_inside() {
+    if has_inside() {
+        look();
+    }
 }
 
 /// Something changed that is shown together with the disks.
@@ -510,7 +632,11 @@ fn look() {
         return;
     }
     match objects() {
-        Ok(objects) => with(|all| all.accept(read(&objects, &is_outside))),
+        Ok(objects) => {
+            let mut found = read(&objects, &is_outside);
+            found.retain(|found| !found.inside || owner::is_installed());
+            with(|all| all.accept(found));
+        }
         Err(reason) => return eprintln!("The disks are not known: {reason}"),
     }
     announce();
@@ -526,6 +652,9 @@ fn open_now(id: u32) -> Answer<()> {
     let found = with(|all| all.find(id.into()).map(|disk| disk.found.clone()))?;
     if found.kind == Kind::Unknown {
         return Err(UNKNOWN.into());
+    }
+    if found.inside {
+        return open_inside(id, &found);
     }
     let only_read = format!("ro,{SAFE}");
     let is_image = found.image.is_some();
@@ -545,6 +674,70 @@ fn open_now(id: u32) -> Answer<()> {
         disk.note = opened.as_ref().err().cloned().or(note);
         opened.map(drop)
     })
+}
+
+/// ntfs-3g, and not the driver of the kernel: that one leaves a drive as damaged after a power cut, and
+/// then only Windows could repair it.
+/// It shows the links of Windows, and Files checks where each of them leads.
+fn mount_inside(found: &Found, options: &str) -> Answer<PathBuf> {
+    let format = if found.format == "ntfs" { "ntfs" } else { "" };
+    let place = call(&found.block, "Filesystem", "Mount", &["a{sv}", "2", "fstype", "s", format, "options", "s", options], 180)?;
+    Ok(PathBuf::from(place.as_str().unwrap_or_default()))
+}
+
+/// Whether a Windows is on a drive. What cannot be read could be one.
+fn is_windows(root: &Path) -> bool {
+    let mut place = root.to_owned();
+    for wanted in ["windows", "system32", "config", "system"] {
+        let Ok(entries) = fs::read_dir(&place) else { return true };
+        let next = entries.flatten().find(|entry| entry.file_name().to_string_lossy().eq_ignore_ascii_case(wanted));
+        let Some(next) = next else { return false };
+        place = next.path();
+    }
+    true
+}
+
+/// A drive for files inside the computer. It is first opened only for reading, because the drive of a
+/// Windows is not changed, not even a little, and not shown.
+fn open_inside(id: u32, found: &Found) -> Answer<()> {
+    let only_read = format!("ro,{SAFE}");
+    let set = |state: State, root: Option<Root>, note: Option<String>| {
+        with(|all| all.disks.iter_mut().filter(|disk| disk.id == id).for_each(|disk| (disk.state, disk.root, disk.note) = (state, root.clone(), note.clone())));
+    };
+    let hide = || {
+        with(|all| {
+            all.hidden.insert(found.key.clone());
+            all.disks.retain(|disk| disk.id != id);
+        });
+        Ok(())
+    };
+    let place = match mount_inside(found, &only_read) {
+        Ok(place) => place,
+        Err(reason) if reason.contains("Not authorized") => return hide(),
+        Err(reason) => {
+            eprintln!("{} was not opened: {reason}", found.block);
+            let why = plain_reason(&reason, &found.format);
+            set(State::Broken, None, Some(why.clone()));
+            return Err(why);
+        }
+    };
+    let is_windows = is_windows(&place);
+    let closed = call(&found.block, "Filesystem", "Unmount", &NO_OPTIONS, 60);
+    if is_windows {
+        return hide();
+    }
+    let place = match closed {
+        Ok(_) => mount_inside(found, SAFE).or_else(|_| mount_inside(found, &only_read)),
+        // Something looks at it already. It stays as it is until the next start.
+        Err(_) => Ok(place),
+    };
+    let root = place.ok().and_then(root_at);
+    let note = root.as_ref().is_some_and(|root| root.read_only).then(|| NOT_CLOSED.to_owned());
+    match root {
+        Some(root) => set(State::Ready, Some(root), note),
+        None => set(State::Closed, None, None),
+    }
+    Ok(())
 }
 
 /// Opens a disk that is not open, because the user wants to see it.
@@ -708,6 +901,9 @@ pub fn eject(id: u64) -> Answer<Value> {
         return places::eject(id);
     }
     let found = with(|all| all.find(id).map(|disk| disk.found.clone()))?;
+    if found.inside {
+        return Err("This drive is inside the computer and stays connected".into());
+    }
     let drive = found.drive;
     // An image that lies on this disk is a disk of its own, and it would keep this one busy.
     let tops: Vec<PathBuf> = on_drive(&drive).into_iter().filter_map(|disk| Some(disk.root?.path)).collect();
@@ -894,7 +1090,8 @@ pub mod tests {
             all.last += 1;
             let found = Found {
                 key: format!("test {}", all.last), block: String::new(), drive: String::new(), visit: String::new(), vault: None,
-                name: "Test".into(), kind: Kind::Files, format: "ext4".into(), size: 1, places: Vec::new(), way: Way::Stay, disc: false, image: None,
+                name: "Test".into(), has_label: true, kind: Kind::Files, format: "ext4".into(), size: 1, places: Vec::new(), way: Way::Stay, disc: false,
+                image: None, inside: false,
             };
             all.disks.push(Disk { id: all.last, found, state: State::Ready, root: root_at(folder), note: None });
             all.last
@@ -961,6 +1158,49 @@ pub mod tests {
         for empty in [("sdb", "stick", "", "", "", &[][..]), ("sdb", "stick", "table", "", "", &[])] {
             assert_eq!(names(&[empty]), [("Some Stick".to_owned(), Kind::Unknown)]);
         }
+    }
+
+    #[test]
+    fn drives_of_windows_inside_the_computer_are_listed() {
+        let root = ("inside1", "ssd", "filesystem", "btrfs", "", &["/", "/home"][..]);
+        let list = |format: &str, size: u64, place: &[&str]| {
+            let mut all = objects(&[root, ("inside2", "ssd", "filesystem", format, "", place)]);
+            let about = &mut all[format!("{BLOCKS}inside2")][format!("{SERVICE}.Block")];
+            (about["Size"]["data"], about["IdUUID"]) = (size.into(), text("01DB4C2EAABBCCDD"));
+            read(&all, &|_| false)
+        };
+        let drive = list("ntfs", 44_000_000_000, &[]).remove(0);
+        assert!(drive.inside && drive.kind == Kind::Files && drive.way == Way::Stay);
+        let letters = json!({ "AABBCCDD": "E" });
+        assert_eq!((drive.serial(), drive.shown(&letters), drive.shown(&Value::Null)), ("AABBCCDD".into(), "E:".into(), "Stick (44 GB)".into()));
+        let named = Found { name: "Films".into(), has_label: true, ..drive.clone() };
+        assert_eq!((named.shown(&letters), named.shown(&Value::Null)), ("Films (E:)".into(), "Films".into()));
+        assert_eq!(list("exfat", 44_000_000_000, &["/media/live/Films"]).len(), 1);
+        // What starts Windows, our own formats, and what the keeper or the installer has open.
+        for (format, size, place) in [("ntfs", 52_000_000, &[][..]), ("ext4", 44_000_000_000, &[]), ("vfat", 44_000_000_000, &[]), ("ntfs", 44_000_000_000, &["/run/universal-os/old-windows"])] {
+            assert!(list(format, size, place).is_empty(), "{format} {size} {place:?}");
+        }
+
+        let made = std::env::temp_dir().join(format!("uos-inside-{}", std::process::id()));
+        fs::create_dir_all(made.join("WINDOWS/System32/Config")).unwrap();
+        assert!(!is_windows(&made), "a folder with that name is no Windows");
+        fs::write(made.join("WINDOWS/System32/Config/SYSTEM"), "").unwrap();
+        assert!(is_windows(&made) && is_windows(&made.join("nothing")));
+        fs::remove_dir_all(made).unwrap();
+
+        // It is not shown before somebody has looked into it, and the one of a Windows never.
+        let mut all = All::default();
+        all.accept(vec![drive.clone()]);
+        assert!(all.disks[0].state == State::Opening && all.view_disks().is_empty());
+        all.disks[0].state = State::Ready;
+        assert_eq!((&all.view_disks()[0]["inside"], &all.view_disks()[0]["canRename"]), (&json!(true), &json!(false)));
+        all.hidden.insert(drive.key.clone());
+        all.accept(vec![drive.clone()]);
+        assert!(all.disks.is_empty());
+        // Somebody else has opened it, and its folder is only for them.
+        all.hidden.clear();
+        all.accept(vec![Found { places: vec!["/media/somebody/E".into()], ..drive }]);
+        assert!(all.disks.is_empty());
     }
 
     #[test]
@@ -1062,6 +1302,26 @@ pub mod tests {
         all.resting.insert(format!("{DRIVES}stick"));
         all.accept(list(3, &[]));
         assert_eq!(all.view()[0]["state"], "closed");
+    }
+
+    /// The drives of a made-up Windows inside a virtual computer, in a session on its screen.
+    #[test]
+    #[ignore = "writes to the drives of Windows inside the computer"]
+    fn real_drives_inside() {
+        let (news, disks) = std::sync::mpsc::channel();
+        std::thread::spawn(move || listen(move |list| news.send(list).unwrap()));
+        while let Ok(list) = disks.recv_timeout(Duration::from_secs(20)) {
+            println!("LAB {list}");
+        }
+        note_letters(&BTreeMap::from([("AABBCCDD".to_owned(), "E".to_owned())]));
+        println!("LAB with letters: {}", list());
+        for disk in list()["disks"].as_array().unwrap() {
+            let (id, top) = (disk["id"].as_u64().unwrap(), format!("/disk:{}", disk["id"]));
+            println!("LAB {}: {}", disk["name"], files::list(&top, false).unwrap());
+            println!("LAB new folder: {:?}, copy there: {:?}", files::make_folder(&top, "ملفات"), files::copy("inside.txt", &top));
+            println!("LAB eject: {:?}, rename: {:?}", eject(id), rename(id, "Other"));
+        }
+        println!("LAB mounts: {}", fs::read_to_string("/proc/self/mountinfo").unwrap().lines().filter(|line| line.contains("/dev/sd")).collect::<Vec<_>>().join("\n"));
     }
 
     /// Everything Files does, on the disks that are plugged in while it runs. It writes to them,

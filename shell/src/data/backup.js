@@ -66,9 +66,10 @@ export const describeRoom = ({ free, whole }) =>
 /** Disks that can hold a backup, and servers that take files at once. */
 export const goodDisks = (disks) =>
   disks.filter(
-    ({ state, disc, readOnly, phone, server }) =>
+    ({ state, disc, readOnly, phone, server, inside }) =>
       state === 'ready' &&
-      !(disc || readOnly || phone) &&
+      // What is inside the computer is lost together with it.
+      !(disc || readOnly || phone || inside) &&
       (!server || ['smb', 'sftp'].includes(server)),
   );
 

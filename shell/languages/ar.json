@@ -9849,6 +9849,8 @@
     "Menu › Settings › Passwords › More actions › Export passwords": "القائمة › الإعدادات › كلمات المرور › المزيد من الإجراءات › تصدير كلمات المرور",
     "Menu › Settings › Passwords › More actions › Import passwords": "القائمة › الإعدادات › كلمات المرور › المزيد من الإجراءات › استيراد كلمات المرور",
     "Menu › Passwords › ⋯ › Export passwords": "القائمة › كلمات المرور › ⋯ › تصدير كلمات المرور",
-    "Menu › Passwords › ⋯ › Import from a file": "القائمة › كلمات المرور › ⋯ › استيراد من ملف"
+    "Menu › Passwords › ⋯ › Import from a file": "القائمة › كلمات المرور › ⋯ › استيراد من ملف",
+    "Windows did not close this drive completely, so its files can only be read here. To change them, start Windows, select “Restart” there, and then start Universal OS.": "لم يُغلق Windows محرك الأقراص هذا بالكامل، لذلك لا يمكن هنا إلا قراءة ملفاته. لتغييرها، ابدأ تشغيل Windows وحدّد «إعادة التشغيل» فيه، ثم ابدأ تشغيل Universal OS.",
+    "This drive is inside the computer and stays connected": "محرك الأقراص هذا داخل الكمبيوتر ويبقى متصلًا"
   }
 }

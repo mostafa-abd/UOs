@@ -49,6 +49,7 @@ test('only disks that can be written hold a backup', () => {
       { ...disk, state: 'locked' },
       { ...disk, phone: true },
       { ...disk, server: 'webdav' },
+      { ...disk, inside: true },
     ]).length,
     1,
   );

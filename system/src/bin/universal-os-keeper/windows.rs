@@ -53,12 +53,6 @@ fn note_in(folder: &Path) -> Option<Value> {
     (note["version"] == 1).then_some(note)
 }
 
-/// The partition of Windows, if it is still there. Nothing at all when this system did not take the
-/// place of a Windows.
-pub fn own_part() -> Option<Option<String>> {
-    note_in(&notes()).map(|note| windows_here(&note).ok())
-}
-
 fn is_open(note: &Value) -> bool {
     ["waiting", "erasing"].iter().any(|state| note["state"] == *state)
 }
@@ -157,7 +151,7 @@ pub fn state(asker: &Person) -> Answer<Value> {
 /* ---------- Reading it ---------- */
 
 /// Where a partition is open on the computer, for everybody and not only for this service.
-pub fn places(part: &str) -> Vec<String> {
+fn places(part: &str) -> Vec<String> {
     let text = run("findmnt", &["--noheadings", "--raw", "--task", "1", "--output", "TARGET", "--source", part], 20).unwrap_or_default();
     text.lines().map(|line| line.trim().replace("\\x20", " ")).filter(|line| !line.is_empty()).collect()
 }

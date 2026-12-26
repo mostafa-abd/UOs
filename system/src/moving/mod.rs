@@ -45,6 +45,7 @@ fn look() -> Value {
     let mut all = json!({ "state": work::state(), "hasWindows": package::has_choices(), "unlocked": false, "stays": browsers::stays(), "hand": hand::now(), "package": null, "problem": null });
     match package::find() {
         Ok(Some(package)) => {
+            crate::disks::note_letters(&package.letters);
             all["package"] = package.view();
             all["unlocked"] = work::unlocked(&package).is_some().into();
             all["old"] = kept::old_partition(&package).is_some().into();

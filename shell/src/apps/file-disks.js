@@ -53,7 +53,11 @@ export const diskRows = (current) =>
       name: disk.name,
       icon: symbol(icon),
       selected: value === current,
-      ...(leaving.has(disk.id) ? { count: disk.server ? 'Leaving…' : 'Ejecting…' } : { side }),
+      ...(disk.inside
+        ? {}
+        : leaving.has(disk.id)
+          ? { count: disk.server ? 'Leaving…' : 'Ejecting…' }
+          : { side }),
     };
   });
 
@@ -107,11 +111,14 @@ export function diskMenu(id) {
     line +
     menuItem('Rename…', 'disks:rename', String(id), { icon: 'pen', disabled: !disk.canRename }) +
     diskIconRow(id, disk) +
-    (disk.disc || disk.image ? '' : menuItem('Erase…', 'disks:erase', String(id))) +
-    menuItem(`${ejecting(disk)} “${esc(disk.name)}”`, 'disks:eject', String(id), {
-      icon: 'eject',
-      disabled: leaving.has(disk.id),
-    })
+    (disk.disc || disk.image || disk.inside ? '' : menuItem('Erase…', 'disks:erase', String(id))) +
+    // A drive inside the computer stays connected.
+    (disk.inside
+      ? ''
+      : menuItem(`${ejecting(disk)} “${esc(disk.name)}”`, 'disks:eject', String(id), {
+          icon: 'eject',
+          disabled: leaving.has(disk.id),
+        }))
   );
 }
 

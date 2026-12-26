@@ -111,6 +111,8 @@ pub struct Package {
     pub known: Vec<(String, &'static str)>,
     /// Programs whose data the person does not want, so nothing of them is missing.
     pub without: Vec<String>,
+    /// The letters of the drives there, by their numbers.
+    pub letters: BTreeMap<String, String>,
     /// Only a list from the installer, without a folder of files.
     pub is_alone: bool,
     /// Only what is still to come from other drives, after Windows was removed.
@@ -347,7 +349,8 @@ pub fn save_rest(package: &Package, programs: &[&Program]) -> Answer<()> {
         json!({ "id": program.id, "name": program.name, "keep": true, "data": program.data, "way": program.way, "target": program.target,
             "offer": program.offer, "expect": expect, "why": program.why, "parts": parts.collect::<Vec<_>>() })
     });
-    let from = json!({ "drive": package.drive.to_string(), "serial": package.serial, "user": package.user });
+    let drives: Vec<Value> = package.letters.iter().map(|(serial, letter)| json!({ "drive": letter, "serial": serial })).collect();
+    let from = json!({ "drive": package.drive.to_string(), "serial": package.serial, "user": package.user, "drives": drives });
     let list = json!({ "version": 1, "made": package.made, "from": from, "programs": programs.collect::<Vec<_>>() });
     fs::create_dir_all(super::kept::folder()).map_err(why)?;
     crate::safe::write(&place, list.to_string().as_bytes(), 0o600).map_err(why)
@@ -505,6 +508,7 @@ fn parse(root: &Path, all: Value) -> Answer<Package> {
         trial: all["trial"] == true,
         drive: text(&all["from"]["drive"]).chars().next().filter(char::is_ascii_alphabetic).unwrap_or('C').to_ascii_uppercase(),
         serial: serial_of(&all),
+        letters: letters_of(&all),
         user: all["from"]["user"].as_str().unwrap_or_default().to_owned(),
         files,
         programs,
@@ -529,6 +533,16 @@ pub fn parse_sums(list: &str) -> Answer<Sums> {
         }
     }
     Ok(sums)
+}
+
+/// "AABBCCDD" is E. A letter names a drive on the screen, so it is only taken when it is one.
+fn letters_of(list: &Value) -> BTreeMap<String, String> {
+    let one = |drive: &Value| {
+        let letter = text(&drive["drive"]);
+        let is_letter = letter.len() == 1 && letter.bytes().all(|letter| letter.is_ascii_uppercase());
+        Some((short_serial(&drive["serial"]), letter)).filter(|(serial, _)| is_letter && !serial.is_empty())
+    };
+    list["from"]["drives"].as_array().into_iter().flatten().filter_map(one).collect()
 }
 
 /// Every file below a folder, with its path from `root`. Stops at the first link.
@@ -872,6 +886,11 @@ pub mod tests {
         // The choices for another Windows say nothing about this one.
         other["from"]["serial"] = "11112222".into();
         assert_eq!(Package::open_with(&made.package(), Some(&other)).unwrap().programs[0].id, "vlc");
+        // The letters of the other drives, and nothing else in their place.
+        other["from"]["drives"] = json!([{ "drive": "E", "serial": "1122-3344" }, { "drive": "F", "serial": "01D7AAAA55667788" },
+            { "drive": "<b>", "serial": "99999999" }, { "drive": "G", "serial": "../x" }, { "drive": "H" }, 7]);
+        let letters = only_choices(other).unwrap().letters;
+        assert_eq!(json!(letters), json!({ "11223344": "E", "55667788": "F" }));
         // Only the list of the installer.
         let only = only_choices(choices.clone()).unwrap();
         assert_eq!((only.files.len(), only.programs.len(), only.serial.as_str()), (2, 2, "AABBCCDD"));

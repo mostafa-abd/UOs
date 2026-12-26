@@ -299,7 +299,10 @@ export function noticesPage(phone) {
 const noticeCall = (title, name, about) =>
   ask(name, { device: current()?.wifi?.id, ...about }).then(loadNotices, fail(title));
 
-/** A new message to one person, with words that are there already, for example from a link. */
+/**
+ * A new message to one person, with words that are there already, for example from a link. Without
+ * a person, the user chooses one.
+ */
 export function writeTo(person, text = '') {
   const device = linkId();
   // Loading the messages of another device would put this one away again.
@@ -309,7 +312,7 @@ export function writeTo(person, text = '') {
   app.tab = 'messages';
   draw();
   loadThreads();
-  $('.window.phone .talk textarea')?.focus();
+  $(person ? '.window.phone .talk textarea' : '#phone-receiver')?.focus();
 }
 
 /* ---------- Start ---------- */

@@ -140,6 +140,12 @@ An index would answer the last one faster, but it would cost memory and work all
 
 `system/src/phone/` finds and links other devices, and carries files, messages and calls. All of it runs in a second process, which starts when a device is linked or the app Phone is open, and which can reach only its own folder. Doors in the firewall are opened by a helper, two minutes at a time. [phone.md](phone.md) has the details.
 
+### Sharing as a message
+
+`apps/share.js` is the one Share menu, and `data/sharing.js` knows what fits where. The services in the menu bar offer the same for text that is marked. A text message opens in the app with the text filled in, and leaves through a linked phone after somebody chose a receiver and pressed Send. It has no pictures, because KDE Connect does not deliver them reliably.
+
+Messengers show only when they are installed here. WhatsApp and Telegram have an address that takes a text and asks who gets it. For all others, and for files, the bridge puts the text or the files on the clipboard, the service opens, and a message says that they are ready to be pasted. Files are there as `text/uri-list`, which a page in Brave receives as real files.
+
 ### Servers
 
 `system/src/servers/` connects shared folders of Windows and network disks, SFTP, WebDAV, FTP and the disks of companies. A connected one is a disk like the others and is named `/disk:2000001/folder/file`. Its number stays the same for ever. [servers.md](servers.md) has the details.

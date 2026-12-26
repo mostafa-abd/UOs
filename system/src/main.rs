@@ -515,7 +515,7 @@ impl System {
             "files.stop" => transfer::stop(number(0)),
             "files.same" => transfer::same(text(0), text(1)),
             "files.copyPaths" => paste::copy_paths(args.first().unwrap_or(&Value::Null)),
-            "files.toClipboard" => paste::copy_files(args.first().unwrap_or(&Value::Null)),
+            "files.toClipboard" => paste::copy_files(args.first().unwrap_or(&Value::Null), flag(1)),
             "files.fromClipboard" => paste::look(),
             "files.paste" => paste::make(text(0)),
             "files.turn" => picture_work::turn(text(0), text(1)),

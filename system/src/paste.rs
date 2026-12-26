@@ -67,11 +67,12 @@ fn decode(text: &str) -> Option<PathBuf> {
     String::from_utf8(bytes).ok().filter(|path| path.starts_with('/')).map(PathBuf::from)
 }
 
-/// Puts files where other apps look when the user pastes.
-pub fn copy_files(paths: &Value) -> Answer<Value> {
+/// Puts files where other apps look when the user pastes. `for_others` says that Files did not copy
+/// them itself, so it takes them from there too, and not what it had before.
+pub fn copy_files(paths: &Value, for_others: bool) -> Answer<Value> {
     let list: String = full_paths(paths)?.iter().map(|path| format!("file://{}\r\n", encode(path))).collect();
     copy(FILES, &list)?;
-    *OURS.lock().unwrap() = list;
+    *OURS.lock().unwrap() = if for_others { String::new() } else { list };
     Ok(Value::Null)
 }
 

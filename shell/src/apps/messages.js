@@ -11,10 +11,13 @@ import { iconFor } from '../data/apps.js';
 import { findApp } from '../data/catalog.js';
 import { messengers } from '../data/messengers.js';
 import { accept, realStores } from '../data/live-apps.js';
+import { linkFor } from '../data/phone.js';
 import { installApp } from '../data/real-apps.js';
 import { item } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { renderWindow } from '../shell/windows.js';
+import { phones, reveal } from './phone-state.js';
+import { writeTo } from './phone-talk.js';
 import { sidebarNav } from './ui.js';
 
 let selected = messengers[0].id;
@@ -91,5 +94,12 @@ export const messages = {
         renderWindow('messages');
       },
       'messages:start': start,
+      /** A new text message with these words. The person chooses who gets it, and sends it. */
+      'messages:new-sms'(text) {
+        const phone = phones().find((one) => linkFor(one, 'messages'));
+        if (!phone) return notify('messages', 'No phone can send it now', 'Link a phone in Phone.');
+        reveal('device', phone.id, 'messages');
+        writeTo(null, text);
+      },
     }),
 };

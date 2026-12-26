@@ -5,7 +5,9 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { numberText } from '../core/region.js';
 import { call, system } from '../core/system.js';
+import { canText } from '../apps/share.js';
 import { countOf, searchFor, wordIn } from '../data/services.js';
+import { usedMessengers } from '../data/sharing.js';
 import { item, line, submenu } from './menu.js';
 import { notify } from './notifications.js';
 import { frontApp } from './real-windows.js';
@@ -57,6 +59,7 @@ const doing = {
   note: (text) => runAction('notes:new-with', text),
   sticky: (text) => runAction('stickies:new-with', text),
   mail: (text) => runAction('mail:write-text', text),
+  sms: (text) => runAction('share:sms', text),
   async speak(text) {
     if (await prepareSpeech()) speak(text);
   },
@@ -78,6 +81,8 @@ const textRows = (isSentence) =>
     ['note', 'Make New Note'],
     ['sticky', 'Make Sticky Note'],
     ['mail', 'New Mail with the Text', 'compose'],
+    ...(canText() ? [['sms', 'New Text Message with It', 'phone']] : []),
+    ...usedMessengers().map(({ id, name }) => [`to ${id}`, `Send with ${name}`, 'bubble']),
     ['speak', 'Speak'],
     ['count', 'Count Words'],
   ]
@@ -103,7 +108,10 @@ export function servicesMenu(rows = '') {
 export const initServices = () =>
   registerActions({
     'services:do': async (name) => {
-      const text = doing[name] && (await textNow());
-      if (text) await doing[name](text);
+      const messenger = name.startsWith('to ') && name.slice(3);
+      const text = (messenger || doing[name]) && (await textNow());
+      if (!text) return;
+      if (messenger) runAction('share:text', JSON.stringify({ id: messenger, text }));
+      else await doing[name](text);
     },
   });

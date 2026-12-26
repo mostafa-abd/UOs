@@ -35,15 +35,18 @@ export const isReal = (id) =>
   Boolean(system) &&
   ([...programs, WINDOWS_WINDOW, ANDROID_WINDOW].includes(id) || prefs.installed.includes(id));
 
-/** Starts an app. Fails with a reason that can be shown. */
-export async function openApp(id) {
+/**
+ * Starts an app. Fails with a reason that can be shown. A web app can begin with another `address`
+ * of its service, such as the one that shares something.
+ */
+export async function openApp(id, address = '') {
   if (!system) throw new Error('Apps only start on Universal OS');
   await beforeOpening(id);
   if (programs.includes(id)) return call('apps.launch', id);
   if (isWebApp(id)) {
     const page = (await realStores).webPage(id);
     if (!page) throw new Error('The address of this app is not known');
-    return call('web.launch', page, storeId(id), findApp(id)?.name ?? '');
+    return call('web.launch', address || page, storeId(id), findApp(id)?.name ?? '');
   }
   if (isWindowsProgram(id)) {
     const answer = await call('wine.launch', id);

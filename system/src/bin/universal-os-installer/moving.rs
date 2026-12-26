@@ -175,8 +175,10 @@ pub fn size(root: &Path, path: &str, drive: &str) -> Value {
 }
 
 /// Everything that the new system takes over, in bytes. A kept file counts once, however many entries
-/// speak of it. A part of a kept program counts on top, also inside of a kept folder, because it is
-/// copied to both places. It is either in the package or still on its drive, and never counts twice.
+/// speak of it. A part of a kept program counts on top, from the package or from its drive, and never
+/// from both. What is a kept file too does not count again: whoever puts it in place makes the second
+/// one a clone, which needs no room of its own. This is only right because the installer always makes
+/// a btrfs. On another file system, such a part would have to count in full.
 pub struct Load<'a> {
     list: &'a Value,
     drive: &'a str,
@@ -189,6 +191,8 @@ pub struct Load<'a> {
     away: Vec<(&'a Value, &'a str)>,
     /// So many files and folders could not be read, and are not in the sums.
     unread: u64,
+    /// What the files of the partition of Windows are asked with.
+    kept: Choices,
 }
 
 fn all<'a>(list: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
@@ -209,16 +213,19 @@ fn parts_of(program: &Value) -> impl Iterator<Item = &Value> {
 }
 
 /// Bytes in a file or folder, and how much of it could not be read. Links lead to places that count
-/// for themselves.
-fn weight(place: &Path) -> (u64, u64) {
-    let (mut bytes, mut unread, mut open) = (0, 0, vec![place.to_owned()]);
-    while let Some(place) = open.pop() {
+/// for themselves. `from` is its path on the drive of Windows, in small letters, when it is from there:
+/// then the kept files in it do not count.
+fn weight(place: &Path, from: Option<Vec<String>>, kept: &Choices) -> (u64, u64) {
+    let (mut bytes, mut unread, mut open) = (0, 0, vec![(place.to_owned(), from)]);
+    while let Some((place, from)) = open.pop() {
         let looked = place.symlink_metadata().and_then(|about| {
             if about.is_dir() {
                 for entry in fs::read_dir(&place)? {
-                    open.push(entry?.path());
+                    let entry = entry?;
+                    let below = |from: &Vec<String>| [&from[..], &[entry.file_name().to_string_lossy().to_lowercase()]].concat();
+                    open.push((entry.path(), from.as_ref().map(below)));
                 }
-            } else if about.is_file() {
+            } else if about.is_file() && from.and_then(|from| kept.answer(&from)) != Some(true) {
                 bytes += about.len();
             }
             Ok(())
@@ -228,9 +235,9 @@ fn weight(place: &Path) -> (u64, u64) {
     (bytes, unread)
 }
 
-fn weight_at(root: &Path, names: &[&str]) -> (u64, u64) {
+fn weight_at(root: &Path, names: &[&str], from: Option<Vec<String>>, kept: &Choices) -> (u64, u64) {
     match at(root, names) {
-        At::Is(place) => weight(&place),
+        At::Is(place) => weight(&place, from, kept),
         // Whoever puts it in place says that it is missing.
         At::Nothing | At::Link(_) => (0, 0),
         At::Unreadable(_) => (0, 1),
@@ -238,15 +245,21 @@ fn weight_at(root: &Path, names: &[&str]) -> (u64, u64) {
 }
 
 /// What lies in one of the folders of the package. No path may lead out of it.
-fn packed(package: &Path, inside: &Value, folder: &str) -> (u64, u64) {
+fn packed(package: &Path, inside: &Value, folder: &str, from: Option<Vec<String>>, kept: &Choices) -> (u64, u64) {
     let names: Vec<&str> = inside.as_str().unwrap_or_default().split('/').collect();
     let good = names.len() > 1 && names[0] == folder && !names.iter().any(|name| ["", ".", ".."].contains(name) || name.contains(['\\', '\0']));
-    if good { weight_at(package, &names) } else { (0, 0) }
+    if good { weight_at(package, &names, from, kept) } else { (0, 0) }
 }
 
 impl<'a> Load<'a> {
     pub fn new(list: &'a Value) -> Self {
-        Load { list, drive: list["from"]["drive"].as_str().unwrap_or("C"), files: HashMap::new(), programs: HashMap::new(), locked: 0, away: Vec::new(), unread: 0 }
+        let drive = list["from"]["drive"].as_str().unwrap_or("C");
+        Load { list, drive, files: HashMap::new(), programs: HashMap::new(), locked: 0, away: Vec::new(), unread: 0, kept: Choices::read(&list["files"], drive) }
+    }
+
+    /// Where a part was on the drive of Windows.
+    fn from(&self, part: &Value) -> Option<Vec<String>> {
+        Some(names_in(part["from"].as_str()?, self.drive)?.iter().map(|name| name.to_lowercase()).collect())
     }
 
     fn add(&mut self, program: &'a Value, (bytes, unread): (u64, u64)) {
@@ -278,7 +291,7 @@ impl<'a> Load<'a> {
             for part in parts_of(program).filter(|part| !is_packed(part)) {
                 let Some(from) = part["from"].as_str().filter(|_| part["kind"] != "registry") else { continue };
                 if let Some(names) = names_in(from, self.drive) {
-                    self.add(program, weight_at(root, &names));
+                    self.add(program, weight_at(root, &names, self.from(part), &self.kept));
                 } else if from.split_once(":\\").is_some() {
                     self.away.push((program, from));
                 }
@@ -289,23 +302,23 @@ impl<'a> Load<'a> {
     /// `package` is the folder with move.json.
     pub fn add_package(&mut self, package: &Path) {
         for file in all(self.list, "files").filter(|file| file["keep"] != false && is_in_package(file)) {
-            let (bytes, unread) = packed(package, &file["in"], "files");
+            let (bytes, unread) = packed(package, &file["in"], "files", None, &self.kept);
             *self.files.entry(file["from"].as_str().unwrap_or_default()).or_default() += bytes;
             self.unread += unread;
         }
         for program in all(self.list, "programs") {
             for part in parts_of(program) {
-                self.add(program, packed(package, &part["in"], "data"));
+                self.add(program, packed(package, &part["in"], "data", self.from(part), &self.kept));
             }
             // One file for each profile of a browser, or one alone.
             let sign_ins: Vec<&Value> = if program["signin"].is_array() { all(program, "signin").map(|one| &one["in"]).collect() } else { vec![&program["signin"]] };
             for inside in sign_ins.into_iter().filter(|_| has_data(program)) {
-                self.add(program, packed(package, inside, "signin"));
+                self.add(program, packed(package, inside, "signin", None, &self.kept));
             }
         }
         // Nobody can see from outside which of them belong to which program.
         if all(self.list, "programs").any(has_data) {
-            let (bytes, unread) = weight_at(package, &["locked"]);
+            let (bytes, unread) = weight_at(package, &["locked"], None, &self.kept);
             (self.locked, self.unread) = (bytes, self.unread + unread);
         }
     }
@@ -319,7 +332,7 @@ impl<'a> Load<'a> {
         for (program, from) in std::mem::take(&mut self.away) {
             let (drive, _) = from.split_once(':').unwrap_or_default();
             match names_in(from, drive).and_then(|names| find(root, &names)) {
-                Some(place) => self.add(program, weight(&place)),
+                Some(place) => self.add(program, weight(&place, None, &self.kept)),
                 None => self.away.push((program, from)),
             }
         }
@@ -576,17 +589,29 @@ mod tests {
     }
 
     #[test]
-    fn a_part_inside_of_a_kept_folder_counts_on_top() {
+    fn a_part_inside_of_a_kept_folder_needs_no_room_of_its_own() {
         let c = Sample::new("load-inside", &windows());
         let part = json!({ "kind": "data", "from": r"C:\Users\Mona\Videos\Trip", "in": null });
         let list = |files: Value, program: Value| json!({ "from": { "drive": "C" }, "files": files, "programs": [program] });
         let program = |keep: bool, data: bool| json!({ "id": "x", "name": "X", "keep": keep, "data": data, "parts": [part] });
         let kept = json!([{ "from": r"C:\Users\Mona\Videos", "keep": true }, { "from": r"c:\users\mona\videos\trip", "keep": true }]);
-        assert_eq!(loaded(&list(kept.clone(), program(true, true)), &c, None, None).0, 1100 + 1000, "the files once, and the part");
+        assert_eq!(loaded(&list(kept.clone(), program(true, true)), &c, None, None).0, 1100, "the second one is a clone");
         assert_eq!(loaded(&list(kept.clone(), program(true, false)), &c, None, None).0, 1100);
-        assert_eq!(loaded(&list(kept, program(false, true)), &c, None, None).0, 1100);
+        assert_eq!(loaded(&list(kept.clone(), program(false, true)), &c, None, None).0, 1100);
         let without = json!([{ "from": r"C:\Users\Mona\Videos", "keep": true }, { "from": r"C:\Users\Mona\Videos\Trip", "keep": false }]);
-        assert_eq!(loaded(&list(without, program(true, true)), &c, None, None).0, 100 + 1000);
+        assert_eq!(loaded(&list(without.clone(), program(true, true)), &c, None, None).0, 100 + 1000);
+        // The same when the part is packed.
+        let package = Sample::new("load-inside-package", &[("data/x/1/a.mp4", 1000)]);
+        let packed = json!({ "id": "x", "name": "X", "parts": [{ "kind": "data", "from": r"C:\Users\Mona\Videos\TRIP", "in": "data/x/1" }] });
+        assert_eq!(loaded(&list(kept, packed.clone()), &c, Some(&package), None).0, 1100);
+        assert_eq!(loaded(&list(without, packed), &c, Some(&package), None).0, 100 + 1000);
+        // A cache in it that is left out of the files counts with the program alone, and so does the rest
+        // of a part that is larger than what is kept.
+        let cache = json!([{ "from": r"C:\Users\Mona\Videos", "keep": true }, { "from": r"C:\Users\Mona\Videos\Trip\Cache", "keep": false }]);
+        fs::create_dir(c.0.join("Users/Mona/Videos/Trip/Cache")).unwrap();
+        fs::write(c.0.join("Users/Mona/Videos/Trip/Cache/x"), [0; 30]).unwrap();
+        assert_eq!(loaded(&list(cache, program(true, true)), &c, None, None).0, 1100 + 30);
+        assert_eq!(loaded(&list(json!([]), program(true, true)), &c, None, None).0, 1030);
     }
 
     #[test]
@@ -619,12 +644,13 @@ mod tests {
 
     #[test]
     fn no_path_leads_out_of_the_package() {
+        let none = Choices::read(&Value::Null, "C");
         let package = Sample::new("load-out", &[("data/x/1", 5), ("other/1", 9)]);
         std::os::unix::fs::symlink("/etc", package.0.join("data/link")).unwrap();
         for inside in ["data/../other/1", "other/1", "/etc/passwd", "data", "data/link", "data/link/passwd", "data//x", ""] {
-            assert_eq!(packed(&package.0, &inside.into(), "data"), (0, 0), "{inside}");
+            assert_eq!(packed(&package.0, &inside.into(), "data", None, &none), (0, 0), "{inside}");
         }
-        assert_eq!(packed(&package.0, &"data/x/1".into(), "data"), (5, 0));
+        assert_eq!(packed(&package.0, &"data/x/1".into(), "data", None, &none), (5, 0));
     }
 
     #[test]

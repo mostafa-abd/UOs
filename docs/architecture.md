@@ -378,7 +378,7 @@ The installer refuses, with the reason: BitLocker, a Windows that sleeps or want
 
 Before the last button, the page shows how much space is required and available, and what takes the most of it (`Load` in `moving.rs`, `Room` in `replace.rs`). What does not fit never starts. The program for Windows and the program that moves the files count in the same way:
 
-- **Required** = 12 GB for the system + (every kept file on the drive of Windows, each once among the kept files + every part of a kept program, in full, also when it lies inside a kept folder + `data/`, `files/`, `signin/` and `locked/` of the package) + 2 percent, and at least 16 GB. A part is counted either from the package or from its drive, never from both. Without its data, only the program itself counts.
+- **Required** = 12 GB for the system + (every kept file on the drive of Windows, each once among the kept files + every part of a kept program + `data/`, `files/`, `signin/` and `locked/` of the package) + 2 percent, and at least 16 GB. A part is counted either from the package or from its drive, never from both. Files of a part that are kept files on the drive of Windows too do not count again, because the second one is a clone on btrfs. Without its data, only the program itself counts.
 - Parts on other drives count when their partition is found. When it is not, the page names the program and the drive. They can be fetched later, and do not stop the installation.
 - **Available** = the partition of Windows − what its files need when the page and sleep files are gone − 2 GB that stay free for Windows.
 

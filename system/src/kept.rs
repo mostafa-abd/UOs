@@ -139,8 +139,18 @@ fn is_closed(place: &Path, about: &Metadata) -> bool {
     about.is_file() && about.len() > 4096 && about.blocks() == 0
 }
 
+/// What is written down about a path, or about the nearest folder above it.
+fn nearest<'a, T>(map: &'a HashMap<Vec<String>, T>, path: &[String]) -> Option<&'a T> {
+    (1..=path.len()).rev().find_map(|end| map.get(&path[..end]))
+}
+
 /// The choices of a person by path, in small letters. The longest path that fits decides.
-pub struct Choices(HashMap<Vec<String>, bool>);
+pub struct Choices {
+    entries: HashMap<Vec<String>, bool>,
+    /// Every folder with an entry somewhere inside of it, and whether one of them is kept. A list can
+    /// have thousands of entries, and this is asked for every folder of Windows.
+    above: HashMap<Vec<String>, bool>,
+}
 
 impl Choices {
     /// `files` are the entries of move.json.
@@ -149,27 +159,27 @@ impl Choices {
             let names = names_in(file["from"].as_str()?, drive)?;
             Some((small(&names), file["keep"] != false))
         });
-        let mut choices = HashMap::new();
+        let mut choices = Choices { entries: HashMap::new(), above: HashMap::new() };
         for (path, keep) in entries {
             // Two answers about the same path: it is kept.
-            *choices.entry(path).or_insert(false) |= keep;
+            *choices.entries.entry(path).or_insert(false) |= keep;
         }
-        Choices(choices)
+        for (path, keep) in &choices.entries {
+            for end in 0..path.len() {
+                *choices.above.entry(path[..end].to_vec()).or_insert(false) |= keep;
+            }
+        }
+        choices
     }
 
     /// The answer for a path. The nearest entry above it counts.
-    fn answer(&self, path: &[String]) -> Option<bool> {
-        (1..=path.len()).rev().find_map(|end| self.0.get(&path[..end])).copied()
-    }
-
-    /// Entries that speak of something inside of this folder.
-    fn inside<'a>(&'a self, path: &'a [String]) -> impl Iterator<Item = bool> + 'a {
-        self.0.iter().filter(|(other, _)| other.len() > path.len() && other.starts_with(path)).map(|(_, keep)| *keep)
+    pub fn answer(&self, path: &[String]) -> Option<bool> {
+        nearest(&self.entries, path).copied()
     }
 
     /// True when an entry speaks of this path, or of a folder that it lies in.
     pub fn knows(&self, path: &[String]) -> bool {
-        (1..=path.len()).any(|end| self.0.contains_key(&path[..end]))
+        self.answer(path).is_some()
     }
 
     /// Tells about everything that is kept, with its path in small letters. It goes down from the drive
@@ -179,9 +189,9 @@ impl Choices {
     }
 
     fn each_in(&self, place: &Path, path: &[String], above: bool, tell: &mut dyn FnMut(&[String], Found)) {
-        let keep = self.0.get(path).copied().unwrap_or(above);
+        let keep = self.entries.get(path).copied().unwrap_or(above);
         // Without a choice inside of it, nothing in there can count.
-        if !keep && !self.inside(path).any(|keep| keep) {
+        if !keep && self.above.get(path) != Some(&true) {
             return;
         }
         let Ok(about) = about(place) else { return tell(path, Found::Unreadable) };
@@ -263,7 +273,7 @@ fn is_known_link(root: &Path, link: &Path, path: &[String], drive: &str, choices
     };
     // A link can lead to a place behind another one.
     for _ in 0..8 {
-        if names.is_empty() || choices.knows(&names) || choices.inside(&names).next().is_some() {
+        if names.is_empty() || choices.knows(&names) || choices.above.contains_key(&names) {
             return true;
         }
         match at(root, &names.iter().map(String::as_str).collect::<Vec<_>>()) {
@@ -485,7 +495,8 @@ fn time(about: &Metadata) -> (i64, i64) {
 
 /// Where a kept folder went: its old path in small letters, and its new one below the home folder.
 struct Went {
-    from: Vec<String>,
+    /// So many names of the old path are the kept folder.
+    depth: usize,
     to: PathBuf,
 }
 
@@ -493,7 +504,7 @@ impl Went {
     /// The new place of a file, below the home folder. `old` is its path below the old partition, with
     /// the names as they are written on the disk. One that is too long here was shortened.
     fn place(&self, old: &Path) -> PathBuf {
-        let below = fit_path(&old.components().skip(self.from.len()).collect::<PathBuf>());
+        let below = fit_path(&old.components().skip(self.depth).collect::<PathBuf>());
         // For a single file nothing is left, and joining that would add a "/".
         self.to.components().chain(below.components()).collect()
     }
@@ -572,17 +583,18 @@ pub fn look(list: &Value, root: &Path, home: &Path, owner: u32, serial: &str, en
         result.problems.push("The files and programs that you keep have not all been transferred yet".into());
         return result;
     };
-    let given: Vec<Vec<String>> = note["given"].as_array().into_iter().flatten().filter_map(|from| Some(small(&names_in(from.as_str()?, drive)?))).collect();
+    let given: HashMap<Vec<String>, ()> = note["given"].as_array().into_iter().flatten().filter_map(|from| Some((small(&names_in(from.as_str()?, drive)?), ()))).collect();
     let paths = note["paths"].as_array().into_iter().flatten().filter(|path| path["moved"] == true);
-    let went: Vec<Went> = paths
+    let went: HashMap<Vec<String>, Went> = paths
         .filter_map(|path| {
             let to = path["to"].as_str()?.strip_prefix("~/")?;
             let good = to.split('/').all(|name| !["", ".", ".."].contains(&name));
-            good.then_some(Went { from: small(&names_in(path["from"].as_str()?, drive)?), to: to.into() })
+            let from = small(&names_in(path["from"].as_str()?, drive)?);
+            good.then(|| (from.clone(), Went { depth: from.len(), to: to.into() }))
         })
         .collect();
 
-    let is_given = |path: &[String]| given.iter().any(|given| path.starts_with(given));
+    let is_given = |path: &[String]| nearest(&given, path).is_some();
 
     let (mut pairs, mut missing, mut unclear) = (Vec::new(), Vec::new(), Unclear::default());
     // Also what came to the drive after the list was made.
@@ -610,7 +622,7 @@ pub fn look(list: &Value, root: &Path, home: &Path, owner: u32, serial: &str, en
         }
         let mut pair = || {
             let Found::File(old, about) = found else { return None };
-            let went = went.iter().filter(|went| path.starts_with(&went.from)).max_by_key(|went| went.from.len())?;
+            let went = nearest(&went, path)?;
             let below = went.place(old.strip_prefix(root).ok()?);
             let (new, sum) = (home.join(&below), sums.get(below.to_str()?)?.clone());
             let now = open(&new)?.metadata().ok()?;
@@ -901,12 +913,12 @@ pub mod tests {
         // Only the disk of Windows can hold it: 180 letters, 330 bytes.
         let long = "محاضرات الفصل الأول كاملة مع ".repeat(6) + "الشرح.mp4";
         assert!(long.len() > 255 && long.chars().count() < 256);
-        let went = Went { from: vec!["users".into(), "mona".into(), "videos".into()], to: "Videos".into() };
+        let went = Went { depth: 3, to: "Videos".into() };
         let place = went.place(&Path::new("Users/Mona/Videos").join(&long).join("a.mp4"));
         assert_eq!(place, Path::new("Videos").join(crate::long_name::fit(&long).as_ref()).join("a.mp4"));
         assert!(place.components().all(|name| name.as_os_str().len() <= 255));
         // The notes name the short form of what was kept by itself, so nothing is left to add.
-        let file = Went { from: vec!["film".into()], to: "From Windows/film~1a2b3c4d.mkv".into() };
+        let file = Went { depth: 1, to: "From Windows/film~1a2b3c4d.mkv".into() };
         assert_eq!(file.place(Path::new("film")), file.to);
     }
 

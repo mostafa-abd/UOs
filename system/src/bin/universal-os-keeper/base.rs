@@ -201,7 +201,7 @@ fn only_debian(text: &str, is_list: bool) -> String {
 }
 
 /// The files that tell apt where to look, and whether each has one entry in a line.
-fn source_files() -> Vec<(std::path::PathBuf, bool)> {
+fn source_files() -> Vec<(PathBuf, bool)> {
     let mut all = vec![Path::new("/etc/apt/sources.list").to_owned()];
     let mut more: Vec<_> = fs::read_dir("/etc/apt/sources.list.d").into_iter().flatten().flatten().map(|entry| entry.path()).collect();
     more.sort();

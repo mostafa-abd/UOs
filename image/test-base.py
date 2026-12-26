@@ -6,6 +6,7 @@ import time
 OLD, NEW, NUMBER = 'trixie', 'forky', 14
 # Puts so much of the new Debian in before the power goes.
 CUT_AFTER = 400
+UNPACKED = "grep -cE '^[^ ]+ [^ ]+ (install|upgrade) ' /var/log/dpkg.log"
 
 
 def codename(machine):
@@ -72,7 +73,7 @@ def wait_for_usual_start(machine, name, seconds=5400):
             if machine.run('systemctl is-active universal-os.service', 20, may_fail=True).strip() == 'active':
                 return
             if turn % 12 == 0:
-                print('  ', machine.run('systemctl is-active universal-os-base-offline.service; grep -c " unpack " /var/log/dpkg.log; tail -n 1 /var/log/dpkg.log', 20, may_fail=True).split('\n'), flush=True)
+                print('  ', machine.run(f'systemctl is-active universal-os-base-offline.service; {UNPACKED}; tail -n 1 /var/log/dpkg.log', 20, may_fail=True).split('\n'), flush=True)
         except OSError:
             pass
     machine.shot(f'{name}-stuck')
@@ -127,9 +128,9 @@ def cut(keep, work, pictures):
         keep.wait_for_desktop(machine, 'base-cut-1')
         offer(keep, machine, 'base-cut')
         before = keep.look(machine)
-        start = int(machine.run('grep -c " unpack " /var/log/dpkg.log || true'))
+        start = int(machine.run(f'{UNPACKED} || true'))
         begin(machine)
-        machine.run(f'for i in $(seq 1500); do [ "$(grep -c " unpack " /var/log/dpkg.log)" -gt {start + CUT_AFTER} ] && exit; sleep 1; done; exit 1', 1560)
+        machine.run(f'for i in $(seq 1500); do [ "$({UNPACKED})" -gt {start + CUT_AFTER} ] && exit; sleep 1; done; exit 1', 1560)
         machine.shot('base-cut-2')
         machine.process.kill()
     with keep.Machine(work, pictures) as machine:

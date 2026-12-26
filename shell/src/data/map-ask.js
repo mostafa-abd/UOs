@@ -53,7 +53,7 @@ export function readLink(link) {
 
 async function ask(url) {
   const { status, text } = await call('web.fetch', url);
-  if (status !== 200) throw new Error(`The service of the map answered ${status}`);
+  if (status !== 200) throw new Error(`The map service answered ${status}`);
   return JSON.parse(text);
 }
 
@@ -88,7 +88,7 @@ const TURNS = {
   'slight right': 'Keep right',
   'sharp left': 'Turn sharp left',
   'sharp right': 'Turn sharp right',
-  straight: 'Go straight on',
+  straight: 'Continue straight ahead',
   uturn: 'Turn around',
 };
 
@@ -98,19 +98,19 @@ export function stepText({ maneuver: { type, modifier, exit }, name, ref }) {
   const road = name || ref ? `\u2068${name || ref}\u2069` : '';
   const onto = road ? ` onto ${road}` : '';
   if (type === 'depart') return road ? `Start on ${road}` : 'Start';
-  if (type === 'arrive') return 'You are there';
+  if (type === 'arrive') return 'You have arrived';
   if (type.startsWith('roundabout') || type.startsWith('rotary'))
     return `${exit ? `Take exit ${exit} of the roundabout` : 'Go through the roundabout'}${onto}`;
   if (type === 'merge') return `Join${road ? ` ${road}` : ' the road'}`;
   if (type === 'on ramp') return `Take the ramp${onto}`;
   if (type === 'off ramp') return `Take the exit${onto}`;
   if (type === 'new name') return `Go on${onto}`;
-  return `${TURNS[modifier] ?? 'Go on'}${onto}`;
+  return `${TURNS[modifier] ?? 'Proceed'}${onto}`;
 }
 
 /** The answer of the router as { meters, seconds, line: [[lon, lat]…], steps }. */
 export function readWay({ code, routes }) {
-  if (code !== 'Ok' || !routes?.length) throw new Error('No way was found between these places');
+  if (code !== 'Ok' || !routes?.length) throw new Error('No route was found between these places');
   const [{ distance, duration, geometry, legs }] = routes;
   const steps = legs
     .flatMap((leg) => leg.steps)
@@ -128,6 +128,6 @@ export async function findWay(from, to, mode) {
   const url = `${WAYS}/routed-${mode}/route/v1/${modes[mode][1]}/${points}?overview=full&geometries=geojson&steps=true`;
   const { status, text } = await call('web.fetch', url);
   // The router says with 400 that there is no way.
-  if (status !== 200 && status !== 400) throw new Error(`The service for ways answered ${status}`);
+  if (status !== 200 && status !== 400) throw new Error(`The route service answered ${status}`);
   return readWay(JSON.parse(text));
 }

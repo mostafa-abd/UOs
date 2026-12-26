@@ -107,7 +107,7 @@ impl Hub {
             }
             let mut trouble = None;
             if contacts {
-                trouble = hub.fetch_people(&device.id, &address).err().map(|reason| format!("The contacts did not come: {reason}"));
+                trouble = hub.fetch_people(&device.id, &address).err().map(|reason| format!("The contacts could not be copied: {reason}"));
             }
             let session = if messages { hub.open_texts(&device, &address) } else { Ok(FAILED.to_owned()) };
             trouble = session.as_ref().err().map(|reason| format!("The messages did not come: {reason}")).or(trouble);

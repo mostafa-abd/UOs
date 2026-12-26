@@ -82,7 +82,7 @@ async function submitNewKey(form) {
 function askRecovery() {
   openForm('recover', {
     title: 'Set a new password',
-    text: 'Type the recovery key that you wrote down, and a new password. The dashes do not matter.',
+    text: 'Type the recovery key that you wrote down, and a new password. The dashes can be left out.',
     fields:
       '<input id="typed-key" type="text" placeholder="Recovery key" aria-label="Recovery key" autocomplete="off" autocapitalize="characters" spellcheck="false" required maxlength="64">' +
       secret('new-password', 'New password') +

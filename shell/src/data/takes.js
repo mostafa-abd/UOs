@@ -28,11 +28,11 @@ export function whyNot(name, camera) {
     return {
       missing: true,
       title: `No ${what} found`,
-      text: `Connect a ${what}. It is used as soon as it is there.`,
+      text: `Connect a ${what}. It is used as soon as it is connected.`,
     };
   if (name === 'NotReadableError' || name === 'AbortError')
     return {
-      title: `The ${what} does not answer`,
+      title: `The ${what} does not respond`,
       text: `Another app may be using it. Close that app, then try again.`,
     };
   return {

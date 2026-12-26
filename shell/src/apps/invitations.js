@@ -67,9 +67,14 @@ const listOf = (people) => {
 };
 
 function questionFor({ method, isNew }) {
-  if (method === 'CANCEL') return ['Tell the people that it is canceled?', 'They get a letter.'];
-  if (isNew) return ['Send the invitation?', 'They get a letter with the event and can answer it.'];
-  return ['Tell the people about the change?', 'They get a letter with the event as it is now.'];
+  if (method === 'CANCEL')
+    return ['Notify the invited people about the cancellation?', 'They receive a message.'];
+  if (isNew)
+    return ['Send the invitation?', 'They receive a message with the event and can answer it.'];
+  return [
+    'Notify the invited people about the change?',
+    'They receive a message with the event as it is now.',
+  ];
 }
 
 /** Asks after a change whether the people of the event are told. */
@@ -80,7 +85,11 @@ export async function tellPeople(before, after) {
   // Some servers tell the people themselves, and nobody wants two letters.
   const isTold = ({ events }) => calendarOf(events[0]).invites;
   if (messages.some(isTold))
-    notify('calendar', 'The people are told', 'The server of this calendar sends the letters.');
+    notify(
+      'calendar',
+      'The invited people will be notified',
+      'The server of this calendar sends the messages.',
+    );
   askToSend(
     messages.filter((message) => !isTold(message)),
     list,
@@ -93,8 +102,8 @@ function askToSend(messages, list) {
   if (!list.length)
     return notify(
       'calendar',
-      'Nobody was told',
-      'Invitations go out with Mail. Add your mail account there first.',
+      'No one was notified',
+      'Invitations are sent with Mail. Add your mail account there first.',
       { actions: [['add', 'Open Mail']], act: () => openWindow('mail') },
     );
   const main = messages.find(({ method }) => method === 'REQUEST') ?? messages[0];
@@ -106,7 +115,7 @@ function askToSend(messages, list) {
   );
   const sender = `<label ${list.length > 1 && !address ? '' : 'hidden'}>From<span class="select"><select name="account">${options.join('')}</select>${symbol('select', 2.2)}</span></label>`;
   openLayer(
-    `<form class="dialog event-dialog glass thick" data-form="event-send" role="dialog" aria-label="${title}"><h2>${title}</h2><p><span dir="auto">${listOf(main.people)}</span></p><p>${text}</p>${sender}<div><button type="button" ${on('layer:close')}>Don’t Send</button><button class="primary">Send</button></div></form>`,
+    `<form class="dialog event-dialog glass thick" data-form="event-send" role="dialog" aria-label="${title}"><h2>${title}</h2><p><span dir="auto">${listOf(main.people)}</span></p><p>${text}</p>${sender}<div><button type="button" ${on('layer:close')}>Do Not Send</button><button class="primary">Send</button></div></form>`,
     { dim: true },
   );
   $('.event-dialog .primary').focus();
@@ -155,9 +164,9 @@ export const sendForm = {
     if (!account) return;
     try {
       for (const message of messages) await send(message, account);
-      notify('calendar', 'The letter was sent', messages.at(-1).events[0].title);
+      notify('calendar', 'The message was sent', messages.at(-1).events[0].title);
     } catch ({ message }) {
-      notify('calendar', 'Nobody was told', message);
+      notify('calendar', 'No one was notified', message);
     }
     redraw();
   },
@@ -255,16 +264,16 @@ export function inviteCard({ method, events, sender, busy }) {
   if (method === 'REPLY') {
     const one = event.people?.[0];
     if (!one) return card('');
-    if (!isFrom(sender, one)) return card('This answer was sent by somebody else.');
+    if (!isFrom(sender, one)) return card('This answer was sent by another person.');
     const name = `<span dir="auto">${esc(nameOf(one))}</span>`;
     return card(
-      words[one.answer] ? `${name} ${words[one.answer]}.` : `${name} did not decide yet.`,
+      words[one.answer] ? `${name} ${words[one.answer]}.` : `${name} has not decided yet.`,
     );
   }
   if (method === 'CANCEL') {
     if (!had.length) return card('This event was canceled. It is not in your calendar.');
     if (state === 'stranger' || !isFrom(sender, event.organizer))
-      return card('Somebody else than the organizer wants to cancel this event.');
+      return card('A person other than the organizer wants to cancel this event.');
     return card(
       'This event was canceled.',
       button('mail:invite-remove', '', 'Remove from Calendar'),
@@ -272,9 +281,9 @@ export function inviteCard({ method, events, sender, busy }) {
   }
   if (method !== 'REQUEST' || !event.organizer?.address)
     return card('', had.length ? '' : button('mail:invite-add', '', 'Add to Calendar'));
-  if (isOwn) return card('You invited to this event.');
+  if (isOwn) return card('You sent the invitation to this event.');
   if (state === 'stranger')
-    return card('An event of somebody else has the same number. This one cannot be answered.');
+    return card('An event of another person has the same number. This one cannot be answered.');
   if (state === 'old') return card('There is a newer version of this event in your calendar.');
   const mine = had.length && state === 'same' ? myAnswerTo(had[0]) : '';
   const note = state === 'changed' ? 'This event has changed since your answer.' : '';

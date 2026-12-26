@@ -155,7 +155,7 @@ async function submitDoor(form) {
 /* ---------- Locking ---------- */
 
 const WHAT =
-  'Its text is encrypted. The first line stays visible in the list, so write nothing secret there.';
+  'Its text is encrypted. The first line stays visible in the list, so do not write confidential text there.';
 const showField = '<label><input type="checkbox" data-vault-show> Show password</label>';
 
 /** What was typed, until the recovery key is written down. It is gone when the dialog closes. */
@@ -172,7 +172,7 @@ async function sealOlder(note) {
     notify(
       'notes',
       'Older copies of this note can still be read',
-      'They are gone after some days.',
+      'They will be deleted after some days.',
     ),
   );
 }
@@ -208,11 +208,11 @@ async function lock(id, ring, cipher) {
 
 async function sayLocked(isEmpty) {
   const say = (text, buttons) => notify('notes', 'This note is locked', text, buttons);
-  if (isEmpty) return say('What you write now is encrypted before it is saved.');
+  if (isEmpty) return say('New text is encrypted before it is saved.');
   const earlier = await hasEarlier();
   const places = earlier ? 'on the disk a while, and in earlier versions' : 'on the disk a while';
   say(
-    `Its text from before can stay ${places}. For a secret, lock an empty note first.`,
+    `Its earlier text can stay ${places}. For confidential text, lock an empty note first.`,
     earlier ? earlierButton : {},
   );
 }
@@ -226,8 +226,8 @@ export async function askLock(id) {
   if (!other)
     return openForm('note-first', {
       title: 'Lock this note',
-      text: `${about} Choose the password. It is the same for all locked notes.`,
-      fields: `${secret('vault-new', 'Password')}${secret('vault-again', 'Password again')}${showField}`,
+      text: `${about} Choose the password. It is used for all locked notes.`,
+      fields: `${secret('vault-new', 'Password')}${secret('vault-again', 'Repeat password')}${showField}`,
       go: 'Continue',
       data: `data-note="${id}"`,
     });
@@ -249,7 +249,7 @@ function submitFirst(form) {
   plan = { id: Number(form.dataset.note), password, key: makeKey() };
   openForm('note-key', {
     title: 'Write down this key',
-    text: 'It opens your locked notes if you forget the password. Without both, their text is lost, and nobody can bring it back. Keep it on paper, away from this computer.',
+    text: 'It opens your locked notes if you forget the password. Without both, their text is lost, and no one can restore it. Keep it on paper, away from this computer.',
     fields: `${keyView(plan.key)}${lastGroup('id="last-group" required')}`,
     go: 'Lock Note',
   });
@@ -294,14 +294,14 @@ const newFields = `${secret('vault-new', 'New password')}${secret('vault-again',
 const askChange = () =>
   openForm('note-change', {
     title: 'New password for locked notes',
-    text: 'It is for all locked notes. The recovery key stays the same.',
-    fields: secret('vault-now', 'Password until now') + newFields,
+    text: 'It is used for all locked notes. The recovery key stays the same.',
+    fields: secret('vault-now', 'Current password') + newFields,
     go: 'Change Password',
   });
 const askRecover = () =>
   openForm('note-change', {
     title: 'Forgot the password?',
-    text: 'Type the recovery key that you wrote down, and a new password. The dashes do not matter.',
+    text: 'Type the recovery key that you wrote down, and a new password. The dashes can be left out.',
     fields: `<input id="vault-key" type="text" placeholder="Recovery key" aria-label="Recovery key" autocomplete="off" autocapitalize="characters" spellcheck="false" required maxlength="64">${newFields}`,
     go: 'Set Password',
   });

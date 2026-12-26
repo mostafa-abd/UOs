@@ -229,7 +229,7 @@ function finish(events, day = null) {
 async function edit(value) {
   const [id, day] = value.split(' ');
   const found = eventWith(id);
-  if (!found) return notify('calendar', 'This is a sample', 'Your own events can be changed.');
+  if (!found) return notify('calendar', 'This is a sample', 'You can change your own events.');
   // Only the accounts of Mail know whether an event with people is one of ours.
   if (found.organizer) await loadAccounts();
   const isRow = doesRepeat(found);
@@ -270,7 +270,7 @@ async function edit(value) {
 async function askDelete(event) {
   const answer = await ask(
     `Delete “${event.title}”?`,
-    'It is taken out of the calendar.',
+    'It will be removed from the calendar.',
     [
       ['no', 'Cancel'],
       ['yes', 'Delete'],

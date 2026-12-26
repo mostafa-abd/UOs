@@ -90,7 +90,7 @@ const hereName = () => {
 const cityRows = () => {
   const found = findCities(allCities(), state.wanted).slice(0, 80);
   if (!found.length)
-    return '<p class="quiet-note">No city with this name. Try a large city nearby.</p>';
+    return '<p class="quiet-note">No city with this name was found. Try a large city nearby.</p>';
   return found
     .map(
       ({ name, zone }) =>
@@ -120,7 +120,7 @@ const honest = () => {
 
 function alarms() {
   if (!prefs.alarms.length)
-    return `<div class="clock-empty">${symbol('ring', 1.4)}<h2>No Alarms</h2><p>An alarm rings also when Clock is closed.</p><button class="text-button primary" ${on('clock:add')}>Add an Alarm</button></div>`;
+    return `<div class="clock-empty">${symbol('ring', 1.4)}<h2>No Alarms</h2><p>An alarm also rings when Clock is closed.</p><button class="text-button primary" ${on('clock:add')}>Add an Alarm</button></div>`;
   return `<div class="clock-alarms" data-scroll="alarms">${prefs.alarms
     .map((alarm) => {
       const [time, half] = timeText(alarm.time).split(' ');

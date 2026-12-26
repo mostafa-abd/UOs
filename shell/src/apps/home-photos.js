@@ -131,14 +131,14 @@ export function homePhotos() {
   function nothing() {
     const { loaded, error } = pictures.state;
     if (isCard())
-      return `<p class="empty">${card?.items ? 'Everything on it is here already' : 'Looking for pictures…'}</p>`;
+      return `<p class="empty">${card?.items ? 'Everything on it is already here' : 'Searching for pictures…'}</p>`;
     if (error) return `<p class="empty">${esc(error)}</p>`;
-    if (!loaded) return '<p class="empty">Looking for pictures…</p>';
+    if (!loaded) return '<p class="empty">Searching for pictures…</p>';
     if (state.query) return '<p class="empty">No picture has this name</p>';
     if (state.section === 'favorites') return '<p class="empty">No favorites yet</p>';
     if (albumNow())
       return `<div class="empty-library">${symbol('images', 1.4)}<h2>This Album Is Empty</h2><p>Right-click a picture and choose “Add to Album”.</p></div>`;
-    return `<div class="empty-library">${symbol('pictures', 1.4)}<h2>No Pictures Yet</h2><p>Put pictures into the Pictures folder and they show up here.</p><button class="text-button" ${on('files:go', 'pictures')}>Open the Pictures Folder</button></div>`;
+    return `<div class="empty-library">${symbol('pictures', 1.4)}<h2>No Pictures Yet</h2><p>Place pictures in the Pictures folder to show them here.</p><button class="text-button" ${on('files:go', 'pictures')}>Open the Pictures Folder</button></div>`;
   }
 
   function grid() {
@@ -462,8 +462,10 @@ export function homePhotos() {
     if (gone)
       notify(
         APP,
-        gone === 1 ? `${nameOf(paths[0])} is in the Trash` : `${many(gone)} are in the Trash`,
-        'Files can put them back.',
+        gone === 1
+          ? `${nameOf(paths[0])} was moved to the Trash`
+          : `${many(gone)} were moved to the Trash`,
+        'You can restore them in Files.',
       );
     draw();
   }
@@ -489,7 +491,7 @@ export function homePhotos() {
       canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
       image.close?.();
       await call('capture.copy', await packed(await fileOf(canvas, 'png')));
-      notify(APP, 'Copied', 'The picture can be pasted in any app now.');
+      notify(APP, 'Copied', 'The picture can now be pasted in any app.');
     } catch (error) {
       fail(error);
     }
@@ -505,7 +507,7 @@ export function homePhotos() {
     if (busyTab) {
       if (busyTab.state === state) return;
       pickTab(APP, busyTab.id);
-      return notify(APP, 'One picture at a time', 'Finish the changes on this one first.');
+      return notify(APP, 'One picture at a time', 'First finish the changes to this picture.');
     }
     Object.assign(state, { open: one, editing: true });
     openWindow(APP);
@@ -609,7 +611,7 @@ export function homePhotos() {
       notify(
         APP,
         `${copied} of ${items.length} imported`,
-        'They are in Pictures and Videos, by day. The card is as it was.',
+        'They are in Pictures and Videos, sorted by day. The card was not changed.',
         {
           actions: [['show', 'Show in Files']],
           act: () => runAction('files:show-path', last),

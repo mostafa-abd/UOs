@@ -207,7 +207,7 @@ function submitOwn(form) {
   const typed = form.elements.target.value;
   const target = kind === 'web' ? pageFrom(typed) : typed;
   if (!target) {
-    $('p', form).textContent = 'Type the address of a website, such as example.com.';
+    $('p', form).textContent = 'Enter the address of a website, such as example.com.';
     return;
   }
   closeLayer();

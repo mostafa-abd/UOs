@@ -99,7 +99,7 @@ test('the answers of the services are read', () => {
     stepText({ maneuver: { type, modifier, exit }, name });
   assert.equal(step('turn', 'left', 'Tahrir Street'), 'Turn left onto \u2068Tahrir Street\u2069');
   assert.equal(step('roundabout', 'right', '', 2), 'Take exit 2 of the roundabout');
-  assert.equal(step('something new', undefined), 'Go on');
+  assert.equal(step('something new', undefined), 'Proceed');
   const way = readWay({
     code: 'Ok',
     routes: [
@@ -111,6 +111,6 @@ test('the answers of the services are read', () => {
       },
     ],
   });
-  assert.deepEqual(way.steps, [{ text: 'You are there', meters: 5, lon: 31, lat: 30 }]);
-  assert.throws(() => readWay({ code: 'NoRoute' }), /No way/);
+  assert.deepEqual(way.steps, [{ text: 'You have arrived', meters: 5, lon: 31, lat: 30 }]);
+  assert.throws(() => readWay({ code: 'NoRoute' }), /No route/);
 });

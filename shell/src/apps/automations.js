@@ -103,7 +103,7 @@ const controls = {
       known(
         appChoices().map(([id, name]) => [id, name]),
         target,
-        'An app that is gone',
+        'An app that is no longer installed',
       ),
       target,
     ),
@@ -119,7 +119,7 @@ const controls = {
       known(
         [['off', 'Turn off'], ...modesOf(prefs.focusModes).map(({ id, name }) => [id, esc(name)])],
         mode,
-        'A Focus that is gone',
+        'A Focus that no longer exists',
       ),
       mode,
     ) + (mode === 'off' ? '' : choice(at, 'minutes', 'For how long', lengths, minutes)),
@@ -153,7 +153,7 @@ const controls = {
     ),
   wait: (at, { seconds }) =>
     `<label class="step-unit">${number(at, 'seconds', 'Seconds', seconds, 1, LONGEST)}<span>seconds</span></label>`,
-  say: (at, step) => text(at, 'text', 'What it says', step.text),
+  say: (at, step) => text(at, 'text', 'Text of the message', step.text),
   copy: (at, step) => text(at, 'text', 'The text to copy', step.text),
   pack: (at, { format }) => choice(at, 'format', 'Kind', names(packNames), format),
   scale: (at, { size }) =>
@@ -223,7 +223,7 @@ function whenPart(now) {
       row(
         'It works on files',
         '',
-        'Start it from the menu of files in Files. Anywhere else it asks for the files first.',
+        'Start it from the menu of files in Files. If it is started elsewhere, it asks for the files first.',
       ),
     );
   const { when } = now;
@@ -278,7 +278,7 @@ const card = (entry) => {
 const overview = () =>
   prefs.automations.length
     ? `<div class="automation-cards">${all().map(card).join('')}</div>`
-    : `<div class="empty-library">${symbol('star', 1.4)}<h2>No Automations</h2><p>An automation does several things with one press.</p><button class="text-button" ${on('automations:new')}>New Automation</button></div>`;
+    : `<div class="empty-library">${symbol('star', 1.4)}<h2>No Automations</h2><p>An automation performs several actions with one press.</p><button class="text-button" ${on('automations:new')}>New Automation</button></div>`;
 
 const swatches = (now) =>
   group(
@@ -325,7 +325,7 @@ const editor = (now) =>
   heading('Steps') +
   group(
     ...now.steps.map(stepRow),
-    `<div class="setting add-step"><button class="text-button" ${on('automations:add')} aria-haspopup="menu">${symbol('plus', 2.2)}<span>Add a Step</span></button>${now.steps.length ? '' : '<small>The steps are done one after the other.</small>'}</div>`,
+    `<div class="setting add-step"><button class="text-button" ${on('automations:add')} aria-haspopup="menu">${symbol('plus', 2.2)}<span>Add a Step</span></button>${now.steps.length ? '' : '<small>The steps are performed one after the other.</small>'}</div>`,
   ) +
   heading('When') +
   whenPart(now) +
@@ -451,7 +451,7 @@ async function remove(id) {
   if (!now) return;
   const answer = await askUser(
     `Delete “${plainName(now)}”?`,
-    'Its keys and its places in the Dock and in Control Center go too.',
+    'Its keys and its places in the Dock and in Control Center will also be removed.',
     [
       ['no', 'Cancel'],
       ['yes', 'Delete'],

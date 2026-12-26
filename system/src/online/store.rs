@@ -25,7 +25,7 @@ pub fn folder() -> PathBuf {
 }
 
 fn say(error: std::io::Error) -> String {
-    format!("This was not saved: {error}")
+    format!("The change was not saved: {error}")
 }
 
 /// A name for a file or a new thing: it says nothing about what it stands for.

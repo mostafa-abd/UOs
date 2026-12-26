@@ -63,7 +63,7 @@ export async function exportNotes(notes, kind, title, { closed = 0 } = {}) {
     return notify(
       APP,
       'Nothing to export',
-      closed ? 'Open the locked notes first.' : 'There are no notes in this folder.',
+      closed ? 'First open the locked notes.' : 'There are no notes in this folder.',
     );
   const name = fileName(title);
   try {
@@ -75,7 +75,7 @@ export async function exportNotes(notes, kind, title, { closed = 0 } = {}) {
 }
 
 async function savePdf(notes, name) {
-  if (!system) throw new Error('A PDF is made on the computer, and not in this demo.');
+  if (!system) throw new Error('A PDF can be made on the computer, but not in this demo.');
   const folder = await chooseFolder(startPlace(), 'Save Here');
   if (folder == null) return null;
   const { path } = await call('print.start', {
@@ -97,7 +97,7 @@ async function saveFiles(notes, kind, name) {
     if (target.replaces) await throwAway(pathIn(target.folder, target.name));
     return (await createFile(target.folder, target.name, file.text)).path;
   }
-  if (!system) throw new Error('Several files are written on the computer, and not in this demo.');
+  if (!system) throw new Error('Several files can be saved on the computer, but not in this demo.');
   const folder = await chooseFolder(startPlace(), 'Save Here');
   return folder == null ? null : call('notes.export', folder, name, what);
 }
@@ -187,7 +187,8 @@ export async function importNotes(take) {
           .filter(({ name }) => canRead(name))
           .map(({ path }) => path);
     if (!paths.length) throw new Error('There are no Markdown, HTML or text files in this folder.');
-    if (paths.length > MOST) throw new Error(`At most ${MOST} files can come in at once.`);
+    if (paths.length > MOST)
+      throw new Error(`Up to ${MOST} files can be imported at the same time.`);
     const notes = [];
     const failed = [];
     for (const path of paths) {
@@ -199,6 +200,6 @@ export async function importNotes(take) {
     take({ notes, folder: chosen.path ? '' : (folderName(chosen.folder) ?? 'Notes') });
     if (failed.length) notify(APP, 'Some files were left out', failed.slice(0, 5).join(', '));
   } catch ({ message }) {
-    notify(APP, 'The notes did not come in', message);
+    notify(APP, 'The notes could not be imported', message);
   }
 }

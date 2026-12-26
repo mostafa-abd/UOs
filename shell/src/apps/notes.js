@@ -325,7 +325,7 @@ async function addFiles(files) {
     for (const { path } of files) names.push(await keepPicture(path));
     add({ text: names.map((name) => `![](${name})`).join('\n') });
   } catch ({ message }) {
-    notify(APP, 'The note was not made', message);
+    notify(APP, 'The note could not be created', message);
   }
 }
 
@@ -353,7 +353,7 @@ async function remove(id = state.selected) {
   }
   const answer = await ask(
     `Delete “${titleOf(note)}” now?`,
-    'It cannot come back after this.',
+    'It cannot be restored afterwards.',
     [
       ['', 'Cancel'],
       ['go', 'Delete'],
@@ -406,7 +406,7 @@ async function deleteFolder(id) {
     !inside.length ||
     (await ask(
       `Delete the folder “${folder.name}”?`,
-      `Its ${inside.length === 1 ? 'note goes' : `${inside.length} notes go`} to Recently Deleted and can come back for ${KEPT_DAYS} days.${stay}`,
+      `Its ${inside.length === 1 ? 'note goes' : `${inside.length} notes go`} to Recently Deleted and can be restored for ${KEPT_DAYS} days.${stay}`,
       [
         ['', 'Cancel'],
         ['go', 'Delete'],

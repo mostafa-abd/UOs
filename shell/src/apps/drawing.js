@@ -197,7 +197,7 @@ async function keep(one) {
     keepFails = false;
   } catch ({ message }) {
     if (!keepFails)
-      notify(APP, 'Save your drawing soon', `It is not kept for the case of a crash. ${message}`);
+      notify(APP, 'Save your drawing soon', `It is not saved in case of a crash. ${message}`);
     keepFails = true;
   } finally {
     one.isKeeping = false;
@@ -242,7 +242,11 @@ async function restore() {
       blank(picture, { number: list.number, path, name: String(name), saved: -1, isKept: true }),
     );
     keepSoon();
-    notify(APP, 'Your unsaved drawing is back', 'Save it, or close it if you do not need it.');
+    notify(
+      APP,
+      'Your unsaved drawing has been restored',
+      'Save it, or close it if you do not need it.',
+    );
   } catch ({ message }) {
     notify(APP, 'Your unsaved drawing could not be opened', message);
   }
@@ -313,12 +317,12 @@ async function mayLeave() {
   if (!isEdited()) return true;
   openWindow(APP);
   const choice = await askUser(
-    doc.path ? `Save the changes to “${doc.name}”?` : 'Keep this drawing?',
+    doc.path ? `Save the changes to “${doc.name}”?` : 'Save this drawing?',
     doc.path
-      ? 'Your changes are lost if you do not save them.'
+      ? 'Your changes will be lost if you do not save them.'
       : 'You can save it as a picture, or delete it.',
     [
-      ['drop', doc.path ? 'Don’t Save' : 'Delete'],
+      ['drop', doc.path ? 'Do Not Save' : 'Delete'],
       ['', 'Cancel'],
       ['save', 'Save'],
     ],
@@ -379,7 +383,8 @@ function saved(one, mark, path) {
   return true;
 }
 
-const MIXED = 'Layers become one picture in the file. They stay here until you close the window.';
+const MIXED =
+  'Layers are merged into one picture in the file. They stay here until you close the window.';
 let hasToldLayers = false;
 
 async function store(one, asksWhere) {
@@ -419,7 +424,7 @@ async function store(one, asksWhere) {
     if (isSame) await overwritePicture(one.path, picture.flat().canvas);
     const path = isSame ? one.path : await createPicture(target, picture.flat().canvas);
     if (picture.layers.length > 1 && !hasToldLayers)
-      notify(APP, `“${nameOf(path)}” is saved`, MIXED);
+      notify(APP, `“${nameOf(path)}” has been saved`, MIXED);
     hasToldLayers ||= picture.layers.length > 1;
     return saved(one, mark, path);
   } catch ({ message }) {
@@ -450,7 +455,7 @@ async function copy() {
     const file = await fileOf(canvas, 'png');
     if (system) await call('capture.copy', await packed(file));
     else await navigator.clipboard.write([new ClipboardItem({ 'image/png': file })]);
-    say(desk.chosen ? 'Copied' : 'The whole picture is copied');
+    say(desk.chosen ? 'Copied' : 'The whole picture has been copied');
   } catch ({ message }) {
     if (system) notify(APP, 'Copy', message);
   }
@@ -533,7 +538,7 @@ function render() {
         },
       ]),
     body: `<div class="draw" data-key="draw">${toolBox()}<section data-key="middle">${optionBar(hint())}<div class="draw-stage" data-key="stage" dir="ltr" data-tool="${desk.tool}"><div class="draw-room" data-key="room"><div class="draw-size" style="${boxStyle()}"></div></div></div>${colorBar()}</section>${prefs.drawingLayers ? layerPanel(picture.room) : ''}</div>`,
-    footer: `<div class="status draw-status"><bdi dir="ltr">${numberText(width)} × ${numberText(height)}</bdi><button ${on('drawing:grid-next')} aria-pressed="${Boolean(prefs.drawingGrid)}">${prefs.drawingGrid ? `Grid ${prefs.drawingGrid}` : 'Grid'}</button><button ${on('drawing:ruler')} aria-pressed="${Boolean(desk.ruler)}">Ruler</button><span class="grow"></span><button ${on('drawing:zoom', '-1')} aria-label="Zoom out" title="Zoom out">−</button><button ${on('drawing:zoom', 'whole')} data-zoom title="Show all of the picture">${zoomText()}</button><button ${on('drawing:zoom', '1')} aria-label="Zoom in" title="Zoom in">+</button></div>`,
+    footer: `<div class="status draw-status"><bdi dir="ltr">${numberText(width)} × ${numberText(height)}</bdi><button ${on('drawing:grid-next')} aria-pressed="${Boolean(prefs.drawingGrid)}">${prefs.drawingGrid ? `Grid ${prefs.drawingGrid}` : 'Grid'}</button><button ${on('drawing:ruler')} aria-pressed="${Boolean(desk.ruler)}">Ruler</button><span class="grow"></span><button ${on('drawing:zoom', '-1')} aria-label="Zoom out" title="Zoom out">−</button><button ${on('drawing:zoom', 'whole')} data-zoom title="Show the whole picture">${zoomText()}</button><button ${on('drawing:zoom', '1')} aria-label="Zoom in" title="Zoom in">+</button></div>`,
     ready(element) {
       element.toggleAttribute('data-edited', edited);
       attach(element);
@@ -590,7 +595,7 @@ const menus = () => {
         row('Mirror Left and Right', 'drawing:turn', 'across', '', { icon: 'flip' }) +
         row('Mirror Top and Bottom', 'drawing:turn', 'upright') +
         line +
-        row('See-Through Background', 'drawing:paper', '', '', {
+        row('Transparent Background', 'drawing:paper', '', '', {
           checked: isOpen && !doc.picture.paper,
         }),
     },

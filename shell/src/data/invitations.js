@@ -121,7 +121,7 @@ export function letterFor({ method, events, isNew }) {
   const event = mainOf(events);
   const [subject, first] =
     method === 'CANCEL'
-      ? [`Canceled: ${event.title}`, 'This event does not take place.']
+      ? [`Canceled: ${event.title}`, 'This event will not take place.']
       : isNew
         ? [`Invitation: ${event.title}`, 'You are invited to this event.']
         : [`Changed: ${event.title}`, 'This event has changed.'];

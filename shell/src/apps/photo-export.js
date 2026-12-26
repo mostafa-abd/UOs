@@ -19,11 +19,11 @@ import { chooseFolder, chooseTarget } from './file-dialog.js';
 
 /** The longest side in dots, or 0 for the size it has. */
 const sizes = [
-  ['0', 'As it is'],
+  ['0', 'Unchanged'],
   ['2560', 'Large (2560)'],
   ['1600', 'Medium (1600)'],
   ['800', 'Small (800)'],
-  ['own', 'Own size…'],
+  ['own', 'Custom size…'],
 ];
 const MOST = 12_000;
 
@@ -85,7 +85,7 @@ function describe() {
   $('[data-quality]', form).hidden = format === 'png';
   const { sides, paths } = wanted;
   const size = sides ? `${sidesFor(...sides, longest).join(' × ')} dots. ` : '';
-  const together = format === 'pdf' && paths.length > 1 ? 'One file with a page for each. ' : '';
+  const together = format === 'pdf' && paths.length > 1 ? 'One file with one page for each. ' : '';
   $('[role=status]', form).textContent =
     `${size}${together}The old ${paths.length > 1 ? 'files stay' : 'file stays'}.`;
 }

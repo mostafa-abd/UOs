@@ -89,7 +89,7 @@ export function notificationsPane() {
         ['glass', 'As on the desktop'],
         ['light', 'Light'],
         ['dark', 'Dark'],
-        ['own', 'Own color'],
+        ['own', 'Custom color'],
       ]),
       ...(prefs.noticeLook === 'own'
         ? [

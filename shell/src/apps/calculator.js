@@ -80,7 +80,7 @@ const names = {
   'ʸ√': 'Root of any degree',
   '!': 'Factorial',
   E: 'Times ten to the power of',
-  mod: 'What is left after a division',
+  mod: 'Remainder of a division',
   mc: 'Clear the memory',
   'm+': 'Add to the memory',
   'm−': 'Subtract from the memory',
@@ -132,7 +132,7 @@ function display() {
   const shown = grouped(text) || '0';
   const room = mode() === 'basic' ? 9 : 22;
   const size = Math.max(0.45, Math.min(1, room / shown.length));
-  return `<div class="calc-shown">${memory && mode() === 'scientific' ? '<i title="Something is in the memory">M</i>' : ''}<small class="${problem ? 'problem' : ''}" role="status">${esc(small)}</small><output style="--size: ${size.toFixed(3)}">${esc(shown)}</output></div>`;
+  return `<div class="calc-shown">${memory && mode() === 'scientific' ? '<i title="The memory contains a value">M</i>' : ''}<small class="${problem ? 'problem' : ''}" role="status">${esc(small)}</small><output style="--size: ${size.toFixed(3)}">${esc(shown)}</output></div>`;
 }
 
 const keep = (formula, result) =>
@@ -216,7 +216,7 @@ function paste(text) {
     state = newFormula(
       state.text + number.replaceAll('-', '−').replaceAll('*', '×').replaceAll('/', '÷'),
     );
-  } else return notify('calculator', 'This is not a number', 'Nothing was pasted.');
+  } else return notify('calculator', 'This is not a number', 'Nothing was pasted');
   draw();
 }
 
@@ -229,7 +229,7 @@ const historyColumn = () =>
         ([formula, answer], at) =>
           `<button data-history="${at}" ${on('calculator:take', at)} title="Use this result"><small>${esc(grouped(formula))}</small><b>${esc(grouped(answer))}</b></button>`,
       )
-      .join('') || '<p>What you work out is kept here.</p>'
+      .join('') || '<p>Your results are kept here.</p>'
   }</aside>`;
 
 const hasHistory = () => prefs.calcHistoryShown && ['basic', 'scientific'].includes(mode());
@@ -288,7 +288,7 @@ export const calculator = {
             },
           ]
         : []),
-      { action: 'calculator:modes', label: 'Kind of calculator', icon: 'calculator' },
+      { action: 'calculator:modes', label: 'Type of calculator', icon: 'calculator' },
     ]),
     body: `<div class="calc-main">${bodies[mode()]()}</div>${hasHistory() ? historyColumn() : ''}`,
     ready() {

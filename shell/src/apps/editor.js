@@ -189,7 +189,7 @@ function keep(doc) {
       () => (keepFails = false),
       ({ message }) => {
         if (!keepFails)
-          notify(APP, 'Save your text soon', `It is not kept for the case of a crash. ${message}`);
+          notify(APP, 'Save your text soon', `It is not saved in case of a crash. ${message}`);
         keepFails = true;
       },
     );
@@ -304,7 +304,7 @@ function saved(doc, text, news) {
   if (new Blob([text]).size > LARGEST)
     notify(
       APP,
-      `“${doc.name}” is saved`,
+      `“${doc.name}” has been saved`,
       'It is now larger than 2 MB, so this app cannot open it again.',
     );
   return true;
@@ -412,10 +412,10 @@ function rename(doc) {
 /** Asks about text that was not saved. Returns true when the document can go. */
 async function mayClose(doc) {
   const [title, text] = doc.path
-    ? [`Save the changes to “${doc.name}”?`, 'Your changes are lost if you do not save them.']
+    ? [`Save the changes to “${doc.name}”?`, 'Your changes will be lost if you do not save them.']
     : ['Save this new document?', 'You can save it as a file, or delete it.'];
   const choice = await askUser(title, text, [
-    ['drop', doc.path ? 'Don’t Save' : 'Delete'],
+    ['drop', doc.path ? 'Do Not Save' : 'Delete'],
     ['', 'Cancel'],
     ['save', 'Save'],
   ]);

@@ -15,7 +15,7 @@ export const stickies = {
     tools: toolGroup([{ action: 'stickies:new', label: 'New sticky note', icon: 'plus' }]),
     body: prefs.stickies.length
       ? `<div class="sticky-grid">${prefs.stickies.toReversed().map(paper).join('')}</div>`
-      : `<div class="sticky-none"><p>Sticky notes stay on the desktop, where you see them. You can also right-click the desktop to make one.</p><button class="primary" ${on('stickies:new')}>New Sticky Note</button></div>`,
+      : `<div class="sticky-none"><p>Sticky notes stay on the desktop, where you can see them. You can also right-click the desktop to make one.</p><button class="primary" ${on('stickies:new')}>New Sticky Note</button></div>`,
   }),
   menus: () => ({
     File: item('New Sticky Note', 'stickies:new', '', { keys: '⌘N', icon: 'plus' }),

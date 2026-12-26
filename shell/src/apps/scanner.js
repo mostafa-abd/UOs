@@ -115,8 +115,8 @@ async function finish() {
   } catch ({ message }) {
     notify(
       APP,
-      'The pages were not put together',
-      `${message}. They are pictures in the folder for scans.`,
+      'The pages could not be combined',
+      `${message}. They are saved as pictures in the folder for scans.`,
     );
   }
   state.work = null;
@@ -133,14 +133,15 @@ function choose(key, value) {
 /* ---------- The window ---------- */
 
 function nothing() {
-  if (!system) return ['No Scanner Here', 'Scanning only works in the installed system.', ''];
+  if (!system)
+    return ['No Scanner Here', 'Scanning is only available in the installed system.', ''];
   if (state.unknown)
-    return ['No Scanning Yet', 'This version of the system cannot talk to scanners yet.', ''];
-  if (!state.list) return ['Looking for Scanners…', 'This takes some seconds.', ''];
+    return ['No Scanning Yet', 'This version of the system does not support scanners yet.', ''];
+  if (!state.list) return ['Searching for Scanners…', 'This takes some seconds.', ''];
   const canAdd = !state.older && settingsPanes.some(({ id }) => id === 'printers');
   return [
     'No Scanner Found',
-    `Is it on, and on a cable or in the same network as this computer?${canAdd ? ' Older scanners on a cable need drivers, which Settings can add.' : ''}`,
+    `Is it on, and connected by cable or in the same network as this computer?${canAdd ? ' Older scanners connected by cable need drivers, which can be added in Settings.' : ''}`,
     `<div>${canAdd ? `<button class="text-button" ${on('settings:open', 'printers')}>Older Scanners…</button>` : ''}<button class="text-button primary" ${on('scanner:look')}>Search Again</button></div>`,
   ];
 }
@@ -164,7 +165,7 @@ function form(device) {
       source?.pages ? 'All pages, one after the other' : '',
     ),
     now.format === 'pdf' && !source?.pages
-      ? switchRow('Several pages', state.many, on('scanner:many'), 'One PDF, page after page')
+      ? switchRow('Several pages', state.many, on('scanner:many'), 'One PDF with all pages')
       : '',
     pick('mode', 'Colors', named(device.modes), now.mode),
     pick('resolution', 'Quality', qualities(device.resolutions), now.resolution),
@@ -230,7 +231,7 @@ function render() {
     ),
     tools: toolGroup([
       {
-        ...{ action: 'scanner:look', label: 'Look for scanners', icon: 'reload' },
+        ...{ action: 'scanner:look', label: 'Search for scanners', icon: 'reload' },
         disabled: !state.list || Boolean(state.work),
       },
     ]),
@@ -252,7 +253,7 @@ export const scannerApp = {
       item('Stop', 'scanner:stop', '', { disabled: !state.work }) +
       line +
       item('Show Scans in Files', 'scanner:folder', ''),
-    View: item('Look for Scanners', 'scanner:look', '', { keys: '⌘R', disabled: !state.list }),
+    View: item('Search for Scanners', 'scanner:look', '', { keys: '⌘R', disabled: !state.list }),
   }),
   init() {
     let wasOpen = false;

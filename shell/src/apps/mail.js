@@ -411,7 +411,7 @@ function moveTo(role, uid = state.uid) {
 
 const askErase = (uid) =>
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Delete the message"><h2>Delete this message forever?</h2><p>It is deleted on the server too. This cannot be undone.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('mail:erase', uid)}>Delete</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Delete the message"><h2>Delete this message forever?</h2><p>It will also be deleted on the server. This cannot be undone.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('mail:erase', uid)}>Delete</button></div></div>`,
     { dim: true },
   );
 
@@ -433,7 +433,7 @@ export async function composeTo(link) {
 /** A new letter with files of the computer: [{ path, name, size }]. */
 async function composeWith(files) {
   if (files.reduce((sum, { size }) => sum + size, 0) > MOST_BYTES)
-    return notify('mail', 'The files are too large', 'All files together can have 25 MB.');
+    return notify('mail', 'The files are too large', 'All files together can be up to 25 MB.');
   openWindow('mail');
   if (!shared.accounts) await (starting ??= loadAccounts());
   write(newDraft({ files }));
@@ -636,13 +636,13 @@ function notes({ html }, { formatted, pictures, made }) {
   const show = formatted ? 'Show as Text' : 'Show Formatted';
   const load =
     formatted && made.remote && !pictures
-      ? `<button class="text-button" ${on('mail:pictures')} title="The sender can see then that you read this message, and from where.">Load Pictures</button>`
+      ? `<button class="text-button" ${on('mail:pictures')} title="The sender can then see that you read this message, and from where.">Load Pictures</button>`
       : '';
   const text =
     load !== ''
-      ? 'Pictures from the internet are not loaded, because they tell the sender that you read this.'
+      ? 'Pictures from the internet are not loaded, because they inform the sender that you have read this message.'
       : formatted
-        ? 'This is how the sender made the message.'
+        ? 'The message is shown as the sender designed it.'
         : 'Only the text of this message is shown.';
   return `<div class="mail-note"><p>${text}</p>${load}<button class="text-button" ${on('mail:format')}>${show}</button></div>`;
 }

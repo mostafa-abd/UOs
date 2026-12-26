@@ -301,7 +301,7 @@ const askChange = (path) =>
   openForm('vault-change', {
     title: `New password for ${quoted(path)}`,
     text: 'The recovery key stays the same.',
-    fields: secret('vault-now', 'Password until now') + newFields('New password'),
+    fields: secret('vault-now', 'Current password') + newFields('New password'),
     go: 'Change Password',
     data: `data-path="${esc(path)}"`,
   });
@@ -309,7 +309,7 @@ const askChange = (path) =>
 const askRecover = (path) =>
   openForm('vault-change', {
     title: `Open ${quoted(path)} again`,
-    text: 'Type the recovery key that you wrote down, and a new password. The dashes do not matter.',
+    text: 'Type the recovery key that you wrote down, and a new password. The dashes can be left out.',
     fields: keyField + newFields('New password'),
     go: 'Set Password',
     data: `data-path="${esc(path)}"`,

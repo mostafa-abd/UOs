@@ -65,7 +65,8 @@ function failed(one, at, { message }, byHand) {
  */
 export async function run(id, { files = null, byHand = true } = {}) {
   const one = automationAt(id);
-  if (!one) return void notify('automations', 'This automation is gone', 'It was deleted.');
+  if (!one)
+    return void notify('automations', 'This automation no longer exists', 'It was deleted.');
   if (runs.has(one.id)) return false;
   if (!one.steps.length) return void runAction('automations:open', one.id);
   // Nothing begins when a later step cannot work.

@@ -221,7 +221,7 @@ async function askLock(id) {
     return openForm('app-lock-first', {
       title: `Lock ${name}`,
       text: `${text} Choose the password. It is the same for all locked apps.`,
-      fields: `${secret('vault-new', 'Password')}${secret('vault-again', 'Password again')}${showField}${encryptField(id)}`,
+      fields: `${secret('vault-new', 'Password')}${secret('vault-again', 'Repeat password')}${showField}${encryptField(id)}`,
       go: 'Continue',
       data: `data-app="${esc(id)}"`,
     });
@@ -319,13 +319,13 @@ const askChange = () =>
   openForm('app-lock-change', {
     title: 'New password for locked apps',
     text: 'It is for all locked apps. The recovery key stays the same.',
-    fields: secret('vault-now', 'Password until now') + newFields,
+    fields: secret('vault-now', 'Current password') + newFields,
     go: 'Change Password',
   });
 const askRecover = () =>
   openForm('app-lock-change', {
     title: 'Forgot the password?',
-    text: 'Type the recovery key that you wrote down, and a new password. The dashes do not matter.',
+    text: 'Type the recovery key that you wrote down, and a new password. The dashes can be left out.',
     fields: `<input id="vault-key" type="text" placeholder="Recovery key" aria-label="Recovery key" autocomplete="off" autocapitalize="characters" spellcheck="false" required maxlength="64">${newFields}`,
     go: 'Set Password',
   });

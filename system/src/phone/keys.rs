@@ -144,7 +144,7 @@ pub fn write(path: &Path, bytes: &[u8]) -> Answer<()> {
     let written = file.as_mut().map_err(|error| error.to_string()).and_then(|file| {
         file.write_all(bytes).and_then(|()| file.sync_all()).map_err(|error| error.to_string())
     });
-    written.and_then(|()| fs::rename(&new, path).map_err(|error| error.to_string())).map_err(|error| format!("This was not saved: {error}"))
+    written.and_then(|()| fs::rename(&new, path).map_err(|error| error.to_string())).map_err(|error| format!("The change was not saved: {error}"))
 }
 
 #[cfg(test)]

@@ -209,7 +209,7 @@ function wayCard(way) {
     'maps:mode',
     Object.entries(modes).map(([id, [name]]) => [id, name]),
     mode,
-  )}${result ? `<p class="map-sum"><b>${duration(result.seconds)}</b> ${distance(result.meters)}</p>${mode === 'car' ? '<p class="map-hint">Without the traffic of today.</p>' : ''}` : `<button class="text-button primary" ${on('maps:way-go')} ${busy ? 'disabled' : ''}>${busy ? 'Looking…' : 'Show the Way'}</button>`}</section>${steps ? `<ol class="map-steps">${steps}</ol>` : ''}`;
+  )}${result ? `<p class="map-sum"><b>${duration(result.seconds)}</b> ${distance(result.meters)}</p>${mode === 'car' ? '<p class="map-hint">Current traffic is not included.</p>' : ''}` : `<button class="text-button primary" ${on('maps:way-go')} ${busy ? 'disabled' : ''}>${busy ? 'Looking…' : 'Show the Way'}</button>`}</section>${steps ? `<ol class="map-steps">${steps}</ol>` : ''}`;
 }
 
 function sidebar() {
@@ -223,11 +223,11 @@ function sidebar() {
       ? '<p class="empty">Looking…</p>'
       : found.map((one, i) => row(one, 'maps:found', i, 'place')).join('') ||
         trouble ||
-        '<p class="empty">Nothing was found with these words.</p>'
+        '<p class="empty">Nothing was found for these words.</p>'
     : '';
   const own = prefs.mapPlaces.map((one, i) => row(one, 'maps:saved', i, 'pin')).join('');
   return `${search}${sidebarNav(
-    `<div data-key="places">${place ? placeCard(place) : ''}${results && !(place && found?.length === 1) ? `<h3>Found</h3>${results}` : ''}${own ? `<h3>Saved</h3>${own}` : ''}${!place && !results && !own ? '<p class="empty">Search for a town, a street or a shop. A right-click on the map says what is there.</p>' : ''}</div>`,
+    `<div data-key="places">${place ? placeCard(place) : ''}${results && !(place && found?.length === 1) ? `<h3>Found</h3>${results}` : ''}${own ? `<h3>Saved</h3>${own}` : ''}${!place && !results && !own ? '<p class="empty">Search for a town, a street or a shop. A right-click on the map says what is at that place.</p>' : ''}</div>`,
   )}`;
 }
 
@@ -260,7 +260,7 @@ function open(what) {
   const isOpen = windows.has(APP);
   openWindow(APP);
   const link = /^geo:/i.test(what) ? readLink(what) : { words: what };
-  if (!link) throw new Error('This link names no place.');
+  if (!link) throw new Error('This link does not contain a place.');
   // The window has its size only after it was drawn.
   const go = () => {
     if (!link.place) return search(link.words);
@@ -376,7 +376,7 @@ export const maps = {
       'maps:copy': () =>
         navigator.clipboard.writeText(linkOf(state.place)).then(
           () => notify(APP, 'The link was copied', state.place.name),
-          () => notify(APP, 'It was not copied', 'The clipboard did not take it.'),
+          () => notify(APP, 'It was not copied', 'The link could not be copied.'),
         ),
       'maps:browser': () => call('web.open', linkOf(state.place ?? viewNow())).catch(() => {}),
     });

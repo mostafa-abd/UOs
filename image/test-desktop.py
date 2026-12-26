@@ -1021,6 +1021,8 @@ def small_pictures(machine):
       await until(() => all('#dock-windows [data-extra="picture"]').length > 1, 4000);
       return all('#dock-windows [data-extra="picture"]').length;
     ''')
+    # The desktop comes above the windows a moment later.
+    time.sleep(1)
     machine.shot('small-pictures-dock')
     check('the preview over the dock shows both', shown == 2, shown)
     machine.keys('esc')

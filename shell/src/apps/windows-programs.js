@@ -40,7 +40,7 @@ async function open(path) {
   const name = nameOf(path);
   if (current) return busy();
   if (progress.has(WINE)) {
-    return notify(WINE, name, 'Windows support is still being downloaded. Try again after that.');
+    return notify(WINE, name, 'Windows support is still being downloaded. Try again afterwards.');
   }
   try {
     support = await windowsSupport();
@@ -50,7 +50,7 @@ async function open(path) {
   if (support.installed) return ask(path);
   dialog(
     WINE,
-    'Get support for Windows programs?',
+    'Install support for Windows programs?',
     `${esc(name)} needs Wine, which is downloaded once: about ${formatBytes(support.download)}, and ${formatBytes(support.disk)} on the disk. ${HONEST}`,
     `${cancel}<button class="primary" ${on('windows:get', path)}>Download</button>`,
   );
@@ -61,7 +61,7 @@ async function ask(path) {
   const from = await askWhereFrom(path);
   const files = around?.files === 1 ? 'one more file' : `${around?.files} more files`;
   const folder = around
-    ? ` Its folder “${esc(around.folder)}” holds ${files} (${formatBytes(around.size)}). A program that was unpacked often needs them. They are copied into the space.`
+    ? ` Its folder “${esc(around.folder)}” holds ${files} (${formatBytes(around.size)}). An unpacked program often needs them. They are copied into the space.`
     : '';
   const open = around
     ? `<button ${on('windows:run', path)}>File Only</button><button class="primary" ${on('windows:run-whole', path)}>With Folder</button>`
@@ -101,7 +101,7 @@ async function get(path) {
   if (path) ask(path);
 }
 
-const waitingTitle = (name) => `Getting ${name} ready`;
+const waitingTitle = (name) => `Preparing ${name}`;
 
 async function run(path, whole = false) {
   if (current) return busy();
@@ -112,7 +112,7 @@ async function run(path, whole = false) {
   dialog(
     WINE,
     esc(waitingTitle(name)),
-    'Wine makes a space for it. This can take a few minutes on a slow computer. Its window opens by itself.',
+    'Wine creates a space for it. This can take a few minutes on a slow computer. Its window opens automatically.',
     `<button ${on('windows:stop')}>Stop</button><button class="primary" ${on('layer:close')}>Hide</button>`,
   );
   try {
@@ -122,10 +122,10 @@ async function run(path, whole = false) {
     notify(
       first.id,
       names,
-      `${installer ? 'Installed' : 'Added'}. Find it in the dock and in Apps.`,
+      `${installer ? 'Installed' : 'Added'}. You can find it in the dock and in Apps.`,
     );
   } catch ({ message }) {
-    if (!mine.stopped) fail(WINE, `${esc(name)} did not work`, message);
+    if (!mine.stopped) fail(WINE, `${esc(name)} failed`, message);
   } finally {
     current = null;
   }
@@ -141,7 +141,7 @@ const busy = () =>
   dialog(
     WINE,
     `${esc(current.name)} is still open`,
-    'Only one installer can run at a time. Finish it first. If it hangs, you can stop it.',
+    'Only one installer can run at a time. Finish it first. If it does not respond, you can stop it.',
     `<button ${on('windows:stop')}>Stop It</button><button class="primary" ${on('layer:close')}>OK</button>`,
   );
 
@@ -163,7 +163,7 @@ function askRestart(id) {
   dialog(
     id,
     `${esc(name ?? 'This program')} is still running`,
-    `Something in its space is still open or works without a window.${shared} Stopping it loses what was not saved.`,
+    `A program in its space is still open or runs without a window.${shared} Stopping it loses unsaved work.`,
     `${cancel}<button class="primary" ${on('windows:restart', id)}>Stop and Open</button>`,
   );
 }
@@ -195,7 +195,7 @@ export function supportRow() {
     ? `<span class="progress-ring" data-progress="${WINE}" style="--done:${progress.get(WINE)}%" role="progressbar" aria-label="Installing"></span>`
     : installed
       ? `<button class="get" ${on('windows:remove-ask')}>Remove</button>`
-      : `<button class="get" ${on('windows:get')} aria-label="Get Windows support">Get</button>`;
+      : `<button class="get" ${on('windows:get')} aria-label="Install Windows support">Get</button>`;
   return `<article class="store-row"><span class="way-icon">${symbol('windowsApp')}</span><div><b>Windows support</b><span>Opens .exe and .msi files from Files, through Wine</span><small class="rating">${state}</small></div>${button}</article>`;
 }
 
@@ -203,7 +203,7 @@ const askRemove = () =>
   dialog(
     WINE,
     'Remove Windows support?',
-    'Windows programs stay on the disk with their documents, but they cannot open until you get it again.',
+    'Windows programs stay on the disk with their documents, but they cannot open until you install it again.',
     `${cancel}<button class="primary" ${on('windows:remove')}>Remove</button>`,
   );
 

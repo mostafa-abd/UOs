@@ -876,7 +876,7 @@ with open('{PLACE}-door/trial', 'wb') as file:
     open_it = "act('files:open-path', 'Trial/trial.AppImage'); const box = await until(() => one('#layer [role=\"alertdialog\"]'), 6000);"
     text = machine.page(f"{open_it} await wait(1000); return box?.innerText ?? ''")
     machine.shot('unknown-program')
-    check('the question says what is known', 'not signed' in text and 'Nobody knows where it came from' in text, text)
+    check('the question says what is known', 'not signed' in text and 'Its origin is unknown' in text, text)
     machine.page("one('#layer [data-action=\"programs:start\"]').click(); await wait(3000)")
     runs = "pgrep -u live -f trial.AppImage || true"
     check('it starts after the question', bool(machine.run(runs).strip()), machine.page("return one('#layer')?.innerText"))

@@ -51,14 +51,14 @@ function draw() {
   const now = busy || !support.google ? 1 : prefs.playRegistered ? 3 : 2;
   const bar = `<div class="play-bar" role="progressbar" aria-label="Setting up"><i style="--done:${progress.get(ANDROID) ?? 0}%" data-progress="${ANDROID}"></i></div>`;
   const first = busy
-    ? `${bar}<p>You can hide this window and go on working.</p>`
+    ? `${bar}<p>You can hide this window and continue working.</p>`
     : `<button class="primary" ${on('play:download')}>Download</button>`;
   const kept = support.installed
-    ? ' It takes the place of the Android without Google, and your apps stay.'
+    ? ' It replaces the Android without Google, and your apps stay.'
     : '';
   const size = `Downloads ${formatBytes(download)}, ${timeFor(download)}, and takes ${formatBytes(disk)} on the disk. After that it is unpacked, which can take some minutes.${kept}`;
   const second = number
-    ? `<code>${esc(number)}</code><span class="play-buttons"><button ${on('play:copy')}>${copied ? 'Copied' : 'Copy'}</button><button class="primary" ${on('play:page')}>Open Page</button></span><p>Paste the number there, sign in and choose Register. It can take some minutes until Google knows it.</p><button ${on('play:registered')}>I Have Registered</button>`
+    ? `<code>${esc(number)}</code><span class="play-buttons"><button ${on('play:copy')}>${copied ? 'Copied' : 'Copy'}</button><button class="primary" ${on('play:page')}>Open Page</button></span><p>Paste the number there, sign in and choose Register. It can take some minutes until Google recognizes it.</p><button ${on('play:registered')}>I Have Registered</button>`
     : problem
       ? `<p class="bad">${esc(problem)}</p><button class="primary" ${on('play:number')}>Try Again</button>`
       : '<p>Android starts and asks Google for its number…</p>';
@@ -74,18 +74,18 @@ function draw() {
       2,
       now,
       'Register this computer with Google',
-      'Google asks for this once, because it does not know this Android yet.',
+      'Google requires this once, because it does not recognize this Android yet.',
       second,
     ),
     step(
       3,
       now,
       'Sign in',
-      'Google Play opens and asks for your Google account. The first time it updates itself and closes after a minute or two. Then open it again.',
+      'Google Play opens and asks for your Google account. The first time, it updates itself and closes after one or two minutes. Then open it again.',
       `<span class="play-buttons"><button ${on('play:again')}>Register Again</button><button class="primary" ${on('play:open')}>Open Google Play</button></span>`,
     ),
   ];
-  const html = `${iconFor(PLAY)}<h2>Google Play</h2><ol>${steps.join('')}</ol><p>Banks and some games refuse any Android that is not a certified phone.${support.installed || busy ? '' : ` <button class="link" ${on('play:free')}>Use Android without Google</button>`}</p><div><button ${on('layer:close')}>${busy ? 'Hide' : 'Close'}</button></div>`;
+  const html = `${iconFor(PLAY)}<h2>Google Play</h2><ol>${steps.join('')}</ol><p>Banks and some games do not accept an Android that is not a certified phone.${support.installed || busy ? '' : ` <button class="link" ${on('play:free')}>Use Android without Google</button>`}</p><div><button ${on('layer:close')}>${busy ? 'Hide' : 'Close'}</button></div>`;
   const dialog = $('#layer .play-guide');
   if (dialog) dialog.innerHTML = html;
   else
@@ -180,7 +180,11 @@ async function open() {
   const name = findApp(wanted)?.name ?? 'This app';
   try {
     await showInPlay(wanted);
-    notify(PLAY, name, 'Install it in Google Play, and keep that window open until it is done.');
+    notify(
+      PLAY,
+      name,
+      'Install it in Google Play, and keep that window open until the installation is finished.',
+    );
   } catch (error) {
     fail(ANDROID, `${esc(name)} was not found`, error);
   }
@@ -199,10 +203,15 @@ function followFirstStart() {
   const wasOpen = firstStart.isOpen;
   firstStart.isOpen = openApps().includes(PLAY);
   if (!wasOpen || firstStart.isOpen || Date.now() > firstStart.until) return;
-  notify(PLAY, 'Google Play updates itself', 'It closes for that the first time. Open it again.', {
-    actions: [['open', 'Open']],
-    act: () => startApp(PLAY),
-  });
+  notify(
+    PLAY,
+    'Google Play updates itself',
+    'It closes the first time to do this. Open it again.',
+    {
+      actions: [['open', 'Open']],
+      act: () => startApp(PLAY),
+    },
+  );
 }
 
 export function initGooglePlay() {

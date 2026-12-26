@@ -19,7 +19,7 @@ export const storeIcon = (id) => iconFor(storeOf[id].real);
 /** The heart of an app. It is full when the app is in the favourites. */
 export function heart(id) {
   const has = isFavourite(id);
-  const label = has ? 'Remove from Favourites' : 'Add to Favourites';
+  const label = has ? 'Remove from Favorites' : 'Add to Favorites';
   return `<button class="heart" ${on('store:heart', id)} aria-pressed="${has}" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEART}"/></svg></button>`;
 }
 

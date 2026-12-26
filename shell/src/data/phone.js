@@ -6,13 +6,13 @@ import { isSameNumber } from './vcard.js';
 export const abilities = [
   ['files', 'Files', 'Send files and pages to each other'],
   ['messages', 'Messages', 'Read and answer text messages here'],
-  ['calls', 'Calls', 'See calls, take them and make them'],
+  ['calls', 'Calls', 'View, answer and make calls'],
   ['contacts', 'Contacts', 'Show names instead of numbers'],
-  ['notifications', 'Notifications', 'Show what apps on the phone report'],
-  ['media', 'Music', 'See and control what plays'],
+  ['notifications', 'Notifications', 'Show notifications of apps on the phone'],
+  ['media', 'Music', 'See and control what is playing'],
   ['clipboard', 'Clipboard', 'Send copied text to each other'],
   ['browse', 'Pictures and folders', 'Open the files of the phone in Files'],
-  ['find', 'Find', 'Let each other ring to be found'],
+  ['find', 'Find', 'Ring each other to find a device'],
 ];
 
 function decode(text = '') {

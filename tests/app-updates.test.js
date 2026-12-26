@@ -21,5 +21,5 @@ test('says when the apps were updated', () => {
 
 test('a problem is said instead of the last time', () => {
   const text = describeAppUpdates({ last: at(2026, 11, 22), problem: 'No space' }, now);
-  assert.equal(text, 'The last try did not work: No space');
+  assert.equal(text, 'The last attempt failed: No space');
 });

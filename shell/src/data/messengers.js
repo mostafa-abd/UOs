@@ -44,7 +44,7 @@ export const messengers = [
     color: '#d6336c',
     page: 'https://www.instagram.com/',
     about: 'With your Instagram account',
-    start: 'Sign in with your Instagram account. Your messages are behind the paper plane.',
+    start: 'Sign in with your Instagram account. Your messages are behind the paper plane icon.',
   },
   {
     id: 'web-discord',

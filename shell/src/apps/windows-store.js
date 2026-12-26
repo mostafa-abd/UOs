@@ -24,7 +24,7 @@ async function get(id) {
   const { name } = findApp(id);
   if (progress.has(id)) return;
   if (progress.has(WINE))
-    return notify(WINE, name, 'Windows support is still being downloaded. Try again after that.');
+    return notify(WINE, name, 'Windows support is still being downloaded. Try again afterwards.');
   let support;
   try {
     support = await windowsSupport();
@@ -52,7 +52,7 @@ async function install(id) {
   renderWindow('store');
   try {
     const { installer } = await showWindowsProgram(windowsId(id));
-    if (!installer) throw new Error('Its maker offers no installer that can run here');
+    if (!installer) throw new Error('Its developer offers no installer that can run here');
     // An installer is packed, and needs room for itself and for what is in it.
     if (!(await hasRoom(id, SPACE + (installer.size ?? 0) * 4))) return;
     const { programs = [] } = (await installApp(id, (value) => showProgress(id, value))) ?? {};
@@ -60,7 +60,7 @@ async function install(id) {
     notify(
       first?.id ?? id,
       first ? appName(first.id) : name,
-      'Installed. Find it in the dock and in Apps.',
+      'Installed. You can find it in the dock and in Apps.',
     );
   } catch (error) {
     fail(id, `${esc(name)} was not installed`, error);

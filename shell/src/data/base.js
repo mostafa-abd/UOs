@@ -47,7 +47,7 @@ export function describeBase(state) {
     };
   if (state.failed)
     return {
-      text: `${name} did not work`,
+      text: `${name} failed`,
       detail: `The previous version has been restored since ${day(state.failed.time)}. None of your data is lost. You can try again after a later update.`,
       actions: state.offered ? ['load'] : [],
     };

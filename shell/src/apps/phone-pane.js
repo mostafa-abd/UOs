@@ -43,7 +43,7 @@ function deviceRows(phone) {
   const isOpen = state.open === phone.id;
   const head = row(
     esc(phone.name),
-    `<div class="setting-buttons">${button('phone:pane-open', phone.id, isOpen ? 'Close' : 'What It May Do…')}${button('phone:unlink-ask', phone.id, 'Unlink…')}</div>`,
+    `<div class="setting-buttons">${button('phone:pane-open', phone.id, isOpen ? 'Close' : 'Permissions…')}${button('phone:unlink-ask', phone.id, 'Unlink…')}</div>`,
     phone.near ? 'Connected' : 'Not connected',
   );
   if (!isOpen) return group(head);

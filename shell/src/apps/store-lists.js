@@ -43,7 +43,7 @@ export function renderInstalled(order) {
   const fresh = new Set((arrived('news')?.apps ?? []).map(({ id }) => id));
   const ids = prefs.installed.filter(findApp);
   if (!ids.length)
-    return '<p class="empty">Nothing is installed yet. What you get from any store is listed here.</p>';
+    return '<p class="empty">Nothing is installed yet. Apps that you install from any store are listed here.</p>';
   const sizeOf = (id) => factsOf(id, sizes.value)?.size ?? 0;
   ids.sort((a, b) =>
     order === 'size' ? sizeOf(b) - sizeOf(a) : appName(a).localeCompare(appName(b)),
@@ -71,9 +71,10 @@ export function renderInstalled(order) {
 /* ---------- Updates ---------- */
 
 export function renderUpdates() {
-  if (!system) return '<p class="empty">On Universal OS, new versions of your apps are here.</p>';
+  if (!system)
+    return '<p class="empty">On Universal OS, new versions of your apps are shown here.</p>';
   const { value, error, loading } = news();
-  if (loading) return `<p class="soft">Asking the stores for new versions…</p>${waiting(3)}`;
+  if (loading) return `<p class="soft">Checking the stores for new versions…</p>${waiting(3)}`;
   if (error) return problem(error, 'news');
   const { apps, parts, problem: missing } = value;
   const busy = progress.has('update');
@@ -95,9 +96,9 @@ export function renderUpdates() {
       .join(' · ');
     return row(id, { note: note || 'A new version', end: updateButton(id), hearted: false });
   });
-  const unknown = missing ? `<p class="soft">Not every store answered: ${esc(missing)}.</p>` : '';
+  const unknown = missing ? `<p class="soft">Not all stores answered: ${esc(missing)}.</p>` : '';
   const others =
-    '<p class="soft">Web apps are always new. Android apps get their new versions from Google Play or F-Droid.</p>';
+    '<p class="soft">Web apps are always up to date. Android apps receive their new versions from Google Play or F-Droid.</p>';
   return `<div class="store-line"><span>${words}</span><span class="row-buttons">${again}${all}</span></div>${unknown}<div class="app-list one">${list.join('')}</div>${others}`;
 }
 
@@ -152,7 +153,7 @@ export async function updateAll() {
 export function renderFavourites() {
   const ids = favourites();
   if (!ids.length)
-    return '<p class="empty">Choose the heart of an app, in any store, and it is kept here. On a new computer you get all of them with one click.</p>';
+    return '<p class="empty">Choose the heart of an app, in any store, to keep it here. On a new computer, you can install all of them with one click.</p>';
   const missing = missingFavourites();
   const button = missing.length
     ? `<button class="get primary" ${on('store:get-all')}>${missing.length === 1 ? 'Get One App' : `Get ${missing.length} Apps`}</button>`

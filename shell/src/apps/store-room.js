@@ -18,12 +18,12 @@ export function describeRoom(name, needs, { room, live }) {
   const text = `${name} needs ${formatBytes(needs)} with its parts, and there ${room < 1000 ? 'is nothing' : `are ${formatBytes(room)}`} free`;
   return live
     ? {
-        text: `${text}, because Universal OS runs from memory now. Install it on the disk of this computer, then apps have room.`,
+        text: `${text}, because Universal OS currently runs from memory. Install it on the disk of this computer to have space for apps.`,
         window: 'setup',
         button: 'Install Universal OS…',
       }
     : {
-        text: `${text}. Remove what you do not need, then try again.`,
+        text: `${text}. Remove items that you do not need, then try again.`,
         window: 'cleaner',
         button: 'Open Cleaner',
       };
@@ -37,11 +37,11 @@ export async function hasRoom(id, needs, known) {
   const { text, window, button } = describeRoom(name, needs, free);
   const small = await smallVersion(id).catch(() => null);
   const instead = small
-    ? `<button class="version" ${on('install', small.id)}><b>Get the web version</b><small>The official website in a window of its own. It needs hardly any room</small></button>`
+    ? `<button class="version" ${on('install', small.id)}><b>Get the web version</b><small>The official website in a window of its own. It needs very little space</small></button>`
     : '';
   dialog(
     id,
-    `There is no room for ${esc(name)}`,
+    `There is not enough space for ${esc(name)}`,
     `${esc(text)}`,
     `<button ${on('layer:close')}>Cancel</button><button class="primary" ${on('room:open', window)}>${button}</button>`,
     instead,

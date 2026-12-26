@@ -14,7 +14,7 @@ let known = null;
 const dayOf = (time) => new Date(time).setHours(0, 0, 0, 0);
 
 export function describeAppUpdates({ last, problem } = {}, now = Date.now()) {
-  if (problem) return `The last try did not work: ${problem.split('\n')[0]}`;
+  if (problem) return `The last attempt failed: ${problem.split('\n')[0]}`;
   if (!last) return 'Once a day, while the computer is on';
   const time = last * 1000;
   const days = Math.round((dayOf(now) - dayOf(time)) / DAY);
@@ -34,7 +34,7 @@ export const appUpdatesPart = () =>
     ? group(
         toggle('autoUpdates', 'Update apps automatically', esc(describeAppUpdates(known ?? {}))),
       ) +
-      '<p class="setting-note">Not over a connection that costs money, such as a phone, and not with a low battery. An app that is open gets its new version at its next start.</p>'
+      '<p class="setting-note">Not over a connection that is charged by use, such as a phone, and not with a low battery. An app that is open gets its new version at its next start.</p>'
     : '';
 
 export async function openAppUpdates() {

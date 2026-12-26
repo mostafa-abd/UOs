@@ -70,7 +70,7 @@ function familyList() {
   return (
     usual +
       part(
-        'Favourites',
+        'Favorites',
         found.filter(({ family }) => isLiked(family)),
       ) +
       part(

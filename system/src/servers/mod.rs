@@ -251,6 +251,9 @@ fn sshfs(address: &Address, place: &Path, has_password: bool) -> Vec<String> {
 
 /// Where rclone keeps files that are open or on their way. Every server has its own.
 fn cache(id: u64) -> PathBuf {
+    if cfg!(test) {
+        return folder().join("cache").join(id.to_string());
+    }
     home().join(".cache/universal-os/servers").join(id.to_string())
 }
 
@@ -700,9 +703,21 @@ pub fn change_saved(id: u64, wish: &Value) -> Answer<Value> {
 }
 
 /// Disconnects a server and deletes everything that was saved about it here. Nothing on the
-/// server changes.
+/// server changes. Files that it did not take yet are only here, so they are named first.
 pub fn forget(id: u64) -> Answer<Value> {
+    /// Who forgets a server once more gives up on that many files.
+    static WARNED: Mutex<Vec<(u64, usize)>> = Mutex::new(Vec::new());
     let server = find(id)?;
+    let known = WARNED.lock().unwrap().iter().find(|(one, _)| *one == id).map(|(_, count)| *count);
+    if known.is_none() && root(id).is_ok() {
+        let _ = settle(&server.place());
+    }
+    let (count, _) = on_the_way(&cache(id).join("vfsMeta"));
+    WARNED.lock().unwrap().retain(|(one, _)| *one != id);
+    if count > known.unwrap_or(0) {
+        WARNED.lock().unwrap().push((id, count));
+        return Err(format!("Files that this server did not take yet: {count}. Connect it so that it takes them, or forget it again to give up on them"));
+    }
     unmount(&server);
     for secret in server.secrets() {
         let _ = fs::remove_file(secret);
@@ -899,6 +914,22 @@ mod tests {
         assert_eq!(on_the_way(&top), (2, 12));
         assert_eq!(on_the_way(&top.join("nothing")), (0, 0));
         fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn a_server_that_still_waits_for_files_is_asked_about_twice() {
+        let id = 991;
+        with(|all| all.servers.push(Server { id, name: "nas".into(), address: at("ftp://nas/films"), keep: false, auto: false, state: "closed", note: None, device: None }));
+        let notes = cache(id).join("vfsMeta");
+        fs::create_dir_all(&notes).unwrap();
+        fs::write(notes.join("one"), r#"{"Size": 5, "Dirty": true}"#).unwrap();
+        assert!(forget(id).unwrap_err().contains("yet: 1."));
+        // More came since the question.
+        fs::write(notes.join("two"), r#"{"Size": 5, "Dirty": true}"#).unwrap();
+        assert!(forget(id).unwrap_err().contains("yet: 2."));
+        assert!(find(id).is_ok() && notes.join("one").is_file());
+        forget(id).unwrap();
+        assert!(find(id).is_err() && !cache(id).exists());
     }
 
     #[test]

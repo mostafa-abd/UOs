@@ -43,6 +43,7 @@ $Views = @{}     # path of a row -> the parts of it that change
 $Live = @{
     Fit = $null; Fits = $null; Listed = ''
     Need = $null; Free = $null; Space = $null; Told = $null; Counted = -1; Bar = $null; Now = $null; HowFar = $null; Temporary = $null
+    Groups = $null; Sorted = $null
 }
 $Choice = @()    # the files as the summary showed them
 $Between = @()   # folders of programs that stand between them
@@ -302,6 +303,8 @@ function Show-Welcome {
 # --- Page: files ----------------------------------------------------------------
 
 function Get-NodeName($Node) {
+    # The programs that settings belong to say more than the name of the folder.
+    if ($Node.Owners.Count) { return (@($Node.Owners | Select-Object -First 3 | ForEach-Object { $_.Name }) -join ', ') }
     # Folders that everybody has, in the language of the window. The path below stays as it is.
     if (-not $Node.Parent -and $Node.Kind -eq 'files' -and $Arabic[$Node.Name]) { return T $Node.Name }
     return $Node.Name
@@ -351,13 +354,17 @@ function Update-NodeView($View) {
     $decision = Get-Decision $node
     $mixed = Test-Mixed $node
     Set-Answer $View.Answer $(if ($mixed) { $null } else { $decision })
-    $answer = $(if ($mixed) { T 'contains different choices' } elseif ($null -eq $decision) { T 'not decided, therefore kept' }
+    $isWithProgram = $node.Owners.Count -and $null -eq $node.Keep
+    $answer = $(if ($mixed) { T 'contains different choices' }
+        elseif ($isWithProgram -and $decision -eq $false) { T 'stays behind, because its program or its data is not transferred' }
+        elseif ($isWithProgram) { T 'kept, because its program is transferred' }
+        elseif ($null -eq $decision) { T 'not decided, therefore kept' }
         elseif ($decision) { T 'kept' } else { T 'stays behind' })
     $words = T '{0}, {1}' (Get-SizeText $node.Bytes) $answer
     if ($node.Online -gt 0) { $words += '. ' + (T '{0} files are stored online only and remain there.' $node.Online) }
     if ($node.Unread -gt 0) { $words += '. ' + (T '{0} folders could not be opened.' $node.Unread) }
     $View.Under.Text = $words
-    $View.Under.Foreground = Get-Brush $Colors[$(if ($decision -eq $false -and -not $mixed) { 'bad' } elseif ($null -eq $decision -and -not $mixed) { 'ask' } else { 'soft' })]
+    $View.Under.Foreground = Get-Brush $Colors[$(if ($decision -eq $false -and -not $mixed) { 'bad' } elseif ($null -eq $decision -and -not $mixed -and -not $isWithProgram) { 'ask' } else { 'soft' })]
 }
 
 function Show-Inside($View) {
@@ -385,6 +392,16 @@ function Set-NodeAnswer($Node, $Value) {
     if ($now -eq $Value -and $null -ne $Node.Keep -and -not (Test-Mixed $Node)) { $Value = $null }
     Set-Decision $Node $Value
     foreach ($view in $Views.Values) { Update-NodeView $view }
+}
+
+# The size of each group of folders.
+function Update-Group {
+    foreach ($group in $Live.Groups) {
+        $sum = 0L; $open = $false
+        foreach ($row in $group.Rows) { if ($row.Bytes -lt 0) { $open = $true } else { $sum += $row.Bytes } }
+        $size = Get-SizeText $sum
+        $group.Text.Text = $(if ($open) { T '{0} so far. The calculation is still in progress.' $size } else { $size })
+    }
 }
 
 # All temporary files together, and whether all of them are counted.
@@ -419,11 +436,16 @@ function New-TemporaryCard {
     return New-Card (New-Line $words $answer)
 }
 
-function New-Section([string] $Title, [string] $More, $Rows, [bool] $Closed) {
-    $id = "section:$Title"
+function New-Section([string] $Title, [string] $More, $Rows, [bool] $Closed, [string] $Id = $Title) {
+    $id = "section:$Id"
     if (-not $State.Open.ContainsKey($id)) { $State.Open[$id] = -not $Closed }
     $list = New-Stack
     $words = New-Stack 'Vertical' @((New-Text $Title 17 'text' $true), (New-Text $More 13 'soft'))
+    if ($Closed) {
+        $size = New-Text '' 13 'soft'
+        [void] $words.Children.Add($size)
+        $Live.Groups = @($Live.Groups | Where-Object { $_ }) + @{ Text = $size; Rows = $Rows }
+    }
     $buttons = New-Stack 'Horizontal'
     if (-not $Closed) {
         [void] $buttons.Children.Add((New-Button (T 'Keep all') 'Pill' @($Rows) {
@@ -443,7 +465,7 @@ function New-Section([string] $Title, [string] $More, $Rows, [bool] $Closed) {
 function Show-Files {
     $found = $State.Found
     Add-Title (T 'Your files') (T 'Choose whether each item is kept or left behind. Open a folder to decide about its contents.')
-    Add-Body (New-Card (New-Text (T 'Everything you do not decide about is kept.') 14 'good' $true) '#EAF6EF' '#BFE0CC')
+    Add-Body (New-Card (New-Text (T 'Everything you do not decide about is kept, except temporary files of programs.') 14 'good' $true) '#EAF6EF' '#BFE0CC')
     $mine = @($found.Files | Where-Object { $_.Kind -eq 'files' -and $_.To -and $_.To -notlike '~/From Windows/*' })
     $rest = @($found.Files | Where-Object { $_.Kind -eq 'files' -and $_ -notin $mine })
     if ($mine.Count) { Add-Body (New-Section (T 'Your folders') (T 'They are placed in the same folders on Universal OS.') $mine $false) }
@@ -456,10 +478,14 @@ function Show-Files {
         Add-Body (New-Section (T 'Drive {0}' (Get-Fixed $group.Name)) $text $group.Group $false)
     }
     Add-Body (New-TemporaryCard)
-    $settings = @($found.Files | Where-Object { $_.Kind -ne 'files' })
-    if ($settings.Count) {
-        Add-Body (New-Section (T 'Folders of programs and their settings') (T 'You do not need to open this section. The data of your programs is transferred with them, and everything else is kept.') $settings $true)
-    }
+    $Live.Sorted = [bool] ($Shared -and $Shared.Counted)
+    $settings = @($found.Files | Where-Object { $_.Kind -eq 'settings' } | Sort-Object { -$_.Bytes }, Path)
+    $groups = @{ owned = @(); refused = @(); none = @() }
+    foreach ($row in $settings) { $groups[$(if (-not $row.Owners.Count) { 'none' } elseif (Test-Refused $row) { 'refused' } else { 'owned' })] += $row }
+    if ($groups.none.Count) { Add-Body (New-Section (T 'Folders that belong to no listed program') (T 'These folders are kept. Leave behind what you no longer need, for example the folder of a program that you removed.') $groups.none $true 'none') }
+    if ($groups.refused.Count) { Add-Body (New-Section (T 'Folders of programs that you do not transfer') (T 'These folders are left behind, because you do not transfer the program or its data.') $groups.refused $true 'refused') }
+    if ($groups.owned.Count) { Add-Body (New-Section (T 'Folders of programs that you transfer') (T 'These folders are kept. You do not need to open this section.') $groups.owned $true 'owned') }
+    Update-Group
 }
 
 # --- Page: programs -------------------------------------------------------------
@@ -894,7 +920,7 @@ function Get-LargeKept {
     }
     foreach ($node in $Choice) {
         if ($node.Bytes -lt 500MB -or -not (Test-Inside $node.Path "$($State.Found.System)\")) { continue }
-        [pscustomobject]@{ Thing = $node; Name = Get-NodeName $node; Path = $node.Path; Bytes = $node.Bytes; Keep = (Get-Decision $node) -ne $false; Settings = $node.Kind -ne 'files' }
+        [pscustomobject]@{ Thing = $node; Name = Get-NodeName $node; Path = $node.Path; Bytes = $node.Bytes; Keep = (Get-Decision $node) -ne $false; Settings = $node.Owners.Count -and -not (Test-Refused $node) }
     }
     foreach ($item in $State.Found.Programs) {
         $away = @($item.Sizes | Where-Object { $_ -and $_.Stays -and ($item.Data -or $_.Kind -ne 'data') })
@@ -1332,7 +1358,12 @@ function Update-Window {
         if ($fits -ne $Live.Fits) { Show-Page }
         return
     }
-    if ($Live.Temporary) { $Live.Temporary.Text = Get-TemporaryText $State.Found.Files }
+    if ($Live.Temporary) {
+        # The largest ones come first as soon as every size is known.
+        if (-not $Live.Sorted -and $Shared.Counted) { Show-Page; return }
+        $Live.Temporary.Text = Get-TemporaryText $State.Found.Files
+        Update-Group
+    }
     foreach ($view in @($Views.Values)) {
         if ($view.Counted) { continue }
         $known = $(if ($view.ContainsKey('Node')) { $view.Node.Bytes -ge 0 } else { $null -ne $view.Item.Sizes })

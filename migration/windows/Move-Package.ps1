@@ -102,6 +102,7 @@ function Get-MoveProgram($Map) {
         # Two names for one folder are one program, and both kinds of data belong to it.
         $twin = $(if ($bundle.Folder) { $items.Values | Where-Object { $_.Bundle.Folder -eq $bundle.Folder } | Select-Object -First 1 })
         if ($twin) {
+            $twin.Bundle.Names += $bundle.Names
             $twin.Name = $twin.Bundle.Name = "$($twin.Name), $($bundle.Name)"
             $paths = @($twin.Bundle.Data | ForEach-Object { $_.Path })
             $twin.Bundle.Data += @($bundle.Data | Where-Object { $_.Path -notin $paths })

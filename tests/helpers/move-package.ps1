@@ -31,6 +31,8 @@ $made = [ordered]@{
     "$me\AppData\Local\Temp\t.tmp" = 'temporary'; "$me\.cache\tool\big" = 'made again'; "$me\.cache\huggingface\token" = 'secret-model'
     "$me\.cache\huggingface\hub\model" = 'model'; "$edge\Service Worker\CacheStorage\page" = 'page'
     "$edge\Service Worker\Database\1" = 'data'; "$edge\Cache\f" = 'cache'; "$me\AppData\Roaming\Game\Cache\mine" = 'nobody knows'
+    "$me\AppData\Roaming\vlc\vlcrc" = 'settings'; "$me\AppData\Local\Microsoft\Office\UnsavedFiles\x" = 'x'
+    "$me\AppData\Local\Microsoft\Somebody\y" = 'y'; "$c\ProgramData\Shared\z" = 'z'; "$me\AppData\LocalLow\Studio\save" = 'save'
     "$me\AppData\Roaming\Twice\a" = 'a'; "$me\AppData\Roaming\Thrice\b" = 'b'
 }
 foreach ($path in $made.Keys) {
@@ -94,7 +96,10 @@ $personal = @(
     [pscustomobject]@{ Name = 'Documents'; Path = "$me\Documents" }, [pscustomobject]@{ Name = 'Downloads'; Path = "$me\Downloads" }
 )
 $paths = @($personal | ForEach-Object { $_.Path })
-$rows = @(Get-FileTree $c $me @($c, $e) $personal $owned)
+$temporary = New-Object Collections.Generic.List[object]
+$programs | Where-Object { $_.Id -eq 'vlc' } | ForEach-Object { $_.Keep = $false; $_.Decided = $true }
+$rows = @(Get-FileTree $c $me @($c, $e) $personal $owned $programs $temporary)
+foreach ($node in $temporary) { Measure-FileNode $node @() { $false } }
 $row = { param($Path) $rows | Where-Object { $_.Path -eq $Path } }
 
 # The decisions: documents yes, the old ones twice, downloads no, one of two files in a folder.
@@ -110,7 +115,6 @@ Set-Decision ($stuff.Children | Where-Object { $_.Name -eq 'b.txt' }) $true
 Set-Decision (& $row "$c\holiday.mp4") $true
 $files = @(Get-FileChoice $rows $owned $paths)
 foreach ($node in $files) { Measure-FileNode $node $paths { $false } }
-$programs | Where-Object { $_.Id -eq 'vlc' } | ForEach-Object { $_.Keep = $false; $_.Decided = $true }
 
 $password = ConvertTo-SecureString $Word -AsPlainText -Force
 $Large = 5  # bytes
@@ -126,7 +130,7 @@ $results = foreach ($kind in $Case -split ',') {
     $signIn = "$Root\$kind.uosmove"
     [IO.File]::WriteAllText($signIn, $(if ($kind -eq 'badfile') { 'x' * 80 } else { 'UOSMOVE1' + ('x' * 80) }))
     $move = @{
-        Programs = $programs; Files = $files; Temporary = [pscustomobject]@{ Keep = $false; Decided = $false; Nodes = @() }; System = $c; User = $me
+        Programs = $programs; Files = $files; Temporary = [pscustomobject]@{ Keep = $false; Decided = $false; Nodes = $temporary.ToArray() }; System = $c; User = $me
         SignIns = @([pscustomobject]@{ Program = 'edge'; Folder = 'Default'; Profile = 'Home'; File = $signIn })
         Passwords = @([pscustomobject]@{ Program = 'edge'; Folder = 'Profile 1'; File = "$me\Documents\passwords.csv" })
         Password = $(if ($kind -ne 'open') { $password }); GitHub = $true

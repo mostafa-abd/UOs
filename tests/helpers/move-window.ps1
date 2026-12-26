@@ -44,11 +44,14 @@ $rows = @(
     (New-Made "$me\Desktop" 'files' '~/Desktop' 820MB), $documents, (New-Made "$me\Downloads" 'files' '~/Downloads' 12.6GB),
     (New-Made "$me\Pictures" 'files' '~/Pictures' 41.2GB), (New-Made 'C:\Family trip.mp4' 'files' '~/From Windows/Drive C/Family trip.mp4' 2.3GB $null $false),
     (New-Made 'C:\Old laptop' 'files' '~/From Windows/Drive C/Old laptop' -1), (New-Made 'E:\Series' 'files' '~/From Windows/Drive E/Series' 88GB),
-    (New-Made "$me\AppData" 'settings' '~/From Windows/Drive C/Users/Sam/AppData' 9GB)
+    (New-Made "$me\AppData\Roaming\Code" 'settings' '~/From Windows/Drive C/Users/Sam/AppData/Roaming/Code' 4GB),
+    (New-Made "$me\AppData\Local\Old Game" 'settings' '~/From Windows/Drive C/Users/Sam/AppData/Local/Old Game' 3GB),
+    (New-Made "$me\AppData\Local\Microsoft\Office" 'settings' '~/From Windows/Drive C/Users/Sam/AppData/Local/Microsoft/Office' 2GB)
 )
 Set-Decision $rows[0] $true; Set-Decision $documents $true; Set-Decision $documents.Children[1] $false
 Set-Decision $rows[2] $false; Set-Decision $rows[3] $true
 $State.Open[$documents.Path] = $true
+foreach ($name in 'none', 'refused', 'owned') { $State.Open["section:$name"] = $true }
 
 function New-Size([string] $Path, [long] $Bytes, [bool] $Locked, [bool] $Piece) {
     [pscustomobject]@{ Kind = 'data'; Stays = $false; Path = $Path; Bytes = $Bytes; Locked = $Locked; Piece = $Piece; Again = $Piece }
@@ -67,6 +70,8 @@ $programs = @(foreach ($id in 'edge', 'chrome', 'telegram', 'vscode', 'github-cl
         Sizes = @(New-Size "$me\AppData\Roaming\$id" $(if ($id -eq 'telegram') { 980MB } else { 12MB }) ($id -eq 'telegram'))
     }
 })
+$rows[7].Owners = @($programs | Where-Object { $_.Id -eq 'vscode' })
+$rows[9].Owners = @($programs | Where-Object { $_.Id -eq 'office' })
 $temporary = [pscustomobject]@{ Keep = $false; Decided = $false; Nodes = @(New-Made "$me\AppData\Local\Temp" 'temporary' '~/From Windows/Drive C/Users/Sam/AppData/Local/Temp' 5.2GB) }
 $State.Found = @{ Programs = $programs; Owned = @{}; System = 'C:'; User = $me; Personal = @(); Files = $rows; Temporary = $temporary }
 $code = $programs | Where-Object { $_.Id -eq 'vscode' }
@@ -417,7 +422,7 @@ $left = @((New-LeftOut "$me\Documents\Budget.xlsx" 'stored online only'), (New-L
 $left += @(1..5000 | ForEach-Object { New-LeftOut "$me\Documents\$_.txt" 'in use by another program' })
 $done = [pscustomobject]@{ Folder = 'E:\Universal OS Move'; Files = 18204; Bytes = 1.4GB; Left = $left }
 $pagesToShow = @(
-    @('1-welcome', 'Welcome', 560), @('2-files', 'Files', 1250), @('3-programs', 'Programs', 1420), @('4-password', 'Sign-ins', 520), @('4-sign-ins', 'Sign-ins', 1500),
+    @('1-welcome', 'Welcome', 560), @('2-files', 'Files', 1800), @('3-programs', 'Programs', 1420), @('4-password', 'Sign-ins', 520), @('4-sign-ins', 'Sign-ins', 1500),
     @('5-summary', 'Summary', 1900), @('5-space', 'Summary', 1500), @('5-trial', 'Summary', 860), @('6-packing', 'Writing', 460), @('7-end', 'End', 1150), @('7-space', 'End', 1150), @('8-problem', 'End', 520)
 )
 $all = [ordered]@{}
@@ -436,7 +441,7 @@ foreach ($words in 'en', 'ar') {
         $rows[5].Bytes = $(if ($one[0] -like '*-space' -or $one[1] -eq 'End') { 3GB } else { -1L })
         $State.Running = $one[0] -eq '8-problem'
         $State.Error = $(if ($one[0] -eq '8-problem') { 'Close these programs first: Telegram Desktop, Visual Studio Code' } else { $null })
-        $script:Shared = @{ Now = "$me\Pictures\2025\beach.jpg"; Done = 0.6GB; Total = 1.4GB; Stop = $false; Busy = $false; Urgent = New-Object Collections.Queue }
+        $script:Shared = @{ Now = "$me\Pictures\2025\beach.jpg"; Done = 0.6GB; Total = 1.4GB; Stop = $false; Busy = $false; Counted = $true; Urgent = New-Object Collections.Queue }
         Show-Page
         $all["$($one[0])-$words"] = @(Get-Words $Root)
         if ($Pictures) { Save-Picture "$($one[0])-$words" $one[2] }

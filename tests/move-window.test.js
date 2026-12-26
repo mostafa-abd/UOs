@@ -112,6 +112,20 @@ test('every page is there in both languages', options, () => {
   const files = pages['2-files-en'];
   assert.ok(files.includes('C:\\Family trip.mp4'));
   assert.ok(files.includes('2.3 GB, not decided, therefore kept'));
+  // The folders of programs have three groups, each with its size.
+  for (const text of [
+    'Folders that belong to no listed program',
+    '3.0 GB',
+    'Folders of programs that you do not transfer',
+    '2.0 GB, stays behind, because its program or its data is not transferred',
+    'Folders of programs that you transfer',
+    '4.0 GB, kept, because its program is transferred',
+    '5.2 GB',
+  ])
+    assert.ok(files.includes(text), text);
+  const gone = 'C:\\Users\\Sam\\AppData\\Local\\Microsoft\\Office  (2.0 GB)';
+  assert.ok(pages['5-summary-en'].includes(gone));
+  assert.ok(pages['5-summary-en'].includes('Temporary files of programs  (5.2 GB)'));
   assert.ok(pages['5-summary-en'].some((text) => text.startsWith('C:\\Family trip.mp4')));
   assert.equal(pages['7-end-en'].filter((text) => text.startsWith('-  ')).length, 4);
   assert.ok(pages['5-summary-en'].includes('Visual Studio Code, 2.6 GB'));

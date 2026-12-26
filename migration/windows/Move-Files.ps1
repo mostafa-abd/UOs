@@ -24,6 +24,7 @@ function New-FileNode([string] $Path, [bool] $Folder, [string] $Kind, [string] $
         Folder = $Folder; Kind = $Kind; To = $To; Parent = $Parent
         Keep = $null      # what was decided for this row: $true, $false, or nothing yet
         Owner = $null     # the program it belongs to
+        Owners = @()      # settings: the programs of the list that they belong to
         Children = $null  # filled when somebody looks into it
         Bytes = -1L; Count = -1L; Online = 0L; Unread = 0; More = $false
         Skipped = @()     # what in it cannot be taken along, with the reason
@@ -47,8 +48,68 @@ function Get-OtherPlace([string] $Path) {
     return "$FromWindows/Drive $($Path.Substring(0, 1).ToUpper())/$($Path.Substring(3).Replace('\', '/'))".TrimEnd('/')
 }
 
+# These serve many programs, so they never belong to one of them.
+$SharedFolders = 'Microsoft', 'Google', 'Adobe', 'Mozilla', 'BraveSoftware', 'Packages', 'Programs', '.config', '.ssh'
+
+# Which places and names of folders belong to which program.
+function Get-Claim($Programs) {
+    $claim = @{ Places = New-Object Collections.Generic.List[object]; Names = @{}; Publishers = @{} }
+    foreach ($item in $Programs) {
+        foreach ($path in @($item.Bundle.Data | ForEach-Object { $_.Path }) + @($item.Folders)) {
+            # Installers are kept there for many programs.
+            if ($path -and $path -notlike '*\Package Cache\*') { $claim.Places.Add([pscustomobject]@{ Path = "$($path.TrimEnd('\'))\"; Item = $item }) }
+        }
+        foreach ($name in $item.Bundle.Names) { $claim.Names[$name] = @($claim.Names[$name] | Where-Object { $_ }) + $item }
+        if ($item.Bundle.Publisher) { $claim.Publishers[$item.Bundle.Publisher] = $true }
+    }
+    return $claim
+}
+
+function Test-SharedFolder([string] $Name, $Claim) {
+    if ($SharedFolders -contains $Name) { return $true }
+    $plain = Get-PlainName $Name
+    # "Discord" is the folder of Discord, also when its publisher has the same name.
+    return $plain.Length -gt 2 -and -not $Claim.Names[$plain] -and [bool] @($Claim.Publishers.Keys | Where-Object { $_.StartsWith($plain) }).Count
+}
+
+# The rows for one folder or file with settings, with the programs it belongs to. A folder that many
+# programs share is replaced by what is in it. Temporary files go to $Temporary.
+function Get-SettingRow($Item, $Claim, $Temporary, [int] $Depth = 0) {
+    if ($EveryDrive -contains $Item.Name -or (Test-Link $Item)) { return }
+    $isFolder = $Item -is [IO.DirectoryInfo]
+    $path = $Item.FullName
+    $node = New-FileNode $path $isFolder 'settings' (Get-OtherPlace $path) $null
+    if ($isFolder -and (Test-Temporary $path)) { $node.Kind = 'temporary'; $Temporary.Add($node); return }
+    $owners = @(); $inner = @()
+    foreach ($place in $Claim.Places) {
+        if ("$path\".StartsWith($place.Path, 'OrdinalIgnoreCase')) {
+            # More than this program can lie there, so it is nobody's.
+            if ($SharedFolders -notcontains (Split-Path $place.Path -Leaf)) { $owners += $place.Item }
+        }
+        elseif ($place.Path.StartsWith("$path\", 'OrdinalIgnoreCase')) { $inner += $place.Item }
+    }
+    # The folder of an app from the Store carries the name of the app and a mark of its publisher.
+    $isStore = (Split-Path (Split-Path $path) -Leaf) -eq 'Packages'
+    $name = $(if ($isStore) { $Item.Name -replace '_[^_]*$' } else { $Item.Name })
+    if ($isFolder -and -not ($inner.Count -and (Test-SharedFolder $name $Claim))) {
+        $owners += @($Claim.Names[(Get-PlainName $name)] | Where-Object { $_ })
+    }
+    # A folder is not the folder of a program only because the program has something in it. The
+    # folder around the profiles of a browser is.
+    $isBrowser = $isFolder -and $inner.Count -and [IO.Directory]::Exists("$path\User Data")
+    if ($isStore -or $isBrowser -or $owners.Count) { $owners += $inner }
+    if (-not $owners.Count -and $inner.Count -and $Depth -lt 3) {
+        foreach ($child in Get-Entry $path) { Get-SettingRow $child $Claim $Temporary ($Depth + 1) }
+        return
+    }
+    $seen = @{}
+    $node.Owners = @(foreach ($one in $owners) { if (-not $seen[$one.Id]) { $seen[$one.Id] = $true; $one } })
+    $node
+}
+
 # Everything on the drives that is not Windows. $Owned: folder of a program -> its name.
-function Get-FileTree([string] $System, [string] $UserFolder, [string[]] $Drives, $Personal, $Owned) {
+function Get-FileTree([string] $System, [string] $UserFolder, [string[]] $Drives, $Personal, $Owned, $Programs, $Temporary) {
+    $claim = Get-Claim $Programs
     $rows = New-Object Collections.Generic.List[object]
     $known = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
     foreach ($folder in $Personal) {
@@ -62,9 +123,14 @@ function Get-FileTree([string] $System, [string] $UserFolder, [string[]] $Drives
         foreach ($item in Get-Entry $UserFolder) {
             if ($known.Contains($item.FullName) -or $item.Name -match $ProfileOwn -or (Test-Link $item)) { continue }
             # AppData and names with a dot are where programs keep their settings.
-            $kind = $(if ($item.Name -eq 'AppData' -or $item.Name.StartsWith('.')) { 'settings' } else { 'files' })
-            $to = $(if ($kind -eq 'files') { "~/$($item.Name)" } else { Get-OtherPlace $item.FullName })
-            $rows.Add((New-FileNode $item.FullName ($item -is [IO.DirectoryInfo]) $kind $to $null))
+            if ($item.Name -eq 'AppData') {
+                foreach ($part in Get-Entry $item.FullName) {
+                    if ($part -isnot [IO.DirectoryInfo] -or $part.Name -notin 'Roaming', 'Local', 'LocalLow') { foreach ($row in @(Get-SettingRow $part $claim $Temporary)) { $rows.Add($row) }; continue }
+                    if (Test-Link $part) { continue }
+                    foreach ($child in Get-Entry $part.FullName) { foreach ($row in @(Get-SettingRow $child $claim $Temporary)) { $rows.Add($row) } }
+                }
+            } elseif ($item.Name.StartsWith('.')) { foreach ($row in @(Get-SettingRow $item $claim $Temporary)) { $rows.Add($row) } }
+            else { $rows.Add((New-FileNode $item.FullName ($item -is [IO.DirectoryInfo]) 'files' "~/$($item.Name)" $null)) }
         }
     }
     $users = Split-Path $UserFolder
@@ -89,14 +155,14 @@ function Get-FileTree([string] $System, [string] $UserFolder, [string[]] $Drives
                 $rows.Add($row)
             }
         }
-        if (Test-Path -LiteralPath "$drive\ProgramData") {
-            $rows.Add((New-FileNode "$drive\ProgramData" $true 'settings' (Get-OtherPlace "$drive\ProgramData") $null))
-        }
+        foreach ($item in Get-Entry "$drive\ProgramData") { foreach ($row in @(Get-SettingRow $item $claim $Temporary)) { $rows.Add($row) } }
     }
     foreach ($row in $rows) { Set-NodeOwner $row $Owned; $row }
 }
 
 function Set-NodeOwner($Node, $Owned) {
+    # The folder of a program in AppData is settings too. The programs it belongs to are known already.
+    if ($Node.Kind -eq 'settings') { return }
     foreach ($folder in $Owned.Keys) {
         if (Test-Inside $Node.Path $folder) { $Node.Kind = 'program'; $Node.Owner = $Owned[$folder]; return }
     }
@@ -128,9 +194,20 @@ function Open-FileNode($Node, $Owned, [string[]] $Personal, [int] $Most = 200) {
     $Node.Children = $list
 }
 
-# The nearest decision above a row counts for it.
+# Whether settings belong to programs of which none comes along with its data.
+function Test-Refused($Node) {
+    if (-not $Node.Owners.Count) { return $false }
+    foreach ($item in $Node.Owners) { if ($item.Keep -and $item.Data) { return $false } }
+    return $true
+}
+
+# The nearest decision above a row counts for it. Whoever leaves a program or its data behind has
+# decided about its folders too.
 function Get-Decision($Node) {
-    for ($one = $Node; $null -ne $one; $one = $one.Parent) { if ($null -ne $one.Keep) { return $one.Keep } }
+    for ($one = $Node; $null -ne $one; $one = $one.Parent) {
+        if ($null -ne $one.Keep) { return $one.Keep }
+        if ($one.Owners.Count -and (Test-Refused $one)) { return $false }
+    }
     return $null
 }
 
@@ -196,7 +273,7 @@ $MostSkipped = 300  # of one row, or the list of the package gets too long for t
 # Windows are looked for here, and the ones inside a row while it is counted.
 function Get-SkippedItem($Choice, [string] $System, [string] $UserFolder) {
     $folders = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
-    foreach ($folder in "$System\", "$System\Program Files", "$System\Program Files (x86)", (Split-Path $UserFolder), $UserFolder) { [void] $folders.Add($folder) }
+    foreach ($folder in "$System\", "$System\Program Files", "$System\Program Files (x86)", "$System\ProgramData", "$UserFolder\AppData", "$UserFolder\AppData\Roaming", "$UserFolder\AppData\Local", "$UserFolder\AppData\LocalLow", (Split-Path $UserFolder), $UserFolder) { [void] $folders.Add($folder) }
     foreach ($node in $Choice) {
         if (-not (Test-Inside $node.Path "$System\")) { continue }
         for ($folder = Split-Path $node.Path; $folder.Length -gt $System.Length + 1; $folder = Split-Path $folder) { [void] $folders.Add($folder) }

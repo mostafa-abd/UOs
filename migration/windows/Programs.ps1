@@ -6,7 +6,7 @@ $Link = 0x400
 
 # Temporary files and caches, which programs make again by themselves. This is the only list of them,
 # and it holds only names that are certain. Name of the folder -> where it has to be.
-$Temporary = @{
+$TemporaryFolders = @{
     'Temp' = '\\AppData\\Local(Low)?$|\\Packages\\[^\\]+\\AC$'
     'CrashDumps' = '\\AppData\\Local$'; 'D3DSCache' = '\\AppData\\Local$'
     'INetCache' = '\\AppData\\Local\\Microsoft\\Windows$|\\Packages\\[^\\]+\\AC$'
@@ -27,14 +27,14 @@ $BrowserCaches = 'Cache', 'Code Cache', 'GPUCache', 'CachedData', 'CachedExtensi
     'extensions_crx_cache', 'WidevineCdm', 'media_cache'
 # Such data is known by one of these next to the cache.
 $BrowserSigns = 'Local State', 'Preferences', 'Local Storage', 'Session Storage'
-$TemporaryNames = New-Object 'Collections.Generic.HashSet[string]' ([string[]] (@($Temporary.Keys) + $BrowserCaches)), ([StringComparer]::OrdinalIgnoreCase)
+$TemporaryNames = New-Object 'Collections.Generic.HashSet[string]' ([string[]] (@($TemporaryFolders.Keys) + $BrowserCaches)), ([StringComparer]::OrdinalIgnoreCase)
 
 function Test-Temporary([string] $Path) {
     $end = $Path.LastIndexOf('\')
     $folder = $Path.Substring(0, $end); $name = $Path.Substring($end + 1)
     if ($folder.EndsWith('\.cache', 'OrdinalIgnoreCase')) { return $name -ne 'huggingface' -and $folder -match '\\Users\\[^\\]+\\\.cache$' }
     if (-not $TemporaryNames.Contains($name)) { return $false }
-    if ($Temporary.ContainsKey($name) -and $folder -match $Temporary[$name]) { return $true }
+    if ($TemporaryFolders.ContainsKey($name) -and $folder -match $TemporaryFolders[$name]) { return $true }
     if ($BrowserCaches -notcontains $name -or $Path -notmatch '\\(AppData|ProgramData)\\|\\Users\\[^\\]+\\\.') { return $false }
     foreach ($sign in $BrowserSigns) { if ([IO.File]::Exists("$folder\$sign") -or [IO.Directory]::Exists("$folder\$sign")) { return $true } }
     return $false
@@ -168,6 +168,8 @@ function Get-Bundle($Known, [string[]] $Services) {
         InstallFolder = $(if ($item.Kind -eq 'store') { $item.Runs } else { $item.Folder })
         Chance = $advice; Advice = $why
         Data = $data
+        # Folders with one of these names belong to it. A folder of the publisher holds more than one program.
+        Names = @(Get-ProgramNames $item); Publisher = $(if ($item.PSObject.Properties['Publisher']) { Get-PlainName $item.Publisher } else { '' })
         Registry = @(if ($way -notin 'linux', 'web') { Find-RegistryKey $item | Sort-Object -Unique })
     }
 }

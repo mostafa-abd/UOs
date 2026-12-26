@@ -100,12 +100,22 @@ test('a real move: files stay in place, programs and sign-ins come along', optio
     'c/Old stuff/b.txt',
     'c/Old stuff/cloud too.txt',
     'c/Program Files/Lost',
+    'c/ProgramData/Shared',
     'c/Users/Name/.cache',
     'c/Users/Name/.claude',
     'c/Users/Name/.claude.json',
     'c/Users/Name/.tool',
-    'c/Users/Name/.vscode',
-    'c/Users/Name/AppData',
+    'c/Users/Name/.vscode/extensions',
+    'c/Users/Name/AppData/Local/Microsoft/Edge',
+    'c/Users/Name/AppData/Local/Microsoft/Office',
+    'c/Users/Name/AppData/Local/Microsoft/Somebody',
+    'c/Users/Name/AppData/LocalLow/Studio',
+    'c/Users/Name/AppData/Roaming/Game',
+    'c/Users/Name/AppData/Roaming/Notes',
+    'c/Users/Name/AppData/Roaming/Telegram Desktop',
+    'c/Users/Name/AppData/Roaming/Thrice',
+    'c/Users/Name/AppData/Roaming/Twice',
+    'c/Users/Name/AppData/Roaming/vlc',
     'c/Users/Name/Documents',
     'c/Users/Name/Downloads',
     'c/Users/Name/Work',
@@ -114,6 +124,19 @@ test('a real move: files stay in place, programs and sign-ins come along', optio
   ]);
   for (const file of move.files) assert.equal(file.place, 'stays');
   assert.ok(!names.some((name) => name.startsWith('files/')));
+  // VLC is not transferred, so its folder stays behind too. What nobody knows is kept.
+  const inAppData = (name) => files[`c/Users/Name/AppData/${name}`];
+  assert.deepEqual(
+    ['Roaming/vlc', 'Roaming/Notes', 'Local/Microsoft/Somebody'].map((name) => {
+      const { keep, decided } = inAppData(name);
+      return [keep, decided];
+    }),
+    [
+      [false, true],
+      [true, false],
+      [true, false],
+    ],
+  );
   // What programs make again stays behind, and only where it is certain.
   const caches = move.files.filter(({ temporary }) => temporary);
   const inEdge = 'c/Users/Name/AppData/Local/Microsoft/Edge/User Data/Default';

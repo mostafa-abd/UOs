@@ -20,11 +20,13 @@ function Find-Thing([string] $MapFile) {
     foreach ($item in $programs) { foreach ($folder in $item.Folders) { $owned[$folder] = $item.Name } }
     $personal = @(Get-PersonalFolder)
     $drives = @([IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady -and $_.DriveType -eq 'Fixed' } | ForEach-Object { $_.Name.Substring(0, 2) })
+    $temporary = New-Object Collections.Generic.List[object]
+    $files = @(Get-FileTree $system $env:USERPROFILE $drives $personal $owned $programs $temporary)
     return @{
         Programs = @($programs | Sort-Object Name); Owned = $owned; System = $system; User = $env:USERPROFILE
         Personal = @($personal | ForEach-Object { $_.Path })
-        Temporary = [pscustomobject]@{ Keep = $false; Decided = $false; Nodes = @() }
-        Files = @(Get-FileTree $system $env:USERPROFILE $drives $personal $owned)
+        Temporary = [pscustomobject]@{ Keep = $false; Decided = $false; Nodes = $temporary.ToArray() }
+        Files = $files
     }
 }
 

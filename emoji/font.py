@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from fontTools.ttLib import TTFont
-from PIL import Image
+from PIL import Image, ImageStat
 
 # Pixels of a picture. A sign in text has 15 to 50, also on a sharp screen.
 SIZE = 96
@@ -41,6 +41,14 @@ def tones_in(codes):
     return {code - 0x1F3FB for code in codes if 0x1F3FB <= code <= 0x1F3FF}
 
 
+def is_cut_out(picture):
+    """Whether what is around the sign can be seen through. In "face in clouds" it is white."""
+    seen = Image.open(picture).convert("RGBA").getchannel("A")
+    right, bottom = seen.width - 1, seen.height - 1
+    edges = [(0, 0, 1, bottom), (right, 0, right + 1, bottom), (0, 0, right, 1), (0, bottom, right, bottom + 1)]
+    return sum(ImageStat.Stat(seen.crop(edge)).mean[0] for edge in edges) < 2 * 255
+
+
 def fluent_pictures(assets):
     """Each sign that Fluent has, with the file of its picture."""
     found = {}
@@ -56,7 +64,8 @@ def fluent_pictures(assets):
             if "unicodeSkintones" in data:
                 place /= TONES[tones.pop()] if tones else "Default"
             for picture in (place / "3D").glob("*.png"):
-                found[key(codes)] = picture
+                if is_cut_out(picture):
+                    found[key(codes)] = picture
     return found
 
 

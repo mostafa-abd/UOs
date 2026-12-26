@@ -4,7 +4,7 @@
 
 | `SET`     | Pictures                                                                                        | Font    |
 | --------- | ----------------------------------------------------------------------------------------------- | ------- |
-| `fluent`  | Fluent Emoji of Microsoft in 3D. What it does not have, and that is 556 of 3,963, is Noto in 3D | 16.9 MB |
+| `fluent`  | Fluent Emoji of Microsoft in 3D. What it does not have, and that is 557 of 3,963, is Noto in 3D | 16.9 MB |
 | `noto-3d` | Noto Emoji of Google in 3D                                                                      | 19.7 MB |
 | `noto`    | Noto Emoji as in Debian, but the newest ones                                                    | 10.7 MB |
 

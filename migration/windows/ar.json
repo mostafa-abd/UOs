@@ -282,5 +282,6 @@
   "was left out by your choice": "استُبعد بناءً على اختيارك",
   "not selected yet": "لم يُختر بعد",
   "the password is being checked": "يجري التحقق من كلمة المرور",
-  "{0}, saved at {1}": "{0}، حُفظ في الساعة {1}"
+  "{0}, saved at {1}": "{0}، حُفظ في الساعة {1}",
+  "The files with your exported passwords are still on this computer. Delete them yourself if you do not try again.": "ما زالت الملفات المُصدَّرة التي تحتوي على كلمات المرور موجودة على هذا الحاسوب. احذفها بنفسك إذا لم تكن ستعيد المحاولة."
 }

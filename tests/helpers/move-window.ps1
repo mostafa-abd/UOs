@@ -249,11 +249,10 @@ if ($Walk) {
         try { Push-Button $Next } catch { Show-Problem $_.Exception }
         # And in the work next to the window. The start page says so, and offers to try again.
         ${function:Update-Window} = $real
-        $State.Page = 'Welcome'; $State.Found = $null
+        $State.Page = 'Welcome'; $State.Found = $null; $State.Failed = $false
         $before = $Boxes.Count
         Start-Work '$(function Read-Secret { throw "C:\Users\Sam\secret.txt" }; Read-Secret)' @{}
-        Wait-For { $Work.Handle.IsCompleted }
-        Update-Window
+        Wait-For { $State.Failed }
         $failed = @{ Text = @(Get-Words $Root); Next = $Next.Content; Usable = $Next.IsEnabled; Boxes = $Boxes.Count - $before }
         [Console]::Out.Write((ConvertTo-Json @{
             Failed = $failed; Early = $early; Steps = $been; Still = $still; Rows = $rows; Told = $told; Locks = $locks; Calm = $calm; Loud = $loud; Boxes = $Boxes

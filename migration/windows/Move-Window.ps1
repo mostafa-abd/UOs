@@ -976,6 +976,9 @@ function Show-End {
             $parts += New-Text (T 'If a program cannot be closed, go back and select "No" for its data or for the program itself.') 14 'text' $false (Get-Edge 0 8 0 0)
         }
         Add-Body (New-Card (New-Stack 'Vertical' $parts))
+        if (@($State.Passwords).Count) {
+            Add-Body (New-Card (New-Text (T 'The files with your exported passwords are still on this computer. Delete them yourself if you do not try again.') 14 'ask') '#FFF8EB' '#EBD3A4')
+        }
         return
     }
     $done = $State.Done

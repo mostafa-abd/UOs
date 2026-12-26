@@ -53,6 +53,27 @@ test('a long name is cut between two letters, and the time behind it stays', fun
   same(#places.free('/x', ('\216\181'):rep(200), 'jpg'), 3 + 200 + 4)
 end)
 
+test('films in a folder with a password are not remembered', function()
+  local history, app = require 'history', require 'app'
+  local mounts = '90 22 0:50 / /home/a/My\\040Secret rw,nosuid shared:9 - fuse.gocryptfs universal-os-locked rw,user_id=1000\n'
+    .. '91 22 0:51 / /home/a/other rw - fuse.gocryptfs /home/a/cipher rw\n'
+  same(history.is_secret('/home/a/My Secret/film.mkv', mounts), true)
+  same(history.is_secret('/home/a/My Secrets/film.mkv', mounts), false)
+  same(history.is_secret('/home/a/other/film.mkv', mounts), false)
+  same(history.is_secret('https://example.org/film.mkv', mounts), false)
+  local look, state = history.is_secret, app.state
+  state.path, state.kind = '/home/a/film.mkv', 'video'
+  history.keep()
+  same(#history.all(), 1)
+  history.is_secret = function() return true end
+  history.keep()
+  same(#history.all(), 0, 'nor one that was remembered before')
+  history.is_secret = look
+  history.keep()
+  same(#history.all(), 0, 'nor when the folder is locked while it plays')
+  state.path, state.kind = nil, nil
+end)
+
 test('the words of a song are read with their times', function()
   local lyrics = require 'lyrics'
   local lines, timed = lyrics.parse('\239\187\191[ti:Song]\r\n[offset:+500]\r\n[00:12.50][01:00.00]Again\r\n[00:01:00]First <00:01.50>word\r\n')

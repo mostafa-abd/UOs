@@ -67,7 +67,7 @@ export function aligned(event) {
 }
 
 const isEmptyRow = (row) =>
-  !daysBetween(row, numberOfDay(row.date), numberOfDay(row.date) + 40_000).length;
+  !daysBetween(row, numberOfDay(row.date), numberOfDay(row.date) + 40_000, 1).length;
 
 /* ---------- Saving ---------- */
 

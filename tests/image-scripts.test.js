@@ -1,6 +1,7 @@
 /** Scripts of the image that are not written in the language of this folder. */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 const python = ['python3', 'python'].find(
@@ -32,4 +33,12 @@ with tempfile.TemporaryDirectory() as folder:
 `;
   const { stdout, stderr } = spawnSync(python, ['-c', steps, catalogue], { encoding: 'utf8' });
   assert.deepEqual(stdout.split(/\s+/).filter(Boolean), ['0', '1', '1'], stderr);
+});
+
+test('no workflow takes what another run has built', async () => {
+  const folder = '.github/workflows/';
+  for (const name of await readdir(folder)) {
+    const text = await readFile(folder + name, 'utf8');
+    assert.doesNotMatch(text, /gh run download|run-id:/, name);
+  }
 });

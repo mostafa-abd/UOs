@@ -9317,12 +9317,6 @@
     "The key for additional space could not be written ({})": "تعذّرت كتابة مفتاح المساحة الإضافية ({})",
     "This system has no key for additional space": "لا يملك هذا النظام مفتاحًا للمساحة الإضافية",
     "The files and programs that you keep have not all been transferred yet": "لم تُنقل بعد كل الملفات والبرامج التي تحتفظ بها",
-    "The same applies to {} more files": {
-      "one": "وينطبق ذلك على ملف واحد آخر",
-      "two": "وينطبق ذلك على ملفين آخرين",
-      "few": "وينطبق ذلك على {} ملفات أخرى",
-      "other": "وينطبق ذلك على {} ملفًا آخر"
-    },
     "{} is missing at its new location, or is different there": "{} غير موجود في مكانه الجديد أو يختلف هناك",
     "There is no Windows on this disk": "لا يوجد Windows على هذا القرص",
     "Windows on this disk is encrypted with BitLocker. Switch off BitLocker or Device Encryption in the settings of Windows, wait until this is complete, and shut down Windows": "نظام Windows على هذا القرص مشفّر بواسطة BitLocker. أوقف BitLocker أو تشفير الجهاز من إعدادات Windows، وانتظر حتى يكتمل ذلك، ثم أوقف تشغيل Windows",
@@ -9358,8 +9352,6 @@
     "The partition of Windows could not be enlarged again": "تعذّرت إعادة قسم Windows إلى حجمه",
     "This disk has no saved state of Windows to return to": "لا توجد على هذا القرص حالة محفوظة من Windows للعودة إليها",
     "The return to Windows was not confirmed": "لم تُؤكَّد العودة إلى Windows",
-    "There is too little free space on the drive of Windows. {} GB are required, and {} GB can be made available. Delete {} GB there, move them to another drive, or keep fewer files": "المساحة الخالية على محرك أقراص Windows قليلة جدًا. يلزم {} غ.ب، ويمكن توفير {} غ.ب. احذف {} غ.ب منه، أو انقلها إلى محرك أقراص آخر، أو احتفظ بملفات أقل",
-    "There is too little free space on the drive of Windows. {} GB are required, of which {} GB are for the files that you keep, and {} GB can be made available. Delete {} GB there, move them to another drive, or keep fewer files": "المساحة الخالية على محرك أقراص Windows قليلة جدًا. يلزم {} غ.ب، منها {} غ.ب للملفات التي تحتفظ بها، ويمكن توفير {} غ.ب. احذف {} غ.ب منه، أو انقلها إلى محرك أقراص آخر، أو احتفظ بملفات أقل",
     "No Windows was found on this disk.": "لم يُعثر على Windows على هذا القرص.",
     "Windows is getting its place back…": "جارٍ إعادة مساحة Windows…",
     "Looking at the partitions…": "جارٍ فحص الأقسام…",
@@ -9452,6 +9444,29 @@
     "The disk does not hold the partition table that was written": "لا يحتوي القرص على جدول الأقسام الذي كُتب",
     "The partition table could not be prepared ({})": "تعذّر تجهيز جدول الأقسام ({})",
     "The partitions of this disk have been changed since Universal OS was installed, so going back is not possible": "تغيّرت أقسام هذا القرص بعد تثبيت Universal OS، لذلك لا يمكن العودة",
-    "The saved state of Windows belongs to another disk": "تعود الحالة المحفوظة من Windows إلى قرص آخر"
+    "The saved state of Windows belongs to another disk": "تعود الحالة المحفوظة من Windows إلى قرص آخر",
+    "The same or a similar problem applies to {} more files or folders": {
+      "one": "وتوجد مشكلة مماثلة أو مشابهة في عنصر واحد آخر",
+      "two": "وتوجد مشكلة مماثلة أو مشابهة في عنصرين آخرين",
+      "few": "وتوجد مشكلة مماثلة أو مشابهة في {} عناصر أخرى",
+      "other": "وتوجد مشكلة مماثلة أو مشابهة في {} عنصرًا آخر"
+    },
+    "There is too little free space on the drive of Windows. {} GB are required, and {} GB can be made available. Delete {} GB there, move them to another drive, or keep fewer files and programs": "المساحة الخالية على محرك أقراص Windows قليلة جدًا. يلزم {} غ.ب، ويمكن توفير {} غ.ب. احذف {} غ.ب منه، أو انقلها إلى محرك أقراص آخر، أو احتفظ بملفات وبرامج أقل",
+    "There is too little free space on the drive of Windows. {} GB are required, of which {} GB are for the files and programs that you keep, and {} GB can be made available. Delete {} GB there, move them to another drive, or keep fewer files and programs": "المساحة الخالية على محرك أقراص Windows قليلة جدًا. يلزم {} غ.ب، منها {} غ.ب للملفات والبرامج التي تحتفظ بها، ويمكن توفير {} غ.ب. احذف {} غ.ب منه، أو انقلها إلى محرك أقراص آخر، أو احتفظ بملفات وبرامج أقل",
+    "{} could not be read, so it is not known whether anything would be lost": "تعذّرت قراءة {}، لذلك لا يُعرف هل سيُفقد شيء",
+    "{} is a link, and it is not known whether its contents were transferred": "{} رابط، ولا يُعرف هل نُقلت محتوياته",
+    "The folder “Universal OS Move” can no longer be read": "لم تعد قراءة المجلد «Universal OS Move» ممكنة",
+    "Some files or folders could not be read, so they are not included in these sizes. The disk may be damaged. Start Windows, let it check this drive, and then start this installer again.": "تعذّرت قراءة بعض الملفات أو المجلدات، لذلك لا تشملها هذه الأحجام. قد يكون القرص تالفًا. شغّل Windows، ودعه يفحص محرك الأقراص هذا، ثم ابدأ برنامج التثبيت هذا مجددًا.",
+    "Cannot be read": "تتعذّر قراءته",
+    "The folder “Universal OS Move” was found, but it is damaged, so it is not used. Start Windows, run “Move to Universal OS” again, and then start this installer again. Without it, sign-ins cannot be moved.": "عُثر على المجلد «Universal OS Move»، لكنه تالف، لذلك لا يُستخدم. شغّل Windows، وافتح برنامج «Move to Universal OS» مجددًا، ثم ابدأ برنامج التثبيت هذا مجددًا. لا يمكن نقل تسجيلات الدخول من دونه.",
+    "The folder “Universal OS Move” was found, but it belongs to another Windows, so it is not used. Connect the drive with the correct folder, or start this Windows and run “Move to Universal OS” there. Then start this installer again. Without it, sign-ins cannot be moved.": "عُثر على المجلد «Universal OS Move»، لكنه يخص نظام Windows آخر، لذلك لا يُستخدم. وصّل محرك الأقراص الذي يحتوي على المجلد الصحيح، أو شغّل نظام Windows هذا وافتح فيه برنامج «Move to Universal OS». ثم ابدأ برنامج التثبيت هذا مجددًا. لا يمكن نقل تسجيلات الدخول من دونه.",
+    "There is enough space for everything that you keep.": "توجد مساحة كافية لكل ما تحتفظ به.",
+    "There is not enough space, so the installation cannot start. {} more are required. Switch off something below, or go back and keep fewer files and programs.": "لا توجد مساحة كافية، لذلك لا يمكن بدء التثبيت. يلزم {} إضافية. أوقف شيئًا في القائمة أدناه، أو ارجع واحتفظ بملفات وبرامج أقل.",
+    "Space on the drive of Windows": "المساحة على محرك أقراص Windows",
+    "What requires the most space": "ما يتطلب أكبر مساحة",
+    "“{}” has files on drive {}, which was not found. They can be transferred later, when that drive is connected.": "يملك «{}» ملفات على محرك الأقراص {}، ولم يُعثر عليه. يمكن نقلها لاحقًا عند توصيل محرك الأقراص هذا.",
+    "Required": "المطلوب",
+    "Calculating…": "يجري الحساب…",
+    "Available": "المتاح"
   }
 }

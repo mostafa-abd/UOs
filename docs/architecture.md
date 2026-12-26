@@ -376,7 +376,13 @@ The partition of Windows becomes smaller, and Universal OS goes into the room be
 
 The installer refuses, with the reason: BitLocker, a Windows that sleeps or wants to check its drive, extended partitions, dynamic disks, and too little room. `moving.rs` lists the files and programs that the person can keep, or reads the list of the program for Windows. What nobody decided about is kept.
 
-The new system knows the old Windows from `/var/lib/universal-os/windows/`. `windows.rs` in the keeper shows its files for reading only, goes back to it, or erases it after the last yes. Before that, it looks itself for every kept file at its new place (`kept.rs`) and does not rely on the program that moved them. Then the room joins the file system of the system. On an encrypted disk it gets a lock of its own, whose key lies behind the password of the disk (`joined.rs`), and the start image opens it.
+Before the last button, the page shows how much space is required and available, and what takes the most of it (`Load` in `moving.rs`, `Room` in `replace.rs`). What does not fit never starts. The program for Windows and the program that moves the files count in the same way:
+
+- **Required** = 12 GB for the system + (every kept file on the drive of Windows, each once among the kept files + every part of a kept program, in full, also when it lies inside a kept folder + `data/`, `files/`, `signin/` and `locked/` of the package) + 2 percent, and at least 16 GB. A part is counted either from the package or from its drive, never from both. Without its data, only the program itself counts.
+- Parts on other drives count when their partition is found. When it is not, the page names the program and the drive. They can be fetched later, and do not stop the installation.
+- **Available** = the partition of Windows − what its files need when the page and sleep files are gone − 2 GB that stay free for Windows.
+
+The new system knows the old Windows from `/var/lib/universal-os/windows/`. `windows.rs` in the keeper shows its files for reading only, goes back to it, or erases it after the last yes. Windows can only go after a comparison of the content of every kept file without a problem, and after a last look right before it. The keeper looks for the files itself (`kept.rs`) and does not rely on the program that moved them. What cannot be read, what only Windows can open, and links whose target is unknown keep Windows too, until the person decides about them. The window for this is `apps/old-windows.js`. Then the room joins the file system of the system. On an encrypted disk it gets a lock of its own, whose key lies behind the password of the disk (`joined.rs`), and the start image opens it.
 
 #### Whether the computer fits
 

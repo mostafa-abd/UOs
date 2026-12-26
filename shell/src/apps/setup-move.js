@@ -7,8 +7,11 @@ import {
   describeProgram,
   fateOf,
   groupsOf,
+  hasPackage,
+  idOf,
   isKept,
   isMixed,
+  largest,
   listOf,
   movingFor,
   nameOf,
@@ -16,6 +19,7 @@ import {
   programNow,
   sampleInside,
   sampleLook,
+  sampleRoom,
   sampleSizes,
   windowsIn,
 } from '../data/setup-move.js';
@@ -35,12 +39,18 @@ const fresh = () => ({
   /** Folders that are open on the page, with what is in them. */
   open: {},
   sizes: {},
+  /** How much room is required and available. Null while it is counted. */
+  room: null,
+  roomProblem: '',
+  /** The largest things, as the page began to show them. */
+  large: [],
   /** While Windows gets its place back. */
   busy: false,
 });
 let move = fresh();
 /** An older question that is still being answered does not count any more. */
 let round = 0;
+let counting = 0;
 let draw = () => {};
 let disk = () => null;
 let refresh = () => {};
@@ -56,6 +66,7 @@ const drive = () => list().from?.drive ?? 'C';
 export function forgetMove() {
   move = fresh();
   round += 1;
+  counting += 1;
 }
 
 /** Whether the installation can go on with the partition that was chosen. */
@@ -98,6 +109,80 @@ export async function countSizes(paths = list().files.map(({ from }) => from)) {
     if (answer) move.sizes[path] = answer;
     draw();
   }
+}
+
+/* ---------- The room ---------- */
+
+export const roomFits = () => Boolean(move.room?.fits);
+
+/** Asked again after every choice. Only the last answer counts. */
+export async function countRoom(isNew = true) {
+  counting += 1;
+  const mine = counting;
+  Object.assign(move, { room: null, roomProblem: '', ...(isNew ? { large: [] } : {}) });
+  draw();
+  try {
+    const room = system
+      ? await call('install.room', { ...about(), windows: move.windows, moving: movingFor(move) })
+      : sampleRoom(Object.keys(move.files).filter((path) => !move.files[path]));
+    if (mine !== counting) return;
+    Object.assign(move, { room, large: largest(room, move.large) });
+  } catch (error) {
+    if (mine !== counting) return;
+    move.roomProblem = error.message;
+  }
+  draw();
+}
+
+const isItemKept = ({ kind, id, from }) => {
+  if (kind === 'file') return isKept(from, list(), move.files);
+  const program = list().programs.find((one) => one.id === id);
+  return Boolean(program) && programNow(program, move.programs).keep;
+};
+
+function roomNote({ required, available, fits }) {
+  if (fits)
+    return '<p class="setting-note">There is enough space for everything that you keep.</p>';
+  return `<p class="setting-problem" role="alert">There is not enough space, so the installation cannot start. ${sizeOf(required - available)} more are required. Switch off something below, or go back and keep fewer files and programs.</p>`;
+}
+
+/** Below the last question: what is required, what is available, and what takes the most. */
+export function roomPart() {
+  if (move.roomProblem)
+    return `<p class="setting-problem" role="alert">${esc(move.roomProblem)}</p>`;
+  const { room } = move;
+  const item = (one) => {
+    const name = one.kind === 'file' ? nameOf(one.from) : one.name;
+    const facts = [sizeOf(one.bytes), one.kind === 'file' ? one.from : ''].filter(Boolean);
+    return `<div class="setting"><span><bdi>${esc(name)}</bdi><small>${facts.map((fact) => `<bdi>${esc(fact)}</bdi>`).join(' · ')}</small></span><button class="switch" role="switch" aria-checked="${isItemKept(one)}" aria-label="${esc(name)}" ${on('move:large', idOf(one))}><i></i></button></div>`;
+  };
+  return (
+    heading('Space on the drive of Windows') +
+    group(
+      value('Required', room ? sizeOf(room.required) : 'Calculating…'),
+      value('Available', room ? sizeOf(room.available) : 'Calculating…'),
+    ) +
+    (room ? roomNote(room) : '') +
+    (room?.unread ? damaged : '') +
+    (room?.away ?? [])
+      .map(
+        ({ name, drive: letter }) =>
+          `<p class="setting-note">${esc(`“${name}” has files on drive ${letter}, which was not found. They can be transferred later, when that drive is connected.`)}</p>`,
+      )
+      .join('') +
+    (move.large.length
+      ? heading('What requires the most space') + group(...move.large.map(item))
+      : '')
+  );
+}
+
+function switchLarge(key) {
+  const one = move.large.find((other) => idOf(other) === key);
+  if (!one) return;
+  const keep = !isItemKept(one);
+  if (one.kind === 'file') move.files = choose(move.files, one.from, keep);
+  else setProgram(one.id, { keep });
+  countRoom(false);
 }
 
 /* ---------- The disk ---------- */
@@ -194,6 +279,17 @@ function fileRow(path, isFolder, depth) {
 
 const closedFiles = () => Object.values(move.sizes).reduce((sum, { closed }) => sum + closed, 0);
 
+/** An error of the disk is not an empty folder, so it is said wherever something is counted. */
+const damaged =
+  '<p class="setting-problem" role="alert">Some files or folders could not be read, so they are not included in these sizes. The disk may be damaged. Start Windows, let it check this drive, and then start this installer again.</p>';
+const isDamaged = () =>
+  Boolean(windows()?.unread?.length) ||
+  [...Object.values(move.sizes), ...Object.values(move.open)].some(({ unread }) => unread);
+const unreadNames = () =>
+  windows()?.unread?.length
+    ? group(...windows().unread.map((path) => value('Cannot be read', `<bdi>${esc(path)}</bdi>`)))
+    : '';
+
 /** Everything that is kept, as far as its size is known. */
 const keptBytes = () =>
   list().files.reduce(
@@ -214,6 +310,7 @@ export const movePages = {
         )
         .join('') +
       group(value('Kept in total', sizeOf(keptBytes()))) +
+      (isDamaged() ? damaged + unreadNames() : '') +
       (closedFiles()
         ? '<p class="setting-note">Some files are stored only on the internet, for example in OneDrive, or in a form that only Windows can open. Start Windows, download them there, and then start this installer again. Otherwise they are not moved.</p>'
         : '') +
@@ -223,14 +320,15 @@ export const movePages = {
 
   programs: () => {
     const { programs } = list();
-    const hasPackage = Boolean(move.looked?.package);
+    const prepared = hasPackage(move.looked, move.windows);
     return {
       title: 'Programs That You Keep',
       text: 'For each program, choose whether it is kept, and whether its data is kept.',
       html:
-        (hasPackage
+        (prepared
           ? ''
-          : '<p class="setting-note">Sign-ins cannot be moved in this way, because only Windows itself can open them. To keep them, start Windows, run “Move to Universal OS” there, and then start this installer again.</p>') +
+          : unusedPackage() ||
+            '<p class="setting-note">Sign-ins cannot be moved in this way, because only Windows itself can open them. To keep them, start Windows, run “Move to Universal OS” there, and then start this installer again.</p>') +
         (programs.length > 1
           ? `<div class="setting-end">${button('move:all', 'no', 'Keep None')}${button('move:all', 'yes', 'Keep All')}</div>`
           : '') +
@@ -241,6 +339,16 @@ export const movePages = {
     };
   },
 };
+
+/** A folder of the program in Windows is there, but it cannot be used. */
+function unusedPackage() {
+  const { foreign, damaged: isBroken, package: other } = move.looked ?? {};
+  if (isBroken)
+    return '<p class="setting-problem" role="alert">The folder “Universal OS Move” was found, but it is damaged, so it is not used. Start Windows, run “Move to Universal OS” again, and then start this installer again. Without it, sign-ins cannot be moved.</p>';
+  if (foreign || other)
+    return '<p class="setting-problem" role="alert">The folder “Universal OS Move” was found, but it belongs to another Windows, so it is not used. Connect the drive with the correct folder, or start this Windows and run “Move to Universal OS” there. Then start this installer again. Without it, sign-ins cannot be moved.</p>';
+  return '';
+}
 
 function programRows(program) {
   const { keep, data } = programNow(program, move.programs);
@@ -302,6 +410,7 @@ export function initMove(change, chosen, again) {
       move.files = choose(move.files, path, !isKept(path, list(), move.files));
       draw();
     },
+    'move:large': switchLarge,
     'move:program': (id) => {
       const program = list().programs.find((one) => one.id === id);
       if (program) setProgram(id, { keep: !programNow(program, move.programs).keep });

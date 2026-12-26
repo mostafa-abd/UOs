@@ -33,9 +33,12 @@ export const partName = ({ kind, name, number }) =>
 
 export const windowsIn = (looked) => looked?.parts.filter(({ kind }) => kind === 'windows') ?? [];
 
+/** Whether the program in Windows has prepared this very Windows. */
+export const hasPackage = (looked, number) => looked?.package?.windows === number;
+
 /** The list that counts: the one of the program in Windows, or what the installer found itself. */
 export const listOf = (looked, number) =>
-  looked?.package?.list ??
+  (hasPackage(looked, number) ? looked.package.list : null) ??
   windowsIn(looked).find((part) => part.number === number)?.list ?? { files: [], programs: [] };
 
 /** Whether a path is kept. The longest path that somebody chose decides. */
@@ -105,6 +108,15 @@ export function programNow(program, choices) {
   return { keep: keep !== false, data: keep !== false && data !== false };
 }
 
+/** What needs the most room, for the page before the last button. What was left out there stays in the
+ * list, so that it can be taken back. `before` is the list that the page shows already. */
+export const largest = (room, before = []) => {
+  const now = room.items.slice(0, 5);
+  const isIn = (all, one) => all.some((other) => idOf(other) === idOf(one));
+  return before.length ? [...before, ...now.filter((one) => !isIn(before, one))].slice(0, 8) : now;
+};
+export const idOf = ({ kind, id, from }) => `${kind}:${id ?? lower(from)}`;
+
 /** What the installer gets: only what the person has chosen. The rest stays as in its list. */
 export const movingFor = ({ files, programs }) => ({
   files: Object.entries(files).map(([from, keep]) => ({ from, keep })),
@@ -159,6 +171,15 @@ export const sampleSizes = {
   'C:\\Users\\Mona\\Pictures': 12e9,
   'C:\\Users\\Mona\\Videos': 9e9,
   'C:\\Projects': 4e9,
+};
+export const sampleRoom = (left) => {
+  const items = Object.entries(sampleSizes)
+    .filter(([from]) => !left.includes(from))
+    .map(([from, bytes]) => ({ kind: 'file', from, bytes }))
+    .sort((a, b) => b.bytes - a.bytes);
+  const moving = items.reduce((sum, { bytes }) => sum + bytes, 0);
+  const required = Math.max(16e9, 12e9 + moving * 1.02);
+  return { required, available: 34e9, fits: required <= 34e9, moving, items, away: [] };
 };
 export const sampleInside = (path) => ({
   items: ['Family', 'Travel'].map((name) => ({ from: `${path}\\${name}`, folder: true })),

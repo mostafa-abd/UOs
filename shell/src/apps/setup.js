@@ -43,7 +43,10 @@ import {
   lookAtWindows,
   moveAnswers,
   movePages,
+  countRoom,
   moveReady,
+  roomFits,
+  roomPart,
   windowsPart,
 } from './setup-move.js';
 import { keyView } from './recovery-key.js';
@@ -235,6 +238,7 @@ const pages = {
       text: 'Read this carefully. This is the last question.',
       html:
         `<div class="setup-warning" role="alert">${symbol('info', 2)}<div><b>${warning.title}</b><p>${esc(warning.text)}</p></div></div>` +
+        (answers.mode === 'replace' ? roomPart() : '') +
         `<label class="setup-confirm"><input type="checkbox" data-setup="confirmed" ${answers.confirmed ? 'checked' : ''}><span>${warning.confirm}</span></label>` +
         group(
           value('Account', `${esc(answers.name.trim())} (${esc(answers.user)})`),
@@ -252,7 +256,7 @@ const pages = {
           value('Time zone', esc(answers.zone.replaceAll('_', ' '))),
         ),
       next: warning.button,
-      ready: answers.confirmed,
+      ready: canStart(),
       danger: true,
     };
   },
@@ -447,6 +451,7 @@ function goTo(step) {
   draw();
   if (step === 'disk' && !state.disks) loadDisks();
   if (step === 'files') countSizes();
+  if (step === 'summary' && answers.mode === 'replace') countRoom();
   if (step === 'fit') loadFit();
   if (step === 'network') {
     if (status()?.network?.wifi) loadNetworks(true);
@@ -516,6 +521,9 @@ async function playDemo() {
   }
 }
 
+/** What does not fit never starts. */
+const canStart = () => answers.confirmed && (answers.mode !== 'replace' || roomFits());
+
 async function start() {
   const request = requestFor(
     {
@@ -568,7 +576,7 @@ function next() {
     if (system) call('install.skip').catch(() => {});
     return;
   }
-  if (state.step === 'summary') return answers.confirmed && start();
+  if (state.step === 'summary') return canStart() && start();
   if (state.step === 'failed') {
     state.disks = null;
     return goTo('disk');

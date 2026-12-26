@@ -7,12 +7,14 @@ import {
   groupsOf,
   isKept,
   isMixed,
+  largest,
   listOf,
   movingFor,
   nameOf,
   partName,
   programNow,
   sampleLook,
+  sampleRoom,
   windowsIn,
 } from '../shell/src/data/setup-move.js';
 
@@ -27,8 +29,11 @@ test('every partition says what becomes of it', () => {
 });
 
 test('the list of the program in Windows comes first', () => {
-  const package_ = { list: { from: { drive: 'C' }, files: [], programs: [] } };
+  const package_ = { windows: 2, list: { from: { drive: 'C' }, files: [], programs: [] } };
   assert.equal(listOf({ ...sampleLook, package: package_ }, 2), package_.list);
+  // One of another Windows does not count.
+  assert.equal(listOf({ ...sampleLook, package: { ...package_, windows: 5 } }, 2), list);
+  assert.equal(listOf({ ...sampleLook, package: null }, 2), list);
   assert.equal(windowsIn(sampleLook).length, 1);
   assert.deepEqual(listOf(null, 2), { files: [], programs: [] });
   assert.deepEqual(listOf(sampleLook, 3), { files: [], programs: [] });
@@ -82,6 +87,23 @@ test('a program says how it comes along, and promises nothing', () => {
   assert.match(describeProgram({ ...tool, signin: 'x' }), /You should remain signed in/);
   assert.equal(describeProgram({ expect: 'no', why: 'It is a driver' }), 'It is a driver');
   assert.match(describeProgram({ way: 'unknown' }), /is tried/);
+});
+
+test('what needs the most room stays on the page after it was left out', () => {
+  const room = sampleRoom([]);
+  assert.equal(room.fits, false);
+  const first = largest(room);
+  assert.equal(first.length, 5);
+  assert.ok(first[0].bytes >= first[1].bytes);
+  const later = sampleRoom([first[0].from]);
+  assert.equal(later.fits, true);
+  assert.deepEqual(largest(later, first), first);
+  const program = { kind: 'program', id: 'x', name: 'X', bytes: 1 };
+  assert.deepEqual(largest({ items: [program] }, first), [...first, program]);
+  assert.equal(
+    largest({ items: [{ ...first[1], from: first[1].from.toUpperCase() }] }, first).length,
+    5,
+  );
 });
 
 test('the installer gets only what was chosen', () => {

@@ -565,21 +565,36 @@ struct Came {
     links: Vec<String>,
 }
 
-/// Puts one part in its place: from the package, or from a drive of the old computer. What is missing
-/// after that is noted, and does not stop the other parts.
+const DAMAGED_SETTINGS: &str = "The settings of this program in the package are damaged";
+
+/// Whether a reason counts for the whole work, and not only for one part.
+fn is_for_all(reason: &str) -> bool {
+    reason == place::STOPPED || place::is_full(reason)
+}
+
+/// Puts one part in its place: from the package, or from a drive of the old computer. A part that is
+/// damaged in the package comes from there too. What is missing after that is noted, and does not
+/// stop the other parts.
 fn bring_part(package: &Package, sums: &Sums, part: &Part, to: &Path, came: &mut Came, on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<()> {
-    let put = match &part.inside {
-        Some(inside) => place::put(&Source { root: &package.root, part: inside, sums: Some(sums) }, to, on_bytes)?,
-        None => {
-            let found = match kept::on_old_drives(package, &part.from) {
-                Ok(found) => found,
-                Err(why) => {
-                    came.missing.push((part.from.clone(), why));
-                    return Ok(());
-                }
-            };
-            let (Some(root), Some(name)) = (found.parent(), found.file_name()) else { return Err("This place cannot be used".into()) };
-            place::put(&Source { root, part: Path::new(name), sums: None }, to, on_bytes)?
+    let packed = part.inside.as_ref().map(|inside| place::put(&Source { root: &package.root, part: inside, sums: Some(sums) }, to, on_bytes));
+    let old = |on_bytes: &mut dyn FnMut(u64) -> bool| {
+        let found = kept::on_old_drives(package, &part.from)?;
+        let (Some(root), Some(name)) = (found.parent(), found.file_name()) else { return Err("This place cannot be used".into()) };
+        place::put(&Source { root, part: Path::new(name), sums: None }, to, on_bytes)
+    };
+    let put = match packed {
+        Some(Ok(put)) => Ok(put),
+        Some(Err(reason)) if is_for_all(&reason) => Err(reason),
+        // Why it did not come from the package says more than that there is no old drive.
+        Some(Err(damaged)) => old(on_bytes).map_err(|reason| if is_for_all(&reason) { reason } else { damaged }),
+        None => old(on_bytes),
+    };
+    let put = match put {
+        Ok(put) => put,
+        Err(reason) if is_for_all(&reason) => return Err(reason),
+        Err(reason) => {
+            came.missing.push((part.from.clone(), reason));
+            return Ok(());
         }
     };
     let name = |path: &Path| path.components().fold(part.from.trim_end_matches('\\').to_owned(), |name, part| name + "\\" + &part.as_os_str().to_string_lossy());
@@ -592,7 +607,8 @@ fn bring_part(package: &Package, sums: &Sums, part: &Part, to: &Path, came: &mut
 /// The data of a program, or with `only` just these places. One of them can also be inside of a part,
 /// such as a file that could not be read before.
 fn wanted(program: &Program, only: Option<&[String]>) -> Vec<Part> {
-    let data = || program.parts.iter().filter(|part| part.kind == "data");
+    // The files of a Windows program itself only count when some of them were missing.
+    let data = || program.parts.iter().filter(|part| part.kind == "data" || only.is_some() && part.kind == "program");
     let Some(only) = only else { return data().cloned().collect() };
     let inner = |from: &String| {
         let (drive, parts) = windows_parts(from)?;
@@ -602,6 +618,11 @@ fn wanted(program: &Program, only: Option<&[String]>) -> Vec<Part> {
         Some(Part { from: from.clone(), to: part.to.as_ref().map(below), inside: part.inside.as_ref().map(below), ..part.clone() })
     };
     only.iter().filter_map(inner).collect()
+}
+
+/// A place below a folder, or a note that this part cannot get there.
+fn place_for(base: &Path, to: &Path, part: &Part, came: &mut Came) -> Option<PathBuf> {
+    place::below(base, to).map_err(|reason| came.missing.push((part.from.clone(), reason))).ok()
 }
 
 /// Puts the data of a program into the home folder. With `only`,
@@ -615,7 +636,8 @@ fn place_data(package: &Package, sums: &Sums, program: &Program, way: &Way, home
             continue;
         };
         let to = if let Way::Store(app) = way { place::for_flatpak(app, &about, to) } else { to.clone() };
-        bring_part(package, sums, &part, &place::below(home, &to)?, &mut came, on_bytes)?;
+        let Some(place) = place_for(home, &to, &part, &mut came) else { continue };
+        bring_part(package, sums, &part, &place, &mut came, on_bytes)?;
     }
     Ok(came)
 }
@@ -640,7 +662,11 @@ fn place_on_drive(package: &Package, sums: &Sums, program: &Program, (drive, use
     let mut came = Came::default();
     for part in wanted(program, Some(only)) {
         let to = on_drive_c(&part.from, &package.user, user).ok_or("This place cannot be used")?;
-        bring_part(package, sums, &part, &place::below(drive, &to)?, &mut came, on_bytes)?;
+        let Some(place) = place_for(drive, &to, &part, &mut came) else { continue };
+        bring_part(package, sums, &part, &place, &mut came, on_bytes)?;
+        if part.kind == "program" {
+            place::let_run(&place);
+        }
     }
     Ok(came)
 }
@@ -654,16 +680,19 @@ fn place_windows(package: &Package, sums: &Sums, program: &Program, on_bytes: &m
         for part in &program.parts {
             if part.kind == "registry" {
                 let Some(inside) = &part.inside else { continue };
-                let bytes = fs::read(package.root.join(inside)).map_err(why)?;
-                if sums.get(inside) != super::package::sum_of(&bytes[..], |_| ()).ok().as_ref() {
-                    return Err("The settings of this program in the package are damaged".into());
+                let bytes = fs::read(package.root.join(inside)).unwrap_or_default();
+                if sums.get(inside) == super::package::sum_of(&bytes[..], |_| ()).ok().as_ref() {
+                    files.push(bytes);
+                } else {
+                    came.missing.push((part.from.clone(), DAMAGED_SETTINGS.into()));
                 }
-                files.push(bytes);
                 continue;
             }
             // The registry has to name the place as it is here.
             let to = long_name::fit_path(&on_drive_c(&part.from, &package.user, user).ok_or("This place cannot be used")?);
-            bring_part(package, sums, part, &place::below(drive, &to)?, &mut came, on_bytes)?;
+            if let Some(place) = place_for(drive, &to, part, &mut came) {
+                bring_part(package, sums, part, &place, &mut came, on_bytes)?;
+            }
             places.push((part.from.clone(), name(&to)));
             if part.kind == "program" {
                 if let Some((from, why)) = came.missing.iter().find(|(from, _)| *from == part.from) {
@@ -734,7 +763,9 @@ fn complete(package: &Package, sums: &Sums, program: &Program, before: &[(String
         return Ok(());
     }
     let only: Vec<String> = before.iter().map(|(from, _)| from.clone()).collect();
-    let came = again(package, sums, program, &only, &mut go_on(&program.id))?;
+    let mut came = again(package, sums, program, &only, &mut go_on(&program.id))?;
+    // No drive has these in another form.
+    came.missing.extend(before.iter().filter(|(_, why)| why == DAMAGED_SETTINGS).cloned());
     note_came(&program.id, &came)?;
     // What the person has said about the program counts until something is different.
     if came.missing != before {
@@ -953,6 +984,30 @@ mod tests {
         fs::write(&file, "own").unwrap();
         assert_eq!(place(Some(&["Q:\\gone".to_owned()])), missing);
         assert_eq!(fs::read_to_string(&file).unwrap(), "own");
+    }
+
+    #[test]
+    fn a_damaged_part_does_not_stop_the_others() {
+        let part = |number: u8| json!({ "kind": "data", "from": format!("C:\\App\\{number}"), "to": format!("~/.app/{number}"), "in": format!("data/x/{number}") });
+        let list = json!({ "version": 1, "programs": [{ "id": "x", "name": "X", "keep": true, "data": true, "way": "linux", "parts": [part(1), part(2), part(3)] }] });
+        let made = Made::new("damaged-part", &list, &[("data/x/1/a", "a"), ("data/x/2/b", "b"), ("data/x/3/c", "c")]);
+        let package = Package::open(&made.package()).unwrap();
+        let (sums, one) = (package.sums().unwrap(), &package.programs[0]);
+        fs::write(made.package().join("data/x/1/a"), "z").unwrap();
+        let place = || place_data(&package, &sums, one, &Way::Here, &made.home(), None, &mut |_| true).unwrap();
+        let came = place();
+        assert!(came.missing.len() == 1 && came.missing[0].0 == "C:\\App\\1" && came.missing[0].1.contains("damaged"), "{came:?}");
+        assert!(fs::read_dir(made.home().join(".app")).unwrap().count() == 2, "nothing of it stays");
+        assert!(!made.home().join(".app/1").exists() && made.home().join(".app/2/b").is_file() && made.home().join(".app/3/c").is_file());
+        // Windows is still there, so it comes from there.
+        let old = made.0.join("old");
+        fs::create_dir_all(old.join("app/1")).unwrap();
+        fs::write(old.join("app/1/a"), "from Windows").unwrap();
+        kept::OLD.set(Some(old));
+        let came = place();
+        kept::OLD.set(None);
+        assert!(came.missing.is_empty(), "{came:?}");
+        assert_eq!(fs::read_to_string(made.home().join(".app/1/a")).unwrap(), "from Windows");
     }
 
     #[test]

@@ -189,8 +189,19 @@ fn place_of(serial: &str, names: &[(String, PathBuf)], mounts: &str) -> Option<P
     })
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The old partition of one test.
+    pub static OLD: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
 /// The old partition, if it is open right now.
 pub fn old_partition(package: &Package) -> Option<PathBuf> {
+    #[cfg(test)]
+    if let Some(old) = OLD.take() {
+        OLD.set(Some(old.clone()));
+        return Some(old);
+    }
     let names: Vec<(String, PathBuf)> = fs::read_dir("/dev/disk/by-uuid").into_iter().flatten().flatten()
         .filter_map(|entry| Some((entry.file_name().into_string().ok()?, entry.path().canonicalize().ok()?))).collect();
     let mounts = fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
@@ -208,7 +219,7 @@ pub fn on_old_drives(package: &Package, from: &str) -> Answer<PathBuf> {
     }
     let mounts = fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
     let others = super::package::places(&mounts).into_iter().filter(|place| place != Path::new("/") && Some(place) != old.as_ref());
-    let mut reason = format!("It is on drive {drive} of the old computer, and no connected drive contains it. Please connect this drive and select “Check for Files Again”");
+    let mut reason = format!("It is on drive {drive} of the old computer, and no connected drive contains it. Please connect this drive. Then select “Start” or “Check for Files Again”");
     for place in others {
         match find_in(&place, &parts) {
             Ok(Some(found)) => return Ok(found),

@@ -227,7 +227,13 @@ pub fn put(source: &Source, to: &Path, on_bytes: &mut dyn FnMut(u64) -> bool) ->
             continue;
         }
         make_folder(target.parent().unwrap_or(&new))?;
-        copy(&within(&from, path), &target, Some(sum), on_bytes)?;
+        if let Err(reason) = copy(&within(&from, path), &target, Some(sum), on_bytes) {
+            // It only stays for a later round that can go on with it.
+            if reason != STOPPED && !is_full(&reason) {
+                let _ = if is_folder { fs::remove_dir_all(&new) } else { fs::remove_file(&new) };
+            }
+            return Err(reason);
+        }
     }
     settle(&new);
     done.aside = set_aside(to)?;
@@ -238,6 +244,10 @@ pub fn put(source: &Source, to: &Path, on_bytes: &mut dyn FnMut(u64) -> bool) ->
 
 /// Makes the programs of a folder ones that can be started.
 pub fn let_run(folder: &Path) {
+    if folder.is_file() {
+        let _ = fs::set_permissions(folder, fs::Permissions::from_mode(0o700));
+        return;
+    }
     for (path, _) in walk(folder, Path::new("")).unwrap_or_default() {
         let _ = fs::set_permissions(folder.join(path), fs::Permissions::from_mode(0o700));
     }

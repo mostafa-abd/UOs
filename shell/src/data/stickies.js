@@ -41,9 +41,17 @@ function freePlace(notes, { width, height, top }) {
   return null;
 }
 
+const newId = (notes) => Math.max(0, ...notes.map((note) => note.id)) + 1;
+
+/** A deleted note comes back. A newer one can have its number by now. */
+export const withBack = (notes, note) => [
+  ...notes,
+  notes.some(({ id }) => id === note.id) ? { ...note, id: newId(notes) } : note,
+];
+
 /** A new note, at `at` or where there is room, in the color of the last one. */
 export function withNew(notes, area, at) {
-  const id = Math.max(0, ...notes.map((note) => note.id)) + 1;
+  const id = newId(notes);
   const isTaken = (x, y) =>
     notes.some((note) => Math.abs(note.x - x) < 12 && Math.abs(note.y - y) < 12);
   let [x, y] = at ?? freePlace(notes, area) ?? [area.width / 2 - USUAL[0] / 2, area.top + 70];

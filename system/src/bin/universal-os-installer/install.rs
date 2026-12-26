@@ -88,7 +88,7 @@ fn free_bytes(place: &str) -> u64 {
 
 /// Looks into the EFI partition that is already there, without changing it.
 fn look_at_efi(disk: &Disk) -> Answer<Efi> {
-    let part = disks::efi_part(disk).ok_or("This disk has no EFI partition to start from")?;
+    let part = disks::efi_part(disk).ok_or("This disk has no EFI partition for starting the computer")?;
     let place = format!("{FOLDER}/efi");
     fs::create_dir_all(&place).map_err(why("The EFI partition could not be read"))?;
     let mount = plan::mount("vfat", "ro,nosuid,nodev,noexec", &part.path, &place);
@@ -131,7 +131,7 @@ impl Plan {
 fn check(request: &Request) -> Answer<Plan> {
     let squashfs = format!("{MEDIUM}/filesystem.squashfs");
     if !Path::new(&squashfs).is_file() {
-        return Err("The medium with the system was not found".into());
+        return Err("The installation medium was not found".into());
     }
     if !Path::new("/usr/share/zoneinfo").join(&request.zone).is_file() {
         return Err("Unknown time zone".into());
@@ -197,7 +197,7 @@ fn divide(plan: &Plan, mode: Mode) -> Answer<Paths> {
     settle();
     let after = disks::table_of(&plan.disk.path)?;
     if mode == Mode::Beside && !plan::untouched(&plan.before, &after) {
-        return Err("The partition table did not come out as planned".into());
+        return Err("The new partition table is not as planned".into());
     }
     let path = |role: Role| -> Answer<String> {
         let part = plan.parts.iter().find(|part| part.role == role).ok_or("A partition is missing in the plan")?;
@@ -206,7 +206,7 @@ fn divide(plan: &Plan, mode: Mode) -> Answer<Paths> {
     };
     let efi = match mode {
         Mode::Whole => path(Role::Efi)?,
-        _ => disks::efi_part(&plan.disk).map(|part| part.path.clone()).ok_or("The EFI partition is gone")?,
+        _ => disks::efi_part(&plan.disk).map(|part| part.path.clone()).ok_or("The EFI partition is no longer available")?,
     };
     Ok(Paths { efi, boot: path(Role::Boot)?, root: path(Role::Root)? })
 }
@@ -224,7 +224,7 @@ fn divide_stage(plan: &Plan, swap: &swap::Swap, stage: &Stage) -> Answer<Paths> 
     let efi = if plan.has_own_start() {
         path(Role::Efi)?
     } else {
-        let old = disks::efi_part(&plan.disk).ok_or("The EFI partition is gone")?;
+        let old = disks::efi_part(&plan.disk).ok_or("The EFI partition is no longer available")?;
         swap.on_stage(&old.path, &plan.disk.path, &stage.disk)?
     };
     Ok(Paths { efi, boot: path(Role::Boot)?, root: path(Role::Root)? })
@@ -423,7 +423,7 @@ fn tell_firmware(plan: &Plan, efi: &str, disk: &str) -> Answer<()> {
         return Ok(());
     }
     let number = plan::number_of(efi, disk).ok_or("The start of the computer could not be set up")?;
-    let entry = go(&plan::firmware_entry(&plan.disk.path, &number, &plan.efi), None, 2, "The firmware did not take the new system into its menu");
+    let entry = go(&plan::firmware_entry(&plan.disk.path, &number, &plan.efi), None, 2, "The firmware did not add the new system to its start menu");
     // Its own EFI partition also has the place that every firmware tries.
     if plan.has_own_start() { Ok(()) } else { entry.map(drop) }
 }
@@ -483,7 +483,7 @@ fn change_windows(plan: &Plan, swap: &swap::Swap, request: &Request, tell: Tell)
     let news = if request.updates { updates::bring(TARGET, tell) } else { "off" };
     tell("finish", 98);
     swap.leave_notes(Path::new(TARGET))?;
-    let efi = plan::number_of(&paths.efi, &stage.disk).ok_or("The EFI partition is gone")?;
+    let efi = plan::number_of(&paths.efi, &stage.disk).ok_or("The EFI partition is no longer available")?;
     clean_up();
     let new = stage.finish(&swap.ends)?;
     swap.take_over(&new)?;
@@ -533,7 +533,7 @@ pub fn install(request: &Request, tell: Tell) -> Answer<&'static str> {
     result.map_err(|reason| match request.mode {
         Mode::Replace => {
             let undone = plan.swap.as_ref().is_some_and(|swap| swap.give_back().is_ok());
-            let end = if undone { "Windows and all files are as they were" } else { "Windows still starts, but its drive is smaller. Choose Go Back to Windows on the page about the disks" };
+            let end = if undone { "Windows and all files are unchanged" } else { "Windows still starts, but its drive is smaller. Choose Go Back to Windows on the page about the disks" };
             format!("{reason}. {end}")
         }
         Mode::Whole => format!("{reason}. The disk is already erased. You can try again"),

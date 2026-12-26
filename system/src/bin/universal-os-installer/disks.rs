@@ -134,9 +134,9 @@ pub fn parse(list: &Value, mediums: &[String], extra: &dyn Fn(&str) -> Extra) ->
         let problem = if any(node, &|item| mediums.contains(&text(item, "maj:min"))) {
             Some("Universal OS is running from this disk")
         } else if flag("ro") {
-            Some("This disk can only be read")
+            Some("This disk is read-only")
         } else if size < SMALLEST {
-            Some("This disk is too small. 16 GB are needed")
+            Some("This disk is too small. At least 16 GB are required")
         } else if any(node, &|item| group(&text(item, "fstype"))) {
             Some("This disk belongs to a group of disks (RAID)")
         } else if any(node, &is_used) {
@@ -163,7 +163,7 @@ pub fn parse(list: &Value, mediums: &[String], extra: &dyn Fn(&str) -> Extra) ->
     let ids: Vec<String> = disks.iter().map(|disk| disk.id.clone()).collect();
     for disk in &mut disks {
         if disk.problem.is_none() && (disk.id == "place:" || ids.iter().filter(|id| **id == disk.id).count() > 1) {
-            disk.problem = Some("This disk cannot be told apart from another one".into());
+            disk.problem = Some("This disk cannot be distinguished from another one".into());
         }
     }
     disks
@@ -231,21 +231,21 @@ pub fn gaps(table: &Value) -> Vec<Gap> {
     found
 }
 
-const MAKE_ROOM: &str = "There is no free space of 16 GB on this disk. In Windows, right-click the Start button, open Disk Management, right-click the drive C and choose Shrink Volume. Leave the new space empty, then start this installer again";
+const MAKE_ROOM: &str = "There are no 16 GB of free space on this disk. In Windows, right-click the Start button, open Disk Management, right-click drive C and choose Shrink Volume. Leave the new space empty, and then start this installer again";
 
 /// Whether Universal OS fits next to what is there. `uefi` tells how the live system started.
 pub fn beside(disk: &Disk, table: &Value, uefi: bool) -> Answer<Gap> {
     if disk.table.is_empty() && disk.parts.is_empty() {
-        return Err("There is nothing on this disk to keep".into());
+        return Err("This disk contains nothing to keep".into());
     }
     if disk.table != "gpt" {
-        return Err("This disk has an old kind of partition table. It can only be erased as a whole".into());
+        return Err("This disk has an old type of partition table. It can only be erased completely".into());
     }
     if !uefi {
-        return Err("The computer started the old way (BIOS). Choose the UEFI entry of the stick when it starts".into());
+        return Err("The computer was started in the old way (BIOS). Start it again, and choose the UEFI entry of the installation medium".into());
     }
     if efi_part(disk).is_none() {
-        return Err("This disk has no EFI partition to start from".into());
+        return Err("This disk has no EFI partition for starting the computer".into());
     }
     let largest = gaps(table).into_iter().max_by_key(|gap| gap.size);
     largest.filter(|gap| gap.size * disk.sector >= SMALLEST).ok_or_else(|| MAKE_ROOM.into())
@@ -274,12 +274,13 @@ pub fn can_replace(disk: &Disk, table: &Value, start: &[u8], uefi: bool) -> Answ
     }
     replace::map(&disk.path, disk.size, table, start, uefi)?;
     if disk.table == "gpt" && efi_part(disk).is_none() {
-        return Err("This disk has no EFI partition to start from".into());
+        return Err("This disk has no EFI partition for starting the computer".into());
     }
     Ok(())
 }
 
-pub const LOCKED: &str = "Windows on this disk is encrypted with BitLocker. Turn BitLocker or Device Encryption off in the settings of Windows, wait until it has finished, and shut Windows down";
+pub const CHANGED: &str = "The chosen disk has changed. Open the list of disks again";
+pub const LOCKED: &str = "Windows on this disk is encrypted with BitLocker. Switch off BitLocker or Device Encryption in the settings of Windows, wait until this is complete, and shut down Windows";
 
 /// What the page shows about a disk.
 pub fn describe(disk: &Disk) -> Value {
@@ -300,16 +301,16 @@ pub fn describe(disk: &Disk) -> Value {
 pub fn choose<'a>(disks: &'a [Disk], id: &str, size: u64, state: &str, removable: bool) -> Answer<&'a Disk> {
     let mut same = disks.iter().filter(|disk| disk.id == id);
     let (Some(disk), None) = (same.next(), same.next()) else {
-        return Err("The chosen disk is not there any more".into());
+        return Err("The chosen disk is no longer available".into());
     };
     if let Some(problem) = &disk.problem {
         return Err(problem.clone());
     }
     if disk.size != size || disk.state != state {
-        return Err("The chosen disk has changed. Look at the list of disks again".into());
+        return Err(CHANGED.into());
     }
     if disk.removable && !removable {
-        return Err("This disk is removable and was not confirmed as one".into());
+        return Err("This disk is removable, and this was not confirmed".into());
     }
     Ok(disk)
 }
@@ -426,7 +427,7 @@ mod tests {
             change(&mut node);
             problem(node)
         };
-        assert!(change(&|node| node["ro"] = true.into()).contains("only be read"));
+        assert!(change(&|node| node["ro"] = true.into()).contains("read-only"));
         assert!(change(&|node| node["size"] = (15 * GB).into()).contains("too small"));
         assert!(change(&|node| node["mountpoints"] = json!(["/data"])).contains("in use"));
         assert!(change(&|node| node["children"][2]["mountpoints"] = json!([null, "/data"])).contains("in use"));
@@ -482,7 +483,7 @@ mod tests {
         assert!(read(vec![same(), same()]).iter().all(|disk| disk.problem.is_some()));
         let mut nameless = same();
         nameless["serial"] = Value::Null;
-        assert!(problem(nameless.clone()).contains("told apart"));
+        assert!(problem(nameless.clone()).contains("distinguished"));
         let list = json!({ "blockdevices": [nameless] });
         let placed = parse(&list, &[], &|_| Extra { place: "/sys/devices/virtio1".into(), ..Extra::default() });
         assert_eq!((placed[0].id.as_str(), &placed[0].problem), ("place:/sys/devices/virtio1", &None));
@@ -518,11 +519,11 @@ mod tests {
         assert_eq!(of(vec![part("a", "", "x")]), ["Partitions without a known name"]);
         let mut whole = disk("sda", 500 * GB, vec![]);
         whole["pttype"] = Value::Null;
-        assert!(beside(&read(vec![whole.clone()])[0], &Value::Null, true).unwrap_err().contains("nothing on this disk"));
+        assert!(beside(&read(vec![whole.clone()])[0], &Value::Null, true).unwrap_err().contains("nothing to keep"));
         whole["fstype"] = "crypto_LUKS".into();
         let whole = &read(vec![whole])[0];
         assert_eq!(contents(whole), ["An encrypted Linux system"]);
-        assert!(beside(whole, &Value::Null, true).unwrap_err().contains("erased as a whole"));
+        assert!(beside(whole, &Value::Null, true).unwrap_err().contains("erased completely"));
     }
 
     fn table(parts: &[(u64, u64)]) -> Value {
@@ -575,7 +576,7 @@ mod tests {
         assert!(beside(good, &Value::Null, true).is_err());
         let mut old = windows();
         old["pttype"] = "dos".into();
-        assert!(beside(&read(vec![old])[0], &roomy, true).unwrap_err().contains("erased as a whole"));
+        assert!(beside(&read(vec![old])[0], &roomy, true).unwrap_err().contains("erased completely"));
         let mut no_efi = windows();
         no_efi["children"][0]["fstype"] = "ntfs".into();
         assert!(beside(&read(vec![no_efi])[0], &roomy, true).unwrap_err().contains("EFI"));

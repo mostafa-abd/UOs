@@ -9,10 +9,10 @@
 //!
 //! On the way back the old table comes first, and then Windows gets its size back.
 
-use crate::careful::{self, Careful};
+use crate::careful::{self, Careful, Quiet};
 use crate::disks::{self, Disk};
 use crate::install::{go, new_uuid, settle, wait_for, Tell, FOLDER};
-use crate::kept::Choices;
+use crate::kept::{self, Choices};
 use crate::moving::{self, Opened};
 use crate::plan::{self, NewPart};
 use crate::replace::{self, Map, Replace};
@@ -24,6 +24,7 @@ use serde_json::{json, Value};
 use std::fs;
 use std::os::unix::fs::{chown, DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 /// In the new system. The program that moves the files reads it, and the keeper before it erases
 /// Windows: see windows.rs there.
@@ -58,7 +59,7 @@ fn place() -> PathBuf {
 
 fn part_of(disk: &Disk, number: u32) -> Answer<&disks::Part> {
     let path = node(&disk.path, number);
-    disk.parts.iter().find(|part| part.path == path).ok_or_else(|| "The partition of Windows is not there any more".into())
+    disk.parts.iter().find(|part| part.path == path).ok_or_else(|| "The partition of Windows is no longer available".into())
 }
 
 fn sizes(part: &str, ours: bool) -> Answer<ntfs::Volume> {
@@ -69,7 +70,9 @@ fn sizes(part: &str, ours: bool) -> Answer<ntfs::Volume> {
 /// Finds every reason not to do it. Changes nothing.
 pub fn check(request: &Request, disk: &Disk, all: &[Disk]) -> Answer<Swap> {
     disk.replace.clone()?;
-    careful::resume(disk)?;
+    if careful::resume(disk)? {
+        return Err(disks::CHANGED.into());
+    }
     let part = part_of(disk, request.windows)?;
     if part.format == "BitLocker" {
         return Err(disks::LOCKED.into());
@@ -87,11 +90,14 @@ pub fn check(request: &Request, disk: &Disk, all: &[Disk]) -> Answer<Swap> {
     if !moving::is_windows(&opened.place) {
         return Err("There is no Windows on this partition".into());
     }
-    let kept = Undo::load(&opened.place.join(UNDO));
-    if kept.as_ref().is_some_and(|undo| undo.is_switched(&table)) {
-        return Err("Universal OS already is in the place of Windows on this disk. Choose Go Back to Windows first".into());
+    let earlier = Undo::load(&opened.place.join(UNDO));
+    if earlier.as_ref().is_some_and(|undo| undo.is_switched(&table)) {
+        return Err("Universal OS has already taken the place of Windows on this disk. Choose Go Back to Windows first".into());
     }
-    let base = if package.is_null() { moving::found(&opened.place, "C", &part.uuid) } else { moving::with_rest(&package["list"], &opened.place) };
+    if earlier.as_ref().is_some_and(|undo| undo.before.lengths() == ends.lengths() && undo.is_half_written(&ends)) {
+        return Err("An earlier installation on this disk was interrupted. Choose Go Back to Windows first, and then install again".into());
+    }
+    let base = if package.is_null() { moving::found(&opened.place, "C", &part.uuid) } else { kept::with_rest(&package["list"], &opened.place) };
     let list = moving::choose(&base, &request.moving);
     let drive = list["from"]["drive"].as_str().unwrap_or("C");
     let (moves, ..) = moving::count(&Choices::read(&list["files"], drive), &opened.place);
@@ -99,7 +105,7 @@ pub fn check(request: &Request, disk: &Disk, all: &[Disk]) -> Answer<Swap> {
     opened.close()?;
 
     // After a try that ended half way, Windows was made smaller by us and still has to check itself.
-    let volume = sizes(&part.path, kept.is_some_and(|undo| undo.before == ends))?;
+    let volume = sizes(&part.path, earlier.is_some_and(|undo| undo.before == ends))?;
     let new = replace::work_out(&map, request.windows, volume, freed, moves, &mut new_uuid)?;
     let start = map.start_part(request.windows, |old| {
         Opened::new(&node(&disk.path, old.number), &place(), false).is_ok_and(|opened| moving::is_start(&opened.place))
@@ -122,7 +128,8 @@ impl Swap {
     /// Keeps the way back, and makes the partition of Windows smaller. None of its files is lost.
     pub fn make_room(&self, tell: Tell) -> Answer<()> {
         tell("save", 1);
-        let problem = "What is needed to go back could not be kept";
+        let _quiet = Quiet::hold(&self.disk.path)?;
+        let problem = "The information for returning to Windows could not be saved";
         let start = self.map.part(self.new.windows)?.start * self.map.sector;
         let careful = Careful::open(&self.disk.path, &self.part, start)?;
         let opened = Opened::new(&careful.path, &place(), true)?;
@@ -153,7 +160,7 @@ impl Swap {
         go(&plan::write_table(Mode::Replace, disk), Some(&script), 3, problem)?;
         settle();
         let table = disks::table_of(disk)?;
-        if replace::is_kept(&self.map, &self.new, &table, disk) { Ok(table) } else { Err("The partition table did not come out as planned".into()) }
+        if replace::is_kept(&self.map, &self.new, &table, disk) { Ok(table) } else { Err("The new partition table is not as planned".into()) }
     }
 
     /// The same partition on the disk that is put together.
@@ -187,7 +194,7 @@ impl Swap {
         };
         let package = self.package["path"].as_str().and_then(|path| {
             let on_this = self.disk.parts.iter().find(|part| part.path == path).map(|part| part.uuid.clone());
-            Some(json!({ "serial": on_this?, "folder": moving::PACKAGE }))
+            Some(json!({ "serial": on_this?, "folder": kept::PACKAGE }))
         });
         json!({
             "version": 1, "state": "waiting", "drive": self.list["from"]["drive"], "serial": self.serial, "sector": self.map.sector,
@@ -200,6 +207,7 @@ impl Swap {
     /// The new table takes over. Everything on the new partitions is on the disk already.
     pub fn take_over(&self, new: &Ends) -> Answer<()> {
         unsafe { libc::sync() };
+        let _quiet = Quiet::hold(&self.disk.path)?;
         undo::switch(&self.disk.path, &self.ends, new, To::Gpt)?;
         reread(&self.disk.path);
         Ok(())
@@ -207,6 +215,7 @@ impl Swap {
 
     /// After an installation that did not work: the old table, and Windows as large as before.
     pub fn give_back(&self) -> Answer<()> {
+        let _quiet = Quiet::hold(&self.disk.path)?;
         let now = undo::ends_of(&self.disk.path, self.disk.size, self.disk.sector, self.map.ends())?;
         if now != self.ends {
             self.undo.go_back(&self.disk.path, self.disk.size)?;
@@ -217,17 +226,18 @@ impl Swap {
     }
 }
 
+/// udev learns about them when the disk is let go.
 fn reread(disk: &str) {
     if let Err(reason) = run("blockdev", &["--rereadpt", disk], 30) {
         eprintln!("The kernel keeps the old partitions until the next start: {reason}");
     }
-    settle();
 }
 
-/// Windows gets its size back. What was kept to go back is not needed any more.
+/// Windows gets its size back. What was kept to go back is not needed any more. Whoever calls this
+/// holds the disk.
 fn finish_back(disk: &Disk, part: &str) -> Answer<()> {
-    let problem = "Windows did not get its size back";
-    careful::resume(disk)?;
+    let problem = "The partition of Windows could not be enlarged again";
+    careful::resume_quietly(disk)?;
     let table = disks::table_of(&disk.path)?;
     let entries = table["partitiontable"]["partitions"].as_array().into_iter().flatten();
     let start = entries.filter(|entry| entry["node"] == part).find_map(|entry| entry["start"].as_u64()).ok_or(problem)?;
@@ -266,32 +276,54 @@ fn forget_start(undo: &Undo) {
 /* ---------- Questions of the page ---------- */
 
 fn back(disk: &Disk) -> Answer<Value> {
+    let _quiet = Quiet::hold(&disk.path)?;
     let table = disks::table_of(&disk.path)?;
     for part in disk.parts.iter().filter(|part| part.format == "ntfs") {
         let Ok(opened) = Opened::new(&part.path, &place(), false) else { continue };
         let Some(undo) = Undo::load(&opened.place.join(UNDO)) else { continue };
         opened.close()?;
-        if undo.is_switched(&table) {
+        let is_switched = undo.is_switched(&table);
+        if is_switched {
+            undo.fits(&table, Path::new(FOLDER))?;
             forget_start(&undo);
             undo.go_back(&disk.path, disk.size)?;
             reread(&disk.path);
             // The same number in both tables.
             wait_for(&part.path)?;
+        } else if undo.before.size == disk.size && undo.is_half_written(&undo::ends_of(&disk.path, disk.size, disk.sector, undo.before.lengths())?) {
+            undo.go_back(&disk.path, disk.size)?;
         }
         finish_back(disk, &part.path)?;
         return Ok(Value::Null);
     }
-    Err("Nothing was kept on this disk to go back".into())
+    Err("This disk has no saved state of Windows to return to".into())
+}
+
+/// Whoever changes a disk, or finishes such a change, holds this. Two of them would undo each other.
+pub static ALONE: Mutex<()> = Mutex::new(());
+
+/// The disks, after a change that a power cut has stopped was finished on them.
+pub fn ready() -> Answer<Vec<Disk>> {
+    // Until this is done, a partition can be there without its format.
+    settle();
+    let all = disks::now()?;
+    let mut was_changed = false;
+    for disk in all.iter().filter(|disk| disk.problem.is_none()) {
+        match careful::resume(disk) {
+            Ok(is_done) => was_changed |= is_done,
+            Err(reason) => eprintln!("{}: {reason}", disk.path),
+        }
+    }
+    if was_changed { disks::now() } else { Ok(all) }
 }
 
 pub fn answer(ask: &str, request: &Value) -> Answer<Value> {
     let text = |key: &str| request[key].as_str().unwrap_or_default();
-    let all = disks::now()?;
+    let all = ready()?;
     let disk = disks::choose(&all, text("disk"), request["size"].as_u64().unwrap_or(0), text("state"), request["removable"] == true)?;
-    careful::resume(disk)?;
     match ask {
         "look" => moving::look(disk, &all, Path::new(FOLDER)),
-        "back" if request["confirmed"] != true => Err("Going back was not confirmed".into()),
+        "back" if request["confirmed"] != true => Err("The return to Windows was not confirmed".into()),
         "back" => back(disk),
         _ => {
             let number = request["windows"].as_u64().and_then(|number| number.try_into().ok()).unwrap_or(0);
@@ -327,6 +359,7 @@ mod tests {
     #[ignore = "changes the disk that UOS_DISK names"]
     fn trial() {
         fs::create_dir_all(FOLDER).unwrap();
+        settle();
         let disk = made_up();
         let what = std::env::var("UOS_DO").unwrap();
         if what == "back" {
@@ -335,7 +368,8 @@ mod tests {
             return;
         }
         if what == "resume" {
-            return careful::resume(&disk).unwrap();
+            careful::resume(&disk).unwrap();
+            return;
         }
         let windows = std::env::var("UOS_WINDOWS").unwrap().parse().unwrap();
         let swap = check(&wish(windows), &disk, &[]).unwrap();
@@ -343,7 +377,8 @@ mod tests {
         if what == "check" {
             return;
         }
-        let tell = |step: &'static str, _| println!("step {step} at {:?}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis());
+        let writes = || crate::undo::tests::ALL.load(std::sync::atomic::Ordering::SeqCst);
+        let tell = |step: &'static str, _| println!("{step} after {} writes", writes());
         swap.make_room(&tell).unwrap();
         let stage = Stage::build(&disk.path, &swap.ends, Path::new(FOLDER)).unwrap();
         let table = swap.divide(&stage.disk).unwrap();
@@ -351,13 +386,13 @@ mod tests {
         let path = plan::path_of(&table, boot).unwrap();
         wait_for(&path).unwrap();
         run("mkfs.ext4", &["-q", "-F", "-L", "trial", &path], 60).unwrap();
-        tell("filled", 0);
+        println!("filled after {} writes", writes());
         let new = stage.finish(&swap.ends).unwrap();
         if what == "give-back" {
             return swap.give_back().unwrap();
         }
         swap.take_over(&new).unwrap();
-        tell("done", 0);
+        println!("done after {} writes", writes());
     }
 
     #[test]

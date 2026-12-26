@@ -9,14 +9,14 @@ use std::process::{Command as Program, Stdio};
 pub const PAGE_FILES: [&str; 3] = ["pagefile.sys", "swapfile.sys", "hiberfil.sys"];
 
 const SHUT_DOWN: &str = "Start Windows, open a command prompt as administrator, type \"shutdown /s /t 0\", and start this installer again when the computer is off";
-pub const WANTS_CHECK: &str = "Windows wants to check its drive first. Start Windows, wait for the check, shut it down, and start this installer again";
+pub const WANTS_CHECK: &str = "Windows must check its drive first. Start Windows, wait until the check is complete, shut it down, and start this installer again";
 
 /// What ntfs-3g.probe says about writing to a partition. Nothing when it can be written.
 pub fn problem_of(code: i32) -> Option<String> {
     Some(match code {
         0 => return None,
         12 => "This is not a partition of Windows".into(),
-        14 => format!("Windows is only asleep, not shut down. Fast Startup does that too. {SHUT_DOWN}"),
+        14 => format!("Windows is in hibernation and was not shut down completely. Fast Startup has the same effect. {SHUT_DOWN}"),
         15 => format!("Windows was not shut down properly. {SHUT_DOWN}"),
         16 => "This partition is in use right now".into(),
         17 => "This partition belongs to a group of disks (RAID)".into(),

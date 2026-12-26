@@ -301,6 +301,12 @@ pub struct Careful {
     start: u64,
 }
 
+/// Nobody else may have it open, or a file system that is in use would lose its ground.
+fn open_alone(part: &str) -> Answer<File> {
+    let open = OpenOptions::new().read(true).write(true).custom_flags(libc::O_CLOEXEC | libc::O_EXCL).open(part);
+    open.map_err(|error| format!("The partition of Windows is in use ({error})"))
+}
+
 fn open(path: &str) -> Answer<File> {
     OpenOptions::new().read(true).write(true).custom_flags(libc::O_CLOEXEC).open(path).map_err(|error| format!("{path} could not be opened ({error})"))
 }
@@ -315,7 +321,7 @@ impl Careful {
     /// `start` is the first byte of the partition on the disk.
     pub fn open(disk: &str, part: &str, start: u64) -> Answer<Self> {
         let problem = |error: Error| format!("The partition of Windows could not be prepared ({error})");
-        let file = open(part)?;
+        let file = open_alone(part)?;
         let size = File::open(part).and_then(|mut part| std::io::Seek::seek(&mut part, std::io::SeekFrom::End(0))).map_err(problem)?;
         let free = Free::of(part, &file)?;
         let layer = Layer::new(file, size, free, MOST.min(memory() / 2));
@@ -368,8 +374,8 @@ impl Careful {
     /// From here on it is changed, now or when the computer starts from the stick the next time.
     pub fn commit(mut self) -> Answer<()> {
         let layer = self.end()?;
-        write_down(&self.disk, &layer, self.start).map_err(|error| format!("The changes could not be written ({error})"))?;
-        apply(&self.disk, &layer.disk, self.start).map(drop)
+        let gap = write_down(&self.disk, &layer, self.start).map_err(|error| format!("The changes could not be written ({error})"))?;
+        apply_now(&self.disk, &layer.disk, self.start, &gap)
     }
 }
 
@@ -478,8 +484,9 @@ fn short_sums(bytes: &[u8]) -> Vec<u8> {
     bytes.chunks(SECTOR).flat_map(|sector| sum(&[sector])[..SHORT].to_vec()).collect()
 }
 
-/// What is in memory goes to free space. The note is written when all of it is there for sure.
-fn write_down(disk: &File, layer: &Layer, start: u64) -> Done<()> {
+/// What is in memory goes to free space. The note is written when all of it is there for sure. Gives
+/// the bytes that the note has taken the place of.
+fn write_down(disk: &File, layer: &Layer, start: u64) -> Done<Vec<u8>> {
     let unit = layer.free.unit;
     let count = layer.kept.len() as u64;
     let length = NOTE as u64 + count * (8 + unit / SECTOR * SHORT + unit) as u64;
@@ -496,7 +503,19 @@ fn write_down(disk: &File, layer: &Layer, start: u64) -> Done<()> {
     layer.disk.sync_all()?;
     let note = Note { start, size: layer.size, unit: unit as u64, count, sum, places };
     put(disk, &note.bytes(), NOTE_AT)?;
-    disk.sync_all()
+    disk.sync_all()?;
+    Ok(gap)
+}
+
+/// Right after the note was written, there is no reason not to do what it says. Whoever goes on after
+/// this can rely on the changes.
+fn apply_now(disk: &File, part: &File, start: u64, gap: &[u8]) -> Answer<()> {
+    if apply(disk, part, start)? {
+        return Ok(());
+    }
+    // A note that cannot be read is of no use to anybody later.
+    put(disk, gap, NOTE_AT).and_then(|()| disk.sync_all()).map_err(|error| error.to_string())?;
+    Err("The disk did not keep the changes to the partition of Windows as they were written, so nothing was changed. The disk may be damaged".into())
 }
 
 /// Does what the note says. False when Windows was used in between, and nothing was done.
@@ -544,27 +563,68 @@ fn apply(disk: &File, part: &File, start: u64) -> Answer<bool> {
     Ok(true)
 }
 
-/// Finishes what a power cut has stopped on this disk. Does nothing on all others.
-pub fn resume(disk: &disks::Disk) -> Answer<()> {
-    if disk.size < 2 << 20 {
-        return Ok(());
+/// Whenever a program has written to a disk and closes it, udev reads its table again, and for a moment
+/// its partitions are gone or nobody knows what is on them. While this is there, udev waits.
+pub struct Quiet(Option<File>);
+
+impl Quiet {
+    pub fn hold(disk: &str) -> Answer<Self> {
+        // Only for reading, because closing it must not wake udev again.
+        let file = OpenOptions::new().read(true).custom_flags(libc::O_CLOEXEC).open(disk).map_err(|error| format!("{disk} could not be opened ({error})"))?;
+        // udev itself holds it for a moment.
+        for _ in 0..300 {
+            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+                return Ok(Quiet(Some(file)));
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        Err("Another program is using this disk".into())
     }
+}
+
+impl Drop for Quiet {
+    fn drop(&mut self) {
+        self.0.take();
+        // Now udev does what it has put off.
+        crate::install::settle();
+    }
+}
+
+/// Finishes what a power cut has stopped on this disk. Does nothing on all others.
+pub fn resume(disk: &disks::Disk) -> Answer<bool> {
+    if !has_note(disk) {
+        return Ok(false);
+    }
+    let _quiet = Quiet::hold(&disk.path)?;
+    resume_quietly(disk)
+}
+
+fn has_note(disk: &disks::Disk) -> bool {
     let mut mark = [0; 16];
     let read = File::open(&disk.path).and_then(|file| file.read_exact_at(&mut mark, NOTE_AT));
-    if read.is_err() || mark != *MARK {
-        return Ok(());
+    disk.size >= 2 << 20 && read.is_ok() && mark == *MARK
+}
+
+/// The same for whoever holds the disk already.
+pub fn resume_quietly(disk: &disks::Disk) -> Answer<bool> {
+    if !has_note(disk) {
+        return Ok(false);
     }
     run("blockdev", &["--flushbufs", &disk.path], 60)?;
     let file = open(&disk.path)?;
-    let Some(note) = Note::read(&file).map_err(|error| error.to_string())? else { return Ok(()) };
+    let Some(note) = Note::read(&file).map_err(|error| error.to_string())? else { return Ok(false) };
     let table = disks::table_of(&disk.path)?;
     let entries = table["partitiontable"]["partitions"].as_array().into_iter().flatten();
     let part = entries.filter(|entry| entry["start"].as_u64() == Some(note.start / disk.sector)).find_map(|entry| entry["node"].as_str());
-    let Some(part) = part.filter(|part| *part != node(&disk.path, 0)) else { return Ok(()) };
-    if !apply(&file, &open(part)?, note.start)? {
+    let Some(part) = part.filter(|part| *part != node(&disk.path, 0)) else { return Ok(false) };
+    let is_done = apply(&file, &open_alone(part)?, note.start)?;
+    if !is_done {
         eprintln!("Windows was used after a power cut, so its partition stays as it is.");
     }
-    run("blockdev", &["--flushbufs", &disk.path], 60).map(drop)
+    run("blockdev", &["--flushbufs", &disk.path], 60)?;
+    // Until now nobody could tell what is on this partition.
+    let _ = run("udevadm", &["trigger", "--action=change", part], 60);
+    Ok(is_done)
 }
 
 #[cfg(test)]
@@ -706,6 +766,36 @@ mod tests {
         assert_ne!(before, changed);
         assert!(!apply(&disk, &part, START).unwrap());
         assert!(all(&part) == changed && all(&disk) == gap);
+    }
+
+    #[test]
+    fn nobody_goes_on_when_the_changes_were_not_made() {
+        let (_files, disk, part) = Files::new("not-made");
+        let (gap, before) = (all(&disk), all(&part)[..128 * 4096].to_vec());
+        let write = || {
+            let mut layer = Layer::new(part.try_clone().unwrap(), SIZE, free(), MOST);
+            change(&mut layer);
+            write_down(&disk, &layer, START).unwrap()
+        };
+        // The mark, the sum, a number, and the last place.
+        for at in [0, 20, 48, NOTE as u64 - 1] {
+            let kept = write();
+            assert!(kept == gap[NOTE_AT as usize..][..NOTE]);
+            let mut byte = [0];
+            disk.read_exact_at(&mut byte, NOTE_AT + at).unwrap();
+            disk.write_all_at(&[byte[0] ^ 1], NOTE_AT + at).unwrap();
+            assert!(apply_now(&disk, &part, START, &kept).is_err(), "{at}");
+            assert!(all(&disk) == gap && all(&part)[..128 * 4096] == before, "{at}");
+        }
+        // Another program has changed the partition in this moment.
+        let kept = write();
+        part.write_all_at(&[77; 512], 60 * 4096).unwrap();
+        assert!(apply_now(&disk, &part, START, &kept).is_err());
+        assert!(all(&disk) == gap);
+        part.write_all_at(&before[60 * 4096..][..512], 60 * 4096).unwrap();
+        let kept = write();
+        apply_now(&disk, &part, START, &kept).unwrap();
+        assert!(all(&disk) == gap && all(&part)[..128 * 4096] != before);
     }
 
     #[test]

@@ -74,9 +74,9 @@ pub fn map(disk: &str, size: u64, table: &Value, start: &[u8], uefi: bool) -> An
     let gpt = match table["label"].as_str() {
         Some("gpt") => true,
         Some("dos") => false,
-        _ => return Err("This disk has a kind of partition table that is not known here".into()),
+        _ => return Err("This disk has an unknown type of partition table".into()),
     };
-    let unclear = "The partitions of this disk could not be read without a doubt";
+    let unclear = "The partitions of this disk could not be read reliably";
     let mut parts = Vec::new();
     for entry in table["partitions"].as_array().into_iter().flatten() {
         let text = |key: &str| entry[key].as_str().unwrap_or_default().to_owned();
@@ -88,43 +88,43 @@ pub fn map(disk: &str, size: u64, table: &Value, start: &[u8], uefi: bool) -> An
     parts.sort_by_key(|part| part.start);
     let kinds: Vec<&str> = parts.iter().map(|part| part.kind.as_str()).collect();
     if kinds.iter().any(|kind| JOINED.contains(kind) || !gpt && *kind == "42") {
-        return Err("Windows has joined this disk with others to one (a dynamic disk). That cannot be changed safely".into());
+        return Err("Windows has combined this disk with others (a dynamic disk). It cannot be changed safely".into());
     }
     let end = if gpt {
         table["lastlba"].as_u64().ok_or(unclear)? + 1
     } else {
         if kinds.iter().any(|kind| ["5", "f", "85"].contains(kind)) {
-            return Err("This disk has an extended partition with others inside of it. That cannot be changed safely yet".into());
+            return Err("This disk has an extended partition that contains other partitions. It cannot be changed safely yet".into());
         }
         if sector != 512 || kinds.iter().any(|kind| kind_of(kind).is_none()) {
-            return Err("This disk has partitions of a kind that cannot be kept safely".into());
+            return Err("This disk has partitions of a type that cannot be kept safely".into());
         }
         // Another system can have its start program in the sectors where the new table goes.
         if start.get(..440).is_none_or(|code| code.windows(4).any(|word| word == b"GRUB")) {
-            return Err("Another system than Windows starts from this disk".into());
+            return Err("A system other than Windows starts from this disk".into());
         }
         total.saturating_sub(COPY)
     };
-    let first = parts.first().ok_or("There is nothing on this disk to keep")?.start;
+    let first = parts.first().ok_or("This disk contains nothing to keep")?.start;
     let last = parts.iter().map(|part| part.start + part.size).max().unwrap_or(0);
     if parts.windows(2).any(|two| two[0].start + two[0].size > two[1].start) || last > total {
         return Err(unclear.into());
     }
     if first < MB / sector {
-        return Err("The first partition begins too early on this disk, so there is no room for the new start of the computer".into());
+        return Err("The first partition begins too early on this disk, so there is no space for the new start files of the computer".into());
     }
     if last > end || end >= total || (total - end) * sector > MB {
-        return Err("The last partition goes up to the end of this disk, so there is no room for the second copy of the new partition table. In Windows, open Disk Management and make the last partition 1 MB smaller".into());
+        return Err("The last partition extends to the end of this disk, so there is no space for the second copy of the new partition table. In Windows, open Disk Management and make the last partition 1 MB smaller".into());
     }
     if gpt && !uefi {
-        return Err("The computer started the old way (BIOS). Choose the UEFI entry of the stick when it starts".into());
+        return Err("The computer was started in the old way (BIOS). Start it again, and choose the UEFI entry of the installation medium".into());
     }
     Ok(Map { gpt, sector, total, parts, end })
 }
 
 impl Map {
     pub fn part(&self, number: u32) -> Answer<&Old> {
-        self.parts.iter().find(|part| part.number == number).ok_or_else(|| "The partition of Windows is not there any more".into())
+        self.parts.iter().find(|part| part.number == number).ok_or_else(|| "The partition of Windows is no longer available".into())
     }
 
     /// The sectors before the first partition and behind the last one. Only these are written when
@@ -172,7 +172,7 @@ pub fn work_out(map: &Map, windows: u32, volume: Volume, freed: u64, moving: u64
     if most < least {
         let files = if moving < GB { String::new() } else { format!(", of which {} GB are for the files that you keep", gigabytes(moving)) };
         return Err(format!(
-            "There is too little free space on the drive of Windows. {} GB are needed{files}, and {} GB can be made available. Delete {} GB there, move them to another drive, or keep fewer files",
+            "There is too little free space on the drive of Windows. {} GB are required{files}, and {} GB can be made available. Delete {} GB there, move them to another drive, or keep fewer files",
             gigabytes(least - 2 * MB), most / GB, gigabytes(least - most)
         ));
     }
@@ -230,7 +230,7 @@ pub fn script(map: &Map, replace: &Replace, dump: &str, disk: &str, id: &str) ->
     } else {
         lines.extend(["label: gpt".into(), format!("label-id: {id}"), "unit: sectors".into(), format!("first-lba: {}", COPY + 1), String::new()]);
         for part in &map.parts {
-            let (kind, marks) = kind_of(&part.kind).ok_or("This disk has partitions of a kind that cannot be kept safely")?;
+            let (kind, marks) = kind_of(&part.kind).ok_or("This disk has partitions of a type that cannot be kept safely")?;
             let size = if part.number == replace.windows { replace.keeps.size } else { part.size };
             let name = replace.names.iter().find(|(number, _)| *number == part.number).map(|(_, name)| name.as_str()).unwrap_or_default();
             let marks = if marks.is_empty() { String::new() } else { format!(", attrs=\"{marks}\"") };
@@ -364,12 +364,12 @@ pub mod tests {
         for kind in ["ee", "a5", "8e", "fd", "0"] {
             assert!(with(&|table| table["partitions"][2]["type"] = kind.into()).contains("kept safely"), "{kind}");
         }
-        assert!(with(&|table| table["label"] = "sun".into()).contains("not known"));
+        assert!(with(&|table| table["label"] = "sun".into()).contains("unknown type"));
         assert!(with(&|table| table["sectorsize"] = 4096.into()).contains("kept safely"));
         assert!(with(&|table| table["partitions"] = json!([])).contains("nothing"));
         assert!(with(&|table| table["partitions"][0]["start"] = 63.into()).contains("too early"));
-        assert!(with(&|table| table["partitions"][3]["size"] = Value::Null).contains("without a doubt"));
-        assert!(with(&|table| table["partitions"][1]["size"] = 266_137_601u64.into()).contains("without a doubt"), "two in one place");
+        assert!(with(&|table| table["partitions"][3]["size"] = Value::Null).contains("reliably"));
+        assert!(with(&|table| table["partitions"][1]["size"] = 266_137_601u64.into()).contains("reliably"), "two in one place");
         // 33 sectors are needed at the end.
         let sectors = DISK / 512;
         let up_to = |end: u64| {
@@ -379,11 +379,11 @@ pub mod tests {
         };
         assert!(up_to(sectors - 33).is_ok());
         assert!(up_to(sectors - 32).unwrap_err().contains("second copy"));
-        assert!(up_to(sectors + 1).unwrap_err().contains("without a doubt"));
+        assert!(up_to(sectors + 1).unwrap_err().contains("reliably"));
 
         let mut start = [0; 512];
         start[384..389].copy_from_slice(b"GRUB ");
-        assert!(map("/dev/sda", DISK, &laptop(), &start, false).unwrap_err().contains("Another system"));
+        assert!(map("/dev/sda", DISK, &laptop(), &start, false).unwrap_err().contains("A system other than Windows"));
         assert!(map("/dev/sda", DISK, &laptop(), &[], false).is_err());
         assert!(map("/dev/nvme0n1", MODERN, &modern(), &[0; 512], false).unwrap_err().contains("BIOS"));
         let mut joined = modern();
@@ -395,7 +395,7 @@ pub mod tests {
     fn too_little_room_says_how_much_is_missing() {
         let map = read(&laptop()).unwrap();
         let reason = work_out(&map, 2, volume(), 0, 0, &mut ids()).unwrap_err();
-        assert!(reason.contains("16 GB are needed,") && reason.contains("13 GB can be made available") && reason.contains("Delete 3 GB"), "{reason}");
+        assert!(reason.contains("16 GB are required,") && reason.contains("13 GB can be made available") && reason.contains("Delete 3 GB"), "{reason}");
         assert!(work_out(&map, 9, volume(), 0, 0, &mut ids()).is_err());
         let full = Volume { size: volume().size, smallest: volume().size };
         assert!(work_out(&map, 2, full, 0, 0, &mut ids()).unwrap_err().contains(" 0 GB can be made available"));
@@ -409,7 +409,7 @@ pub mod tests {
         assert!(size(100 * GB) > size(0) + 99 * GB);
         assert!(size(390 * GB) <= most(998_000_000 * 512, volume, 0), "Windows keeps what it needs");
         let reason = work_out(&map, 3, volume, 0, 500 * GB, &mut ids()).unwrap_err();
-        assert!(reason.contains("522 GB are needed, of which 500 GB are for the files that you keep"), "{reason}");
+        assert!(reason.contains("522 GB are required, of which 500 GB are for the files that you keep"), "{reason}");
     }
 
     #[test]

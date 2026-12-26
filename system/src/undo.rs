@@ -100,6 +100,46 @@ pub fn switch(disk: &str, before: &Ends, after: &Ends, to: To) -> Answer<()> {
     Ok(())
 }
 
+/// Lets `work` read or change a table on a disk that is only in memory, and gives the ends as they
+/// became. `folder` is in memory too. Only the ends take room there, however large the disk is.
+pub fn on_paper<T>(ends: &Ends, folder: &Path, work: impl FnOnce(&str) -> Answer<T>) -> Answer<(T, Ends)> {
+    let why = |error: std::io::Error| format!("The partition table could not be prepared ({error})");
+    let path = folder.join("table.img");
+    let _ = fs::remove_file(&path);
+    let file = OpenOptions::new().read(true).write(true).create_new(true).open(&path).map_err(why)?;
+    let made = file.set_len(ends.size).and_then(|()| file.write_all_at(&ends.front, 0)).and_then(|()| file.write_all_at(&ends.back, ends.size - ends.back.len() as u64));
+    let result = made.map_err(why).and_then(|()| {
+        let device = run("losetup", &["--find", "--show", "--sector-size", &ends.sector.to_string(), &path.to_string_lossy()], 60)?;
+        let device = device.trim();
+        let done = work(device).and_then(|done| run("blockdev", &["--flushbufs", device], 60).map(|_| done));
+        run("losetup", &["--detach", device], 60)?;
+        Ok((done?, Ends::read(&file, ends.size, ends.sector, ends.lengths()).map_err(why)?))
+    });
+    let _ = fs::remove_file(&path);
+    result
+}
+
+fn entries(table: &Value) -> impl Iterator<Item = &Value> {
+    table["partitiontable"]["partitions"].as_array().into_iter().flatten()
+}
+
+/// Every partition of the old table is still at its place, so nothing that was made since then lies
+/// where it says something else. The one of Windows is smaller now, with our own ones behind it.
+fn is_still_there(old: &Value, now: &Value, parts: &[String]) -> bool {
+    let place = |entry: &Value| Some((entry["start"].as_u64()?, entry["size"].as_u64()?));
+    let ours = |entry: &&Value| entry["uuid"].as_str().is_some_and(|uuid| parts.iter().any(|part| part.eq_ignore_ascii_case(uuid)));
+    let others: Vec<Option<(u64, u64)>> = entries(now).filter(|entry| !ours(entry)).map(place).collect();
+    let mut smaller = 0;
+    let mut is_same = |entry: &Value| {
+        let Some((start, size)) = place(entry) else { return false };
+        // Only a frame around others in an old kind of table has no such place now.
+        let Some(Some((_, size_now))) = others.iter().find(|other| other.is_some_and(|(other, _)| other == start)) else { return false };
+        smaller += u32::from(*size_now < size);
+        *size_now <= size
+    };
+    others.len() == entries(old).count() && entries(old).all(&mut is_same) && smaller == 1
+}
+
 /* ---------- What is kept to go back ---------- */
 
 /// What the folder on the partition of Windows says.
@@ -165,14 +205,33 @@ impl Undo {
 
     /// Whether the table on the disk, from "sfdisk --json", is the one that Universal OS made.
     pub fn is_switched(&self, table: &Value) -> bool {
-        let entries = table["partitiontable"]["partitions"].as_array().into_iter().flatten();
-        entries.filter_map(|entry| entry["uuid"].as_str()).any(|uuid| self.parts.iter().any(|part| part.eq_ignore_ascii_case(uuid)))
+        entries(table).filter_map(|entry| entry["uuid"].as_str()).any(|uuid| self.parts.iter().any(|part| part.eq_ignore_ascii_case(uuid)))
+    }
+
+    /// The new table was on its way when the power went. The old one still counts, but parts of the new
+    /// one lie around it, and a program for disks could take them for the real one.
+    pub fn is_half_written(&self, now: &Ends) -> bool {
+        const MARK: &[u8] = b"EFI PART";
+        let sector = self.before.sector as usize;
+        let marks = |ends: &Ends| [&ends.front[sector..], &ends.back[ends.back.len() - sector..]].map(|place| place.starts_with(MARK));
+        let is_first_same = now.front[..sector] == self.before.front[..sector];
+        is_first_same && marks(now) != marks(&self.before) || self.gpt && now.front == self.before.front && now.back != self.before.back
+    }
+
+    /// Whether the disk still has the partitions that the old table speaks of. `now` is its table.
+    pub fn fits(&self, now: &Value, folder: &Path) -> Answer<()> {
+        let read = |device: &str| serde_json::from_str(&run("sfdisk", &["--json", device], 20)?).map_err(|error| error.to_string());
+        let (old, _): (Value, _) = on_paper(&self.before, folder, read)?;
+        if is_still_there(&old, now, &self.parts) {
+            return Ok(());
+        }
+        Err("The partitions of this disk have been changed since Universal OS was installed, so going back is not possible".into())
     }
 
     /// Puts the old table back. The disk must be the one that it was taken from.
     pub fn go_back(&self, disk: &str, size: u64) -> Answer<()> {
         if size != self.before.size {
-            return Err("What was kept to go back belongs to another disk".into());
+            return Err("The saved state of Windows belongs to another disk".into());
         }
         let now = ends_of(disk, size, self.before.sector, self.before.lengths())?;
         switch(disk, &now, &self.before, if self.gpt { To::Gpt } else { To::Mbr })
@@ -190,9 +249,11 @@ pub mod tests {
         pub static WRITES: Cell<u64> = const { Cell::new(u64::MAX) };
     }
 
+    /// All writes of this program that count.
+    pub static ALL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
     pub fn power() -> std::io::Result<()> {
         // In a trial on a whole disk, the program ends there, as it does without power.
-        static ALL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         if let Some(last) = std::env::var("UOS_POWER").ok().and_then(|last| last.parse::<u64>().ok()) {
             let now = ALL.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
             if now >= last {
@@ -270,6 +331,23 @@ pub mod tests {
         WRITES.set(u64::MAX);
     }
 
+    #[test]
+    fn a_table_that_was_on_its_way_is_seen() {
+        let undo = Undo::new(ends(7), false, Vec::new());
+        assert!(!undo.is_half_written(&ends(7)));
+        let mut now = ends(7);
+        let last = now.back.len() - 512;
+        now.back[last..last + 8].copy_from_slice(b"EFI PART");
+        assert!(undo.is_half_written(&now));
+        now.front[512..520].copy_from_slice(b"EFI PART");
+        assert!(undo.is_half_written(&now));
+        now.front[0] = 1;
+        assert!(!undo.is_half_written(&now), "the new one counts already, or somebody else was here");
+        let mut now = ends(7);
+        now.back[0] = 1;
+        assert!(!undo.is_half_written(&now));
+        assert!(Undo::new(ends(7), true, Vec::new()).is_half_written(&now), "the second copy went first");
+    }
 
     #[test]
     fn what_was_kept_is_whole_or_does_not_count() {
@@ -291,5 +369,26 @@ pub mod tests {
         undo.save(&place).unwrap();
         fs::remove_file(place.join(NOTE)).unwrap();
         assert!(Undo::load(&place).is_none());
+    }
+
+    #[test]
+    fn the_old_table_comes_back_only_to_the_same_partitions() {
+        let table = |parts: &[(u64, u64, &str)]| json!({ "partitiontable": { "partitions": parts.iter().map(|(start, size, uuid)| json!({ "start": start, "size": size, "uuid": uuid })).collect::<Vec<_>>() } });
+        let old = table(&[(2048, 100, ""), (3000, 9000, ""), (12000, 500, "")]);
+        let ours = ["N-1".to_owned(), "N-2".to_owned()];
+        let good = [(2048, 100, "a"), (3000, 5000, "b"), (12000, 500, "c"), (8000, 1000, "n-1"), (9000, 3000, "N-2")];
+        let is_there = |parts: &[(u64, u64, &str)]| is_still_there(&old, &table(parts), &ours);
+        assert!(is_there(&good));
+        assert!(!is_there(&good[1..]), "one was deleted");
+        assert!(!is_there(&[&good[..], &[(20000, 10, "x")]].concat()), "one was added");
+        let mut other = good;
+        other[2].1 = 400;
+        assert!(!is_there(&other), "another one was made smaller");
+        other = good;
+        other[2].0 = 12100;
+        assert!(!is_there(&other), "one was moved");
+        other = good;
+        other[1].1 = 9001;
+        assert!(!is_there(&other), "larger than before");
     }
 }

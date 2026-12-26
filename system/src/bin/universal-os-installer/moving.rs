@@ -6,7 +6,7 @@
 //! a package it is made here, from the folders and the start menu of Windows.
 
 use crate::disks::Disk;
-use crate::kept::{find, names_in, Choices, Found};
+use crate::kept::{files, find, is_one_of, items, names_in, Choices, Found, PACKAGE};
 use crate::ntfs;
 use crate::plan;
 use crate::run::{run, Answer};
@@ -14,7 +14,6 @@ use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const PACKAGE: &str = "Universal OS Move";
 const LIST: &str = "move.json";
 const LONGEST_LIST: u64 = 8 << 20;
 /// So many items of one folder are shown.
@@ -50,24 +49,6 @@ impl Drop for Opened {
 
 /* ---------- Names ---------- */
 
-fn is_one_of(name: &str, list: &[&str]) -> bool {
-    list.contains(&name.to_lowercase().as_str())
-}
-
-/// Items of a folder that are no links, in the order of their names.
-fn items(folder: &Path) -> Vec<(String, bool)> {
-    let mut all: Vec<(String, bool)> = fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| Some((entry.file_name().into_string().ok()?, entry.file_type().ok()?)))
-        .filter(|(_, kind)| kind.is_dir() || kind.is_file())
-        .map(|(name, kind)| (name, kind.is_dir()))
-        .collect();
-    all.sort_by_key(|(name, is_folder)| (!is_folder, name.to_lowercase()));
-    all
-}
-
 /* ---------- What is there ---------- */
 
 pub fn is_windows(root: &Path) -> bool {
@@ -79,57 +60,6 @@ pub fn is_start(root: &Path) -> bool {
     const KNOWN: [&str; 8] =
         ["boot", "bootmgr", "bootnxt", "bootsect.bak", "recovery", "system volume information", "$recycle.bin", "bootstat.dat"];
     find(root, &["bootmgr"]).is_some() && fs::read_dir(root).is_ok_and(|mut all| all.all(|entry| entry.is_ok_and(|entry| is_one_of(&entry.file_name().to_string_lossy(), &KNOWN))))
-}
-
-/// Belongs to Windows itself, or to its programs, which are asked about one by one.
-const OF_WINDOWS: [&str; 24] = [
-    "windows", "program files", "program files (x86)", "perflogs", "recovery", "system volume information", "documents and settings",
-    "$recycle.bin", "$winreagent", "$windows.~bt", "$windows.~ws", "$getcurrent", "$sysreset", "config.msi", "msocache", "boot", "bootmgr",
-    "bootnxt", "bootsect.bak", "pagefile.sys", "swapfile.sys", "hiberfil.sys", "dumpstack.log", "dumpstack.log.tmp",
-];
-/// Where each folder that Windows makes for a person belongs here.
-const KNOWN: [&str; 6] = ["Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"];
-const NO_PEOPLE: [&str; 4] = ["all users", "default", "default user", "defaultuser0"];
-
-/// Every place that can hold something of a person, all of them kept until somebody says otherwise.
-/// `group` is "people", "drive" or "programs", for the page.
-pub fn files(root: &Path, drive: &str) -> Vec<Value> {
-    let mut all = Vec::new();
-    let mut add = |names: &[&str], to: String, group: &str, of: &str| {
-        all.push(json!({ "from": format!("{drive}:\\{}", names.join("\\")), "keep": true, "to": to, "place": "stays", "group": group, "of": of }));
-    };
-    let users = find(root, &["Users"]);
-    let people: Vec<String> = users.iter().flat_map(|users| items(users)).filter(|(name, is_folder)| *is_folder && !is_one_of(name, &NO_PEOPLE)).map(|(name, _)| name).collect();
-    // The first one with a desktop is the person who installs. The folders of others stay together.
-    let first = people.iter().find(|name| !name.eq_ignore_ascii_case("public") && find(root, &["Users", name, "Desktop"]).is_some());
-    for person in &people {
-        let Some(home) = find(root, &["Users", person]) else { continue };
-        for (name, is_folder) in items(&home) {
-            if name.eq_ignore_ascii_case("AppData") {
-                let to = format!("~/.local/share/universal-os/from-windows/{person}/AppData");
-                add(&["Users", person, &name], to, "programs", person);
-                continue;
-            }
-            let lower = name.to_lowercase();
-            if !is_folder && (lower.starts_with("ntuser.") || lower == "desktop.ini") || is_folder && fs::read_dir(home.join(&name)).is_ok_and(|mut inside| inside.next().is_none()) {
-                continue;
-            }
-            let known = KNOWN.iter().find(|known| known.eq_ignore_ascii_case(&name));
-            let to = match known {
-                Some(known) if Some(person) == first => format!("~/{known}"),
-                _ => format!("~/From Windows/{person}/{name}"),
-            };
-            add(&["Users", person, &name], to, "people", person);
-        }
-    }
-    for (name, _) in items(root) {
-        if name.eq_ignore_ascii_case("ProgramData") {
-            add(&[&name], "~/.local/share/universal-os/from-windows/ProgramData".into(), "programs", "");
-        } else if !is_one_of(&name, &OF_WINDOWS) && !name.eq_ignore_ascii_case("Users") && name != PACKAGE && name != crate::undo::UNDO {
-            add(&[&name], format!("~/From Windows/{name}"), "drive", "");
-        }
-    }
-    all
 }
 
 /// Shortcuts of Windows itself, and those that do not open a program.
@@ -171,7 +101,7 @@ pub fn programs(root: &Path) -> Vec<Value> {
     found.sort_by_key(|name| name.to_lowercase());
     let listed = found.iter().enumerate().map(|(at, name)| {
         json!({ "id": format!("windows-{}", at + 1), "name": name, "keep": true, "data": true, "way": "unknown", "parts": [], "expect": "ask",
-            "why": "Without the program for Windows, a sign-in cannot come along." })
+            "why": "A sign-in can only be moved with the program for Windows." })
     });
     listed.collect()
 }
@@ -191,7 +121,7 @@ pub fn package(root: &Path) -> Option<Value> {
 
 /// What is in one folder, so that a part of it can be chosen.
 pub fn inside(root: &Path, path: &str, drive: &str) -> Answer<Value> {
-    let gone = "This folder is not there any more";
+    let gone = "This folder is no longer available";
     let folder = find(root, &names_in(path, drive).ok_or(gone)?).filter(|folder| folder.is_dir()).ok_or(gone)?;
     let mut all = items(&folder);
     let more = all.len().saturating_sub(MOST_ITEMS);
@@ -204,7 +134,7 @@ pub fn inside(root: &Path, path: &str, drive: &str) -> Answer<Value> {
 pub fn count(choices: &Choices, root: &Path) -> (u64, u64, u64) {
     let (mut bytes, mut number, mut closed) = (0, 0, 0);
     choices.each(root, &mut |_, found| match found {
-        Found::File(about) => (bytes, number) = (bytes + about.len(), number + 1),
+        Found::File(_, about) => (bytes, number) = (bytes + about.len(), number + 1),
         Found::Closed => closed += 1,
     });
     (bytes, number, closed)
@@ -266,23 +196,6 @@ pub fn found(root: &Path, drive: &str, serial: &str) -> Value {
         "version": 1, "trial": false, "from": { "drive": drive, "serial": serial, "user": "" },
         "files": files(root, drive), "programs": programs(root),
     })
-}
-
-/// The list of the package, and everything on the drive that it says nothing about. Windows can have
-/// got new files since the package was made. They are kept.
-pub fn with_rest(package: &Value, root: &Path) -> Value {
-    let mut list = package.clone();
-    let drive = list["from"]["drive"].as_str().unwrap_or("C").to_owned();
-    let known = Choices::read(&list["files"], &drive);
-    let is_new = |file: &Value| {
-        let names = file["from"].as_str().and_then(|from| names_in(from, &drive)).unwrap_or_default();
-        !known.knows(&names.iter().map(|name| name.to_lowercase()).collect::<Vec<_>>())
-    };
-    let rest = files(root, &drive).into_iter().filter(is_new);
-    if let Some(all) = list["files"].as_array_mut() {
-        all.extend(rest);
-    }
-    list
 }
 
 /* ---------- For the page ---------- */
@@ -437,7 +350,7 @@ mod tests {
         let package = json!({ "from": { "drive": "C" }, "files": [
             { "from": r"C:\Users\Mona\videos", "keep": false, "to": "~/Videos" }, { "from": r"C:\Work\plan.txt", "keep": false, "to": "x" },
         ], "programs": [] });
-        let list = with_rest(&package, &sample.0);
+        let list = crate::kept::with_rest(&package, &sample.0);
         let find = |from: &str| list["files"].as_array().unwrap().iter().filter(|file| file["from"].as_str().unwrap().eq_ignore_ascii_case(from)).collect::<Vec<_>>();
         assert_eq!(find(r"C:\Users\Mona\Videos").len(), 1, "that was decided");
         assert_eq!(find(r"C:\film.mkv")[0]["keep"], true);

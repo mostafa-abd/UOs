@@ -55,13 +55,13 @@ pub const SHORTEST_PASSWORD: usize = 8;
 /// The question at the start of the computer knows only the letters of English keyboards.
 fn good_password(password: &str) -> Answer<()> {
     if password.len() < SHORTEST_PASSWORD {
-        return Err(format!("The password needs at least {SHORTEST_PASSWORD} letters"));
+        return Err(format!("The password must have at least {SHORTEST_PASSWORD} characters"));
     }
     if password.len() > 128 || !password.bytes().all(|letter| (b' '..=b'~').contains(&letter)) {
-        return Err("The password can have English letters, numbers and signs, up to 128".into());
+        return Err("The password may contain only English letters, numbers and symbols, and at most 128 characters".into());
     }
     if looks_like_one(password) {
-        return Err("The password looks like a recovery key. Choose another one".into());
+        return Err("The password resembles a recovery key. Choose a different one".into());
     }
     Ok(())
 }
@@ -71,7 +71,7 @@ fn good_host(host: &str) -> Answer<()> {
         && !host.starts_with('-')
         && !host.ends_with('-')
         && host.bytes().all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'-');
-    if good { Ok(()) } else { Err("The computer name needs small English letters, numbers and dashes".into()) }
+    if good { Ok(()) } else { Err("The computer name may contain only small English letters, numbers and dashes".into()) }
 }
 
 /// Such as "ar" or "pt-br". The shell stays in English when it has no file for it.
@@ -141,9 +141,9 @@ impl Request {
             Some("whole") => Mode::Whole,
             Some("beside") => Mode::Beside,
             Some("replace") => Mode::Replace,
-            _ => return Err("Unknown way to install".into()),
+            _ => return Err("Unknown type of installation".into()),
         };
-        let encrypt = flag("encrypt").ok_or("It is not clear whether to encrypt")?;
+        let encrypt = flag("encrypt").ok_or("The choice about disk encryption is missing")?;
         let layouts: Vec<String> =
             value["layouts"].as_array().into_iter().flatten().filter_map(|name| name.as_str().map(str::to_owned)).collect();
         let request = Request {

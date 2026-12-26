@@ -233,7 +233,7 @@ pub fn efi(mode: Mode, debian_is_there: bool, secure_boot: bool) -> Answer<Efi> 
         (Mode::Whole, _) => Ok(Efi { folder: "debian", signed: true, fallback: true }),
         (_, false) => Ok(Efi { folder: "debian", signed: true, fallback: false }),
         (_, true) if secure_boot => Err(
-            "Another Debian system on this disk uses the only place that Secure Boot allows. Turn off Secure Boot in the settings of the computer first".into(),
+            "Another Debian system on this disk uses the only location that Secure Boot allows. Switch off Secure Boot in the firmware settings of the computer first".into(),
         ),
         (_, true) => Ok(Efi { folder: "universal-os", signed: false, fallback: false }),
     }

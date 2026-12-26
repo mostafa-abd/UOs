@@ -55,7 +55,7 @@ use serde_json::{json, Value};
 use socket::Caller;
 use std::fs;
 use std::process::exit;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 #[derive(Default)]
@@ -80,6 +80,10 @@ impl Job {
         self.changed.notify_all();
     }
 
+    fn is_running(&self) -> bool {
+        self.progress.lock().unwrap().running
+    }
+
     fn start(self: &Arc<Self>, request: Request) -> Answer<()> {
         let mut progress = self.progress.lock().unwrap();
         if progress.running {
@@ -90,7 +94,12 @@ impl Job {
         // It goes on when the desktop is restarted. Half a system would help nobody.
         std::thread::spawn(move || {
             let tell = |step, percent| job.set(|progress| (progress.step, progress.percent) = (step, percent));
-            let result = install::install(&request, &tell);
+            // The pages wait for an end, whatever happens.
+            let work = || {
+                let _one = alone();
+                install::install(&request, &tell)
+            };
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|_| Err("The installation stopped unexpectedly".into()));
             job.set(|progress| {
                 progress.running = false;
                 progress.result = Some(result);
@@ -127,9 +136,22 @@ impl Job {
     }
 }
 
+fn alone() -> MutexGuard<'static, ()> {
+    swap::ALONE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// An installation can have begun while this waited.
+fn ready(job: &Job) -> Answer<Vec<disks::Disk>> {
+    let _one = alone();
+    if job.is_running() { disks::now() } else { swap::ready() }
+}
+
 fn answer(job: &Arc<Job>, request: &Value, caller: &mut Caller) -> Answer<Value> {
     match request["ask"].as_str() {
-        Some("disks") => Ok(disks::now()?.iter().map(disks::describe).collect()),
+        Some("disks") => {
+            let all = if job.is_running() { disks::now() } else { ready(job) };
+            Ok(all?.iter().map(disks::describe).collect())
+        }
         Some("key") => recovery_key::Key::new().map(|key| key.shown().into()),
         Some("start") => {
             let read = |path| fs::read_to_string(path).unwrap_or_default();
@@ -139,9 +161,8 @@ fn answer(job: &Arc<Job>, request: &Value, caller: &mut Caller) -> Answer<Value>
         }
         Some(ask @ ("look" | "inside" | "size" | "back")) => {
             // One at a time: they open the same partition. None of them comes in between an installation.
-            static ONE: Mutex<()> = Mutex::new(());
-            let _one = ONE.lock().unwrap();
-            if job.progress.lock().unwrap().running {
+            let _one = alone();
+            if job.is_running() {
                 return Err("An installation is already running".into());
             }
             swap::answer(ask, request)

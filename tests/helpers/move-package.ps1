@@ -142,4 +142,19 @@ $results = foreach ($kind in $Case -split ',') {
     } catch { @{ error = "$($_.Exception.Message)" } }
     if ($script:busy) { $script:busy.Dispose() }
 }
-[Console]::Out.Write((ConvertTo-Json @{ results = @($results); sizes = $sizes; pieces = $pieces } -Depth 4))
+# A large file is copied piece by piece, and can be stopped in the middle.
+$film = "$Root\large\film.mkv"
+[void] [IO.Directory]::CreateDirectory("$Root\large")
+$bytes = New-Object byte[] (41MB)
+(New-Object Random 1).NextBytes($bytes)
+[IO.File]::WriteAllBytes($film, $bytes)
+[IO.File]::SetLastWriteTimeUtc($film, [datetime] '2020-02-02')
+$list = (Get-FileList $film $true).Files
+$sums = New-Object Collections.Generic.List[string]
+$seen = New-Object Collections.Generic.List[long]
+$failed = Copy-Tree $film $list "$Root\large" 'whole' $sums { param($Path, $Size) if ($Size) { $seen.Add($Size) } }
+$film = @{ failed = $failed.Count; sums = @($sums); pieces = $seen.Count; bytes = ($seen | Measure-Object -Sum).Sum }
+$seen.Clear()
+try { [void] (Copy-Tree $list[0].FullName.Substring(4) $list "$Root\large" 'half' $sums { param($Path, $Size) if ($Size) { $seen.Add($Size) }; if ($seen.Count -gt 3) { throw 'Stopped.' } }) }
+catch { $film.error = "$($_.Exception.Message)"; $film.after = $seen.Count }
+[Console]::Out.Write((ConvertTo-Json @{ film = $film; results = @($results); sizes = $sizes; pieces = $pieces } -Depth 4))

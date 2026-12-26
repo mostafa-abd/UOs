@@ -226,7 +226,6 @@ function Get-Hash([string] $Path) {
     try { return Get-StreamHash $stream } finally { $stream.Dispose() }
 }
 
-# $Each is called before every file. What it throws ends the copy.
 # Why a file could not be copied, in words that everybody understands.
 function Get-CopyProblem($Exception) {
     if ($Exception.Message -eq 'The copy is not identical to the original.') { return $Exception.Message }
@@ -238,6 +237,39 @@ function Get-CopyProblem($Exception) {
     }
 }
 
+# Copies a large file piece by piece, so that the copy can tell how far it is and be stopped in the
+# middle. Gives the checksum of the original.
+function Copy-LargeFile($File, [string] $Target, [string] $Name, [scriptblock] $Each) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $piece = New-Object byte[] (4MB)
+    $from = New-Object IO.FileStream $File.FullName, 'Open', 'Read', 'Read'
+    try {
+        $to = New-Object IO.FileStream $Target, 'CreateNew', 'ReadWrite', 'None'
+        try {
+            while (($count = $from.Read($piece, 0, $piece.Length)) -gt 0) {
+                if ($Each) { [void] (& $Each $Name $count) }
+                [void] $sha.TransformBlock($piece, 0, $count, $null, 0)
+                $to.Write($piece, 0, $count)
+            }
+            [void] $sha.TransformFinalBlock($piece, 0, 0)
+            $sum = [BitConverter]::ToString($sha.Hash)
+            # Now what really arrived.
+            $to.Flush($true)
+            $to.Position = 0
+            $sha.Initialize()
+            while (($count = $to.Read($piece, 0, $piece.Length)) -gt 0) {
+                if ($Each) { [void] (& $Each $Name 0) }
+                [void] $sha.TransformBlock($piece, 0, $count, $null, 0)
+            }
+            [void] $sha.TransformFinalBlock($piece, 0, 0)
+            if ([BitConverter]::ToString($sha.Hash) -ne $sum) { throw 'The copy is not identical to the original.' }
+        } finally { $to.Dispose() }
+    } finally { $from.Dispose(); $sha.Dispose() }
+    [IO.File]::SetLastWriteTimeUtc($Target, $File.LastWriteTimeUtc)
+    return ($sum -replace '-', '').ToLowerInvariant()
+}
+
+# $Each is called before every file, and before every piece of a large one. What it throws ends the copy.
 function Copy-Tree([string] $From, $Files, [string] $Folder, [string] $Inside, $Sums, [scriptblock] $Each) {
     $failed = New-Object Collections.Generic.List[object]
     $isFile = Test-Path -LiteralPath $From -PathType Leaf
@@ -245,16 +277,21 @@ function Copy-Tree([string] $From, $Files, [string] $Folder, [string] $Inside, $
         $plain = $file.FullName.Substring($LongPath.Length)
         $relative = $(if ($isFile) { $file.Name } else { $plain.Substring($From.TrimEnd('\').Length + 1) })
         $target = "$LongPath$Folder\$Inside\$relative"
-        if ($Each) { & $Each $plain $file.Length }
+        $isLarge = $file.Length -gt 32MB
+        if ($Each) { & $Each $plain $(if ($isLarge) { 0 } else { $file.Length }) }
         try {
             [void] [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
-            $before = Get-Hash $file.FullName
-            [IO.File]::Copy($file.FullName, $target, $false)
-            if ((Get-Hash $target) -ne $before) { throw 'The copy is not identical to the original.' }
+            if ($isLarge) { $before = Copy-LargeFile $file $target $plain $Each }
+            else {
+                $before = Get-Hash $file.FullName
+                [IO.File]::Copy($file.FullName, $target, $false)
+                if ((Get-Hash $target) -ne $before) { throw 'The copy is not identical to the original.' }
+            }
             $name = "$Inside\$relative".Replace('\', '/')
             $Sums.Add("$before  $name")
         } catch {
             if ([IO.File]::Exists($target)) { [IO.File]::Delete($target) }
+            if ($_.Exception.Message -eq 'Stopped.') { throw }
             $failed.Add((New-LeftOut $plain (Get-CopyProblem $_.Exception.GetBaseException())))
         }
     }

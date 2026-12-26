@@ -10,6 +10,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -29,7 +30,7 @@ let made;
 /** Packs a small made-up computer in each of these ways, and gives what is in the packages. */
 function pack(kind) {
   made ??= makeAll();
-  const { root, results, sizes, pieces } = made;
+  const { root, results, sizes, pieces, film } = made;
   const folder = join(root, kind, 'Universal OS Move');
   const move = existsSync(join(folder, 'move.json'))
     ? JSON.parse(readFileSync(join(folder, 'move.json'), 'utf8'))
@@ -39,7 +40,7 @@ function pack(kind) {
         .filter((entry) => entry.isFile())
         .map((entry) => relative(folder, join(entry.parentPath, entry.name)).replaceAll(sep, '/'))
     : [];
-  return { root, sizes, pieces, result: results[kinds.indexOf(kind)], folder, move, names };
+  return { root, sizes, pieces, film, result: results[kinds.indexOf(kind)], folder, move, names };
 }
 
 function makeAll() {
@@ -304,4 +305,17 @@ test('a copy that was stopped is not a package, and a busy file is named', optio
   assert.equal(busy.result.error, undefined);
   checkPackage(busy);
   assert.ok(busy.move.left.some(({ from }) => from.endsWith('open.xml')));
+});
+
+test('a large file is copied in pieces, and stopping does not wait for its end', options, () => {
+  const { root, film } = pack('normal');
+  const whole = readFileSync(join(root, 'large', 'whole', 'film.mkv'));
+  const sum = createHash('sha256').update(whole).digest('hex');
+  assert.deepEqual([film.failed, film.sums], [0, [`${sum}  whole/film.mkv`]]);
+  assert.ok(whole.equals(readFileSync(join(root, 'large', 'film.mkv'))));
+  assert.deepEqual([film.pieces, film.bytes], [11, whole.length]);
+  const time = (folder) => statSync(join(root, 'large', folder, 'film.mkv')).mtimeMs;
+  assert.equal(time('whole'), time('.'));
+  assert.deepEqual([film.error, film.after], ['Stopped.', 4]);
+  assert.deepEqual(readdirSync(join(root, 'large', 'half')), []);
 });

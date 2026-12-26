@@ -17,7 +17,6 @@ function Get-Target {
     [pscustomobject]@{ Path = 'C:\'; Free = 21GB; Windows = $true }
     [pscustomobject]@{ Path = 'E:\'; Free = 212GB; Windows = $false }
 }
-$findReal = ${function:Find-SignInFile}
 function Find-SignInFile([string] $Id, $Profile) {
     if ($Id -eq 'chrome' -and $Profile.Name -eq 'Work') { [pscustomobject]@{ Name = 'chrome - Work.uosmove'; FullName = 'C:\Users\Sam\Downloads\chrome - Work.uosmove'; LastWriteTime = [datetime] '2026-01-01T10:32:00' } }
 }

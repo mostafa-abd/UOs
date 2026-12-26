@@ -625,7 +625,7 @@ pub fn before(name: &str, args: &[Value]) {
         "clipboard.plain" => window(args.first()),
         "apps.launch" | "apps.end" | "apps.remove" | "office.open" => wake(&name_of(text(0))),
         "web.open" | "web.launch" | "web.remove" => wake("browser"),
-        "files.terminal" => wake("terminal"),
+        "files.terminal" | "terminal.again" => wake("terminal"),
         // It is not known yet which app this will be.
         "files.open" | "notices.act" | "playing.act" | "processes.end" | "apps.update" => wake(""),
         "power.off" | "power.restart" | "power.sleep" => hold(Duration::from_secs(60)),

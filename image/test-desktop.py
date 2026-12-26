@@ -358,6 +358,26 @@ def tabs(machine):
     machine.close_all()
 
 
+def terminal(machine):
+    program = '/usr/libexec/universal-os/terminal'
+    shells = lambda: int(machine.run('pgrep -c -P "$(pgrep -f universal-os/terminal | head -1)" || true').strip() or 0)
+    machine.python(saver.START, program)
+    time.sleep(5)
+    machine.keys('ctrl', 'shift', 't')
+    time.sleep(2)
+    check('each tab of the terminal has a shell', shells() == 2, shells())
+    machine.types('sleep 300\n')
+    time.sleep(1)
+    machine.keys('ctrl', 'shift', 'w')
+    time.sleep(1.5)
+    machine.shot('terminal')
+    check('a tab with something running asks before it closes', shells() == 2, shells())
+    machine.keys('esc')
+    time.sleep(0.5)
+    machine.run('pkill -f universal-os/terminal || true')
+    time.sleep(1)
+
+
 def drawing(machine):
     place = machine.page('''
       act('window:open', 'drawing');
@@ -531,7 +551,7 @@ def words(machine):
     check('Backspace brings the word back', text.rstrip().endswith('teh'), text)
     machine.close_all()
     # A terminal has to get what is typed, also when it is wrong.
-    machine.python(saver.START, 'foot', 'sh', '-c', f'read line; echo "$line" > {HOME}/typed')
+    machine.python(saver.START, saver.TERMINAL, '--', 'sh', '-c', f'read line; echo "$line" > {HOME}/typed')
     time.sleep(6)
     machine.shot('terminal')
     machine.types('teh recieve \n')
@@ -639,7 +659,7 @@ def arabic(machine):
         machine.page(f"act('window:close', '{name}')")
 
 
-PARTS = [every_page, every_app, files, disk_image, notes, tabs, drawing, music, automations, words, emoji, right_click, services, airplane, activity, reach, arabic, locked, reports]
+PARTS = [every_page, every_app, files, disk_image, notes, tabs, terminal, drawing, music, automations, words, emoji, right_click, services, airplane, activity, reach, arabic, locked, reports]
 
 
 def main():

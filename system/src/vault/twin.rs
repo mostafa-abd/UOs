@@ -383,7 +383,7 @@ pub fn users(folder: &Path) -> Vec<String> {
         let shown = match name.as_str() {
             "" | "gocryptfs" => continue,
             "brave" => "Browser",
-            "foot" | "bash" | "sh" => "Terminal",
+            "terminal" | "foot" | "bash" | "sh" => "Terminal",
             "soffice.bin" => "LibreOffice",
             other => other,
         };

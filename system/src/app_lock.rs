@@ -158,6 +158,7 @@ pub fn check(name: &str, args: &[Value]) -> Answer<()> {
         // Names at Flathub have dots, and those of our own apps do not.
         "apps.launch" | "apps.remove" if text(0).contains('.') => may_start(&format!("linux-{}", text(0))),
         "apps.launch" | "apps.act" | "office.open" | "wine.launch" | "wine.open" | "wine.remove" | "web.remove" => may_start(text(0)),
+        "files.terminal" | "terminal.again" => may_start("terminal"),
         "android.launch" | "android.remove" => may_start(&format!("android-{}", text(0))),
         "web.launch" => may_start(text(1)),
         _ => Ok(()),

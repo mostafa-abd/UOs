@@ -1,0 +1,9 @@
+#!/usr/bin/python3 -I
+"""The Terminal app: terminal [--again] [--folder=FOLDER] [-- COMMAND…]"""
+import sys
+
+sys.path.insert(0, '/usr/share/universal-os')
+
+from terminal.app import run  # noqa: E402
+
+sys.exit(run(sys.argv))

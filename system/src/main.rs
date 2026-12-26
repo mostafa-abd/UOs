@@ -153,6 +153,7 @@ mod songs;
 mod speech;
 mod store;
 mod takes;
+mod terminal;
 mod text;
 mod thumbs;
 mod tone;
@@ -309,6 +310,7 @@ impl System {
             _ if name.starts_with("contacts.") => contacts::call(name, args),
             _ if name.starts_with("maps.") => maps::call(name, args),
             _ if name.starts_with("fonts.") => fonts::call(name, args),
+            _ if name.starts_with("terminal.") => terminal::call(name, args),
             _ if name.starts_with("songs.") => songs::call(name, args),
             _ if name.starts_with("drawing.") => drawing::call(name, args),
             _ if name.starts_with("pictures.") => pictures::call(name, args),

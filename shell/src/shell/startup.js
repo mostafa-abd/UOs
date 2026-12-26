@@ -4,6 +4,7 @@ import { $ } from '../core/dom.js';
 import { onPrefChange, prefs, setPref } from '../core/prefs.js';
 import { call, installed } from '../core/system.js';
 import { endingText, isTime, openingOf, toggleStart } from '../data/startup.js';
+import { withLastTabs } from '../data/real-apps.js';
 import { appOf, systemApps } from '../data/system-apps.js';
 import { notify } from './notifications.js';
 import { onRealWindows, openApps } from './real-windows.js';
@@ -31,6 +32,7 @@ async function begin() {
     setTimeout(
       () => {
         if (windowsOf(id).length) return;
+        if (reopenApps) withLastTabs(id);
         openWindow(id);
         if (reopenApps) bringTabs(id, lastTabs[id]);
       },

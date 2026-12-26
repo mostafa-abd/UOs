@@ -3,6 +3,7 @@ import { $, esc } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
 import { appName } from '../data/apps.js';
 import { modes } from '../data/catalog.js';
+import { lookStyle } from '../data/font-look.js';
 import { folders } from '../data/folders.js';
 import { item } from '../shell/menu.js';
 import { useTabs } from '../shell/tabs.js';
@@ -22,6 +23,8 @@ const commands = {
   clear: () => ((state.lines = []), null),
 };
 
+const letters = () =>
+  `${lookStyle(prefs.terminalLook)};font-size:${prefs.terminalLook.size ?? 12}px`;
 const focusInput = () => $('[data-window="terminal"] #terminal-input')?.focus();
 
 export const terminal = {
@@ -45,11 +48,12 @@ export const terminal = {
     File:
       item('New Tab', 'tabs:new', 'terminal', { keys: '⌘T' }) +
       item('Clear', 'terminal:clear', '', { keys: '⌘K' }),
+    beforeView: { Format: item('Fonts…', 'font:open', 'terminal', { icon: 'letters' }) },
   }),
   render: () => ({
     className: 'terminal',
     title: 'demo — shell — 80×24',
-    body: `<pre>${state.lines.map(esc).join('\n')}</pre><form data-form="terminal"><label for="terminal-input">${PROMPT}</label><input id="terminal-input" aria-label="Command" autocomplete="off" autocapitalize="off" spellcheck="false"></form>`,
+    body: `<div class="terminal-text" style="${esc(letters())}"><pre>${state.lines.map(esc).join('\n')}</pre><form data-form="terminal"><label for="terminal-input">${PROMPT}</label><input id="terminal-input" aria-label="Command" autocomplete="off" autocapitalize="off" spellcheck="false"></form></div>`,
   }),
   submit(form) {
     const command = $('input', form).value.trim();

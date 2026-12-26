@@ -35,10 +35,15 @@ export const isReal = (id) =>
   Boolean(system) &&
   ([...programs, WINDOWS_WINDOW, ANDROID_WINDOW].includes(id) || prefs.installed.includes(id));
 
+/** Apps that open next with what they had before the restart. The page brings back its own tabs. */
+const again = new Set();
+export const withLastTabs = (id) => id === 'terminal' && again.add(id);
+
 /** Starts an app. Fails with a reason that can be shown. */
 export async function openApp(id) {
   if (!system) throw new Error('Apps only start on Universal OS');
   await beforeOpening(id);
+  if (again.delete(id)) return call('terminal.again');
   if (programs.includes(id)) return call('apps.launch', id);
   if (isWebApp(id)) {
     const page = (await realStores).webPage(id);

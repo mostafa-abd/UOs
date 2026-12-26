@@ -81,6 +81,17 @@ Every app with tabs uses `shell/tabs.js`. The tab in front uses the state of its
 - **Mail** writes each letter in its own tab. Closing the tab or the window puts the letter into Drafts first, and stays open when that fails.
 - **Photos** has one editor for pictures, which belongs to the tab where it was started.
 
+### The terminal
+
+The Terminal app is a program of its own, because a shell has to go on when the desktop starts again. It is in `terminal/`: Python and GTK, with the part of GNOME that draws the letters (VTE). All windows are one process, and every tab has a shell of its own.
+
+- Closing a tab or a window looks at which program is in front in it. When that is not the shell itself, it asks first.
+- `terminal.rs` starts it and writes what it needs to know to `~/.config/universal-os/terminal.json`: the language and whether apps open again. The app reads the file again when it changes. Its texts come from the files in `shell/languages`.
+- When apps open again after a restart, it writes down the folders of its tabs, a few seconds after a change. A folder with a password is never among them. What was on the screen is not kept.
+- Before, the terminal was `foot`. Who has it can go on with it, and the desktop still knows its windows.
+
+`python3 -m unittest discover -s terminal/tests -t .` tries the parts that need no display.
+
 ### Office, one app in one window
 
 The page of Office belongs to the shell, and a document to one of four programs. So one window takes the place of another, and the new one is drawn before the old one goes. `shell/office-window.js` leads this, and `real-windows.js` counts the windows of the four programs as windows of Office.

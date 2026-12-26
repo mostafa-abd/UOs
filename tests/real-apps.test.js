@@ -31,6 +31,7 @@ const {
   onInstallerStep,
   openApp,
   removeApp,
+  withLastTabs,
   runInstaller,
   syncApps,
   weighApp,
@@ -104,6 +105,15 @@ test('an app is installed for real, and the progress never runs back', async () 
     /free space/,
   );
   assert.deepEqual(prefs.installed, ['vlc']);
+});
+
+test('the terminal gets its tabs back once', async () => {
+  withLastTabs('terminal');
+  withLastTabs('vlc');
+  await openApp('terminal');
+  assert.deepEqual(calls.at(-1), ['terminal.again']);
+  await openApp('terminal');
+  assert.deepEqual(calls.at(-1), ['apps.launch', 'terminal']);
 });
 
 test('web apps open only addresses of our own list', async () => {

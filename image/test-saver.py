@@ -29,6 +29,7 @@ MEGABYTE = 1 << 20
 # ---------- What runs inside ----------
 
 # As the user of the desktop, with the variables that a program of the desktop has.
+TERMINAL = '/usr/libexec/universal-os/terminal'
 START = r'''
 import os, pwd, subprocess, sys
 number = int(subprocess.check_output(['pgrep', '-xo', 'labwc']))
@@ -187,7 +188,7 @@ def open_apps(machine):
         ['/usr/libexec/universal-os/browser', 'file:///var/tmp/trial/page.html' + ('?busy' if os.environ.get('BUSY') else '')],
         *([f'/usr/bin/universal-os-{name}'] for name in ('writer', 'tables', 'slides', 'pdf')),
         ['/usr/libexec/universal-os/bridge', '--play', '/var/tmp/trial/picture.png'],
-        ['foot'],
+        [TERMINAL],
     ]
     for program in programs:
         if program[0].startswith('/') and not machine.run(f'[ -x {program[0]} ] && echo yes || true').strip():
@@ -240,7 +241,7 @@ def measure(machine, level):
         keep.check('apps sleep', bool(result['asleep']), result['awake'])
         door = machine.run('ls /run/user/*/universal-os/keys').strip()
         # The first program of the terminal is sometimes the shell in it.
-        app = 'terminal' if {'foot', 'bash'} & set(result['asleep']) else 'browser'
+        app = 'terminal' if {'terminal', 'bash'} & set(result['asleep']) else 'browser'
         result['woken'] = json.loads(machine.python(WAKE, door, app))['ms']
         keep.check(f'an app wakes in less than {TARGET} ms', result['woken'] is not None and result['woken'] < TARGET, result['woken'])
         # It has to sleep again, or the next number would be that of an app that is awake.

@@ -134,11 +134,11 @@ impl Place {
         }
         let program = fs::read_link(self.proc.join(one.number.to_string()).join("exe")).unwrap_or_default();
         match program.to_str().unwrap_or_default() {
-            "/usr/bin/foot" => return Some("terminal".into()),
             "/usr/bin/mpv" => return Some("player".into()),
             "/usr/bin/labwc" => return Some(DESKTOP.into()),
             _ if office::app_of(&program).is_some() => return office::app_of(&program).map(str::to_owned),
             _ if apps::is_of("browser", &program, &self.read(one.number, "cmdline")) => return Some("browser".into()),
+            _ if apps::is_of("terminal", &program, &self.read(one.number, "cmdline")) => return Some("terminal".into()),
             _ => {}
         }
         is_service(&place).then(|| DESKTOP.into())
@@ -400,6 +400,7 @@ mod tests {
             .add(57, 20, "c", 1000, &[("root/.flatpak-info", "[Application]\nname=org.d.E\n")])
             .add(60, 20, "bwrap", 1000, &[("cgroup", &wine)]).add(61, 60, "npp.exe", 1000, &[("cgroup", &wine), ("environ", space)])
             .add(70, 1, "init", 0, &[("cgroup", "0::/lxc.payload.waydroid\n")]).add(71, 70, "zygote64", 10_052, &[("cgroup", "0::/lxc.payload.waydroid\n")])
+            .add(65, 20, "terminal", 1000, &[("exe", "/usr/bin/python3.13"), ("cmdline", "/usr/bin/python3\0-I\0/usr/libexec/universal-os/terminal\0")]).add(66, 65, "bash", 1000, &[])
             .add(80, 1, "pipewire", 1000, &[("cgroup", &scope("pipewire.service"))])
             .add(90, 1, "left-over", 1000, &[]).add(91, 1, "nobody", 65_534, &[]).add(9999, 90, "last", 1000, &[]);
 
@@ -407,7 +408,7 @@ mod tests {
         for _ in 0..2 {
             let groups = fake.groups(&mut known);
             for (numbers, group) in [
-                (&[1, 5, 91][..], SYSTEM), (&[10, 11, 12, 20, 21, 30, 31, 80], DESKTOP), (&[40, 41, 42], "browser"), (&[50, 51, 52], "terminal"),
+                (&[1, 5, 91][..], SYSTEM), (&[10, 11, 12, 20, 21, 30, 31, 80], DESKTOP), (&[40, 41, 42], "browser"), (&[50, 51, 52, 65, 66], "terminal"),
                 (&[55], "flatpak:org.gimp.GIMP"), (&[56], "flatpak:org.a-b.C"), (&[57], "flatpak:org.d.E"), (&[60], "wine"),
                 (&[61], "wine:npp"), (&[70, 71], "android"), (&[90, 9999], OTHER),
             ] {

@@ -50,7 +50,7 @@ fn wish_of(name: &str, first: &str) -> Option<Wish> {
         "apps.launch" => app(first),
         // The page calls an app from Flathub like this.
         "apps.act" => app(first.strip_prefix("linux-").unwrap_or(first)),
-        "files.terminal" => app("terminal"),
+        "files.terminal" | "terminal.again" => app("terminal"),
         "web.open" | "web.launch" | "online.visit" => app("browser"),
         "android.launch" | "android.link" => app("android"),
         "android.play" => Some(Wish::New),

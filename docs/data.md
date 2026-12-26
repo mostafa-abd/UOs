@@ -71,6 +71,7 @@ Each part has a number that goes up with every change. At the start, the higher 
 | What programs from Debian and AppImages may reach, and their own entries        | `~/.local/share/universal-os/app-files/`                                                         |
 | The home folder that such a program sees when it has a limit                    | `~/.local/share/universal-os/app-homes/`                                                         |
 | Default apps                                                                    | `~/.config/mimeapps.list`, `~/.config/xdg-terminals.list`                                        |
+| Terminal: its settings, and the folders of its tabs                             | `~/.config/universal-os/terminal.json`, `~/.local/share/universal-os/terminal-tabs.json`         |
 | Letters                                                                         | `~/.config/fontconfig/conf.d/90-universal-os.conf`                                               |
 | Folders with a password: how long they stay open, and work that was interrupted | `~/.config/universal-os/locked-folders.json`, `~/.local/share/universal-os/locked-folders/`      |
 | The password for apps, only as a sealed secret                                  | `~/.config/universal-os/app-lock.json`, and a second copy in `~/.local/share/universal-os/`      |

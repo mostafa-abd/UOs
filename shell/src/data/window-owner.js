@@ -8,7 +8,7 @@ import { flathubId } from './store-ids.js';
 /** The app behind a name in the dock, by what its windows say about themselves. */
 const OWN = {
   browser: ['brave-browser', 'brave'],
-  terminal: ['foot', 'footclient'],
+  terminal: ['universal-os-terminal', 'foot', 'footclient'],
   player: ['universal-os-player'],
   ...Object.fromEntries(Object.keys(officeApps).map((id) => [id, [`universal-os-${id}`]])),
 };

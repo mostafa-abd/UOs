@@ -69,13 +69,22 @@ const own = {
     Edit: edit(),
   }),
   terminal: () => ({
-    File: press('New Window', 'terminal-new-window', '⇧⌃N'),
+    File:
+      press('New Tab', 'terminal-new-tab', '⇧⌃T') +
+      press('New Window', 'terminal-new-window', '⇧⌃N') +
+      line +
+      press('Close Tab', 'terminal-close-tab', '⇧⌃W'),
     Edit:
       press('Copy', 'terminal-copy', '⇧⌃C') +
       press('Paste', 'terminal-paste', '⇧⌃V') +
       line +
-      press('Find…', 'terminal-find', '⇧⌃R'),
-    View: zoom(),
+      press('Find…', 'terminal-find', '⇧⌃F'),
+    beforeView: { Format: item('Fonts…', 'font:open', 'terminal', { icon: 'letters' }) },
+    View:
+      zoom() +
+      line +
+      press('Show Next Tab', 'terminal-next-tab', '⌃⇥') +
+      press('Show Previous Tab', 'terminal-last-tab', '⌃⇧⇥'),
   }),
 };
 

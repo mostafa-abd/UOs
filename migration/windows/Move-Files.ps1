@@ -8,7 +8,8 @@ $WindowsOwn = 'Windows', 'Program Files', 'Program Files (x86)', 'ProgramData', 
     'Boot', 'Config.Msi', 'MSOCache', 'Documents and Settings', 'OneDriveTemp', 'bootmgr', 'BOOTNXT', 'BOOTSECT.BAK',
     'pagefile.sys', 'hiberfil.sys', 'swapfile.sys', 'AMTAG.BIN'
 $WindowsOwn += '$SysReset', '$WinREAgent', '$WINRE_BACKUP_PARTITION.MARKER', '$GetCurrent', '$Windows.~BT', '$Windows.~WS'
-$EveryDrive = '$RECYCLE.BIN', 'System Volume Information', 'desktop.ini', 'DumpStack.log', 'DumpStack.log.tmp'
+# The last one is a package that was made before.
+$EveryDrive = '$RECYCLE.BIN', 'System Volume Information', 'desktop.ini', 'DumpStack.log', 'DumpStack.log.tmp', 'Universal OS Move'
 $ProfileOwn = '^(ntuser\..*|ntuser\.dat.*|Application Data|Cookies|Local Settings|My Documents|NetHood|PrintHood|' +
     'Recent|SendTo|Start Menu|Templates)$'
 # Folders of Windows inside Program Files.

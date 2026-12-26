@@ -2,8 +2,9 @@
 #   move-window.ps1 [-Pictures FOLDER]        draws every page and writes its texts
 #   move-window.ps1 -Walk FOLDER              goes through all pages while sizes are still counted
 #   move-window.ps1 -Pack FOLDER [-Disk]      packs two made-up files as a trial
-# The last two use the real window with its timer, but far outside of every screen.
-param([string] $Pictures, [string] $Walk, [string] $Pack, [switch] $Disk)
+#   move-window.ps1 -Fit FOLDER               looks at the space for the replacement, with files that have a size only
+# The last three use the real window with its timer, but far outside of every screen.
+param([string] $Pictures, [string] $Walk, [string] $Pack, [switch] $Disk, [string] $Fit)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -12,7 +13,11 @@ $ErrorActionPreference = 'Stop'
 
 # --- The made-up computer -------------------------------------------------------
 
-function Get-FreeSpace { 212GB }
+$Room = @{ Free = 212GB; PageFiles = 0L }
+function Get-FreeSpace { $Room.Free }
+function Get-PageFileBytes { $Room.PageFiles }
+function Open-Program { throw 'Nothing is opened here.' }
+function Open-Place { throw 'Nothing is opened here.' }
 function Get-Target {
     [pscustomobject]@{ Path = 'C:\'; Free = 21GB; Windows = $true }
     [pscustomobject]@{ Path = 'E:\'; Free = 212GB; Windows = $false }
@@ -332,13 +337,87 @@ if ($Pack) {
     } finally { [void] (Close-Hidden) }
     return
 }
+if ($Fit) {
+    # The timer and the counting next to the window are the real ones here.
+    $State.Found = @{
+        Programs = @($programs | Where-Object { $_.Id -eq 'edge' }); Owned = @{}; System = $Fit.Substring(0, 2); User = $me; Personal = @()
+        Files = @('Videos', 'Old' | ForEach-Object { New-FileNode "$Fit\$_" $true 'files' "~/$_" $null })
+    }
+    foreach ($item in $State.Found.Programs) { $item.Bundle.Data = @(); $item.Sizes = $null }
+    $State.Open.Clear()
+    $State.Language = 'en'; $State.Page = 'Summary'; $State.Target = 'Z:\'; $State.NoLock = $true
+    # 16 GB and nothing more can be made available.
+    $Room.PageFiles = 8 * $Giga; $Room.Free = 10 * $Giga + 3MB
+    $seen = [ordered]@{}
+    $opened = New-Object Collections.Generic.List[string]
+    $works = @('none', 'cleanmgr.exe', 'ms-settings:storagesense')
+    function Open-Program([string] $Name) { $opened.Add($Name); if ($Name -ne $works[0]) { throw 'C:\Users\Sam\secret.txt' } }
+    function Get-Fits { $Live.Fit.Need.Text, $Live.Fit.Free.Text, $Live.Fit.State.Text, "$($Live.Fit.Help.Visibility)", $Next.IsEnabled }
+    # What Windows does when the person comes back. The window itself never comes to the front here.
+    function Use-OtherWindow([scriptblock] $What) {
+        foreach ($name in 'OnDeactivated', 'OnActivated') {
+            [void] [Windows.Window].GetMethod($name, [Reflection.BindingFlags] 'NonPublic, Instance').Invoke($Window, @([EventArgs]::Empty))
+            if ($name -eq 'OnDeactivated') { & $What }
+        }
+    }
+    try {
+        Show-Page
+        $seen.Early = Get-Fits
+        Start-Counting
+        Open-Hidden
+        Wait-For { $Live.Fit.State.Text -eq 'Missing: 3 GB' -and $Live.Fit.Need.Text -eq 'Required: 19 GB' }
+        $seen.Red = Get-Fits
+        $seen.Words = @(Get-Words $Body)
+        foreach ($again in 1..3) {
+            Push-Button (Find-Button 'Open the storage page of Windows')
+            $works = @($works | Select-Object -Skip 1)
+        }
+        $seen.Opened = $opened; $seen.Boxes = @($Boxes)
+        $list = { @(Find-Button $args[0] $Live.Fit.List)[0] }
+        Push-Button (& $list 'Leave behind')
+        $seen.Left = Get-Fits
+        Push-Button (& $list 'Keep')
+        $seen.Kept = Get-Fits
+        # The package takes room too when it is written to this drive.
+        $State.Target = $Fit; Update-Need
+        $seen.Here = Get-Fits
+        $State.Target = 'Z:\'
+        Push-Button $Language
+        $seen.Arabic = @(Get-Words $Body)
+        Push-Button $Language
+        # A trial replaces nothing.
+        $State.Trial = $true; Show-Page
+        $seen.Trial = [bool] $Live.Fit
+        $State.Trial = $false; Show-Page
+        # Something is deleted in another window.
+        Use-OtherWindow { [IO.File]::Delete("$Fit\Videos\film.bin") }
+        Wait-For { $Live.Fit.State.Text -eq 'There is enough space.' }
+        $seen.Green = Get-Fits
+        # The last page, before and after there is enough space.
+        $State.Done = [pscustomobject]@{ Folder = 'E:\Universal OS Move'; Files = 3; Bytes = 1GB; Left = @() }
+        $State.Page = 'End'; Show-Page
+        $seen.End = @(Get-Words $Body)
+        $Room.Free = 5 * $Giga
+        Wait-For { -not $Live.Fits }
+        $seen.EndRed = @(Get-Words $Body)
+        Push-Button $Language
+        $seen.EndArabic = @(Get-Words $Body)
+        Push-Button $Language
+        Use-OtherWindow { $Room.Free = 11 * $Giga }
+        Wait-For { $Live.Fits }
+        $seen.EndGreen = @(Get-Words $Body)
+        $seen.Last = @($Boxes).Count
+        [Console]::Out.Write((ConvertTo-Json $seen))
+    } finally { [void] (Close-Hidden) }
+    return
+}
 $Window.Content = $null  # so that it can be drawn without a window
 $left = @((New-LeftOut "$me\Documents\Budget.xlsx" 'stored online only'), (New-LeftOut "$me\AppData\Roaming\Telegram Desktop\tdata" 'gives access to an account'))
 $left += @(1..5000 | ForEach-Object { New-LeftOut "$me\Documents\$_.txt" 'in use by another program' })
 $done = [pscustomobject]@{ Folder = 'E:\Universal OS Move'; Files = 18204; Bytes = 1.4GB; Left = $left }
 $pagesToShow = @(
     @('1-welcome', 'Welcome', 560), @('2-files', 'Files', 1250), @('3-programs', 'Programs', 1420), @('4-password', 'Sign-ins', 520), @('4-sign-ins', 'Sign-ins', 1500),
-    @('5-summary', 'Summary', 1650), @('5-trial', 'Summary', 860), @('6-packing', 'Writing', 460), @('7-end', 'End', 960), @('8-problem', 'End', 520)
+    @('5-summary', 'Summary', 1900), @('5-space', 'Summary', 1500), @('5-trial', 'Summary', 860), @('6-packing', 'Writing', 460), @('7-end', 'End', 1150), @('7-space', 'End', 1150), @('8-problem', 'End', 520)
 )
 $all = [ordered]@{}
 foreach ($words in 'en', 'ar') {
@@ -351,9 +430,12 @@ foreach ($words in 'en', 'ar') {
         $State.Open['passwords:chrome'] = $true
         $State.Done = $done
         $State.Trial = $one[0] -eq '5-trial'
+        $Room.Free = $(if ($one[0] -like '*-space') { 17GB } else { 212GB })
+        # One folder is still being counted on the first summary only.
+        $rows[5].Bytes = $(if ($one[0] -like '*-space' -or $one[1] -eq 'End') { 3GB } else { -1L })
         $State.Running = $one[0] -eq '8-problem'
         $State.Error = $(if ($one[0] -eq '8-problem') { 'Close these programs first: Telegram Desktop, Visual Studio Code' } else { $null })
-        $script:Shared = @{ Now = "$me\Pictures\2025\beach.jpg"; Done = 0.6GB; Total = 1.4GB; Stop = $false }
+        $script:Shared = @{ Now = "$me\Pictures\2025\beach.jpg"; Done = 0.6GB; Total = 1.4GB; Stop = $false; Busy = $false; Urgent = New-Object Collections.Queue }
         Show-Page
         $all["$($one[0])-$words"] = @(Get-Words $Root)
         if ($Pictures) { Save-Picture "$($one[0])-$words" $one[2] }

@@ -1,7 +1,8 @@
 # The long work of "Move to Universal OS". It runs next to the window, which looks at $Shared:
 #   Stop       the window wants it to end         Error, Result, Finished   how it ended
 #   Urgent     folders to count first             Now, Done, Total          how far it is
-#   Trouble    where an error happened, for the log
+#   Again      things to count once more           Trouble   where an error happened, for the log
+#   Busy       something is counted once more
 
 # Kind and place of an error for the log. Its message is left out, because names of files can be in it.
 function Get-Trouble($Problem) {
@@ -34,20 +35,36 @@ function Measure-Thing($Found, $Shared) {
     $rows = $here + $Found.Programs + @($files | Where-Object { $_ -notin $here }) + @($Found.Files | Where-Object { $_.Kind -eq 'settings' })
     $waiting = New-Object Collections.Generic.Queue[object]
     foreach ($row in $rows) { $waiting.Enqueue($row) }
+    $again = New-Object Collections.Generic.Queue[object]
     while (-not $Shared.Stop) {
+        if ($Shared.Again) {
+            $again.Clear()
+            foreach ($row in $Shared.Again) { $again.Enqueue($row) }
+            $Shared.Again = $null
+        }
         if ($Shared.Urgent.Count) {
             try { Measure-FileNode $Shared.Urgent.Dequeue() $Found.Personal { $Shared.Stop } } catch { }
             continue
         }
+        $stop = { $Shared.Stop -or $Shared.Urgent.Count -or $Shared.Again }
+        if ($again.Count) {
+            $one = $again.Peek()
+            try {
+                if ($one.PSObject.Properties['Bundle']) { Measure-Program $one $Found.System $stop }
+                else { Measure-Again $one $Found.Personal $stop }
+            } catch { }
+            if (-not (& $stop)) { [void] $again.Dequeue() }
+            continue
+        }
+        if ($Shared.Busy -and -not $Shared.Again) { $Shared.Busy = $false }
         if (-not $waiting.Count) { $Shared.Counted = $true; Start-Sleep -Milliseconds 200; continue }
         $one = $waiting.Peek()
-        $stop = { $Shared.Stop -or $Shared.Urgent.Count }
         # Something that cannot be counted stays without a size. The copy names it.
         try {
             if ($one.PSObject.Properties['Bundle']) { Measure-Program $one $Found.System $stop }
             else { Measure-FileNode $one $Found.Personal $stop }
         } catch { }
-        if (-not $Shared.Urgent.Count) { [void] $waiting.Dequeue() }
+        if (-not $Shared.Urgent.Count -and -not $Shared.Again) { [void] $waiting.Dequeue() }
     }
 }
 

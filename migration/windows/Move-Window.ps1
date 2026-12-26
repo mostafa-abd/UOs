@@ -18,7 +18,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
-$Modules = 'Common', 'Programs', 'Move-Files', 'Lock', 'Move-Package', 'Move-Work'
+$Modules = 'Common', 'Programs', 'Move-Files', 'Lock', 'Move-Package', 'Move-Space', 'Move-Work'
 foreach ($part in $Modules) { . (Join-Path $PSScriptRoot "$part.ps1") }
 $MapFile = Join-Path $PSScriptRoot '..\app-map.json'
 $Extension = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\extension'))
@@ -34,12 +34,19 @@ $State = @{
     Page = 'Welcome'; Found = $null; Open = @{}
     # Files of the extension and exported passwords, each with Program, Folder and File. GitHub: $null is no answer yet.
     SignIns = @(); Passwords = @(); Password = $null; GitHub = $null; NoLock = $false; Deleted = 0
+    # Adjusted: something was chosen in the list of the largest folders, which stays open then.
+    Adjusted = $false
     Trial = $false; Disk = $true; Target = $null; Error = $null; Done = $null; Running = $false; Failed = $false; Shown = ''
 }
 $Views = @{}     # path of a row -> the parts of it that change
 # Other parts that change. Every name is here from the start, because a missing one is an error.
-$Live = @{ Need = $null; Free = $null; Space = $null; Told = $null; Counted = -1; Bar = $null; Now = $null; HowFar = $null }
+$Live = @{
+    Fit = $null; Fits = $null; Listed = ''
+    Need = $null; Free = $null; Space = $null; Told = $null; Counted = -1; Bar = $null; Now = $null; HowFar = $null
+}
 $Choice = @()    # the files as the summary showed them
+$Between = @()   # folders of programs that stand between them
+$Away = $false   # the person looks at another window
 $Timer = $null
 $Telling = $false
 $LogFile = Join-Path ([IO.Path]::GetTempPath()) 'Move to Universal OS.log'
@@ -230,7 +237,7 @@ function Start-Work([string] $Code, [hashtable] $Values) {
     Stop-Work
     $script:Shared = [hashtable]::Synchronized(@{
         Stop = $false; Finished = $false; Error = $null; Trouble = ''; Result = $null; Now = ''; Done = 0L; Total = 0L
-        Counted = $false; Urgent = [Collections.Queue]::Synchronized((New-Object Collections.Queue))
+        Counted = $false; Again = $null; Busy = $false; Urgent = [Collections.Queue]::Synchronized((New-Object Collections.Queue))
     })
     $space = [runspacefactory]::CreateRunspace()
     $space.ApartmentState = 'STA'
@@ -787,6 +794,130 @@ function Update-Need {
     $Next.IsEnabled = $enough -and ($State.Password -or $State.NoLock)
     $counted = @($State.Found.Programs | Where-Object { $null -ne $_.Sizes }).Count
     if ($Live.Counted -ne $counted) { $Live.Counted = $counted; Show-Space }
+    Update-Fit $(if (Test-Inside $State.Target "$($State.Found.System)\") { $sum + $Spare } else { 0L })
+}
+
+# --- Space for the replacement ---
+
+function Get-FitText([long] $Number) { return "$Number $(T 'GB')" }
+
+# Counts first what this page asks for.
+function Request-Size {
+    $script:Between = @(Get-ProgramNode $State.Found.Files $Choice $State.Found.System)
+    if (-not $Shared) { return }
+    foreach ($node in $Choice + $Between) {
+        if ($node.Bytes -lt 0 -and (Test-Inside $node.Path "$($State.Found.System)\")) { $Shared.Urgent.Enqueue($node) }
+    }
+}
+
+# The person was in another window and may have deleted or moved something there.
+function Request-Recount {
+    if ($State.Page -notin 'Summary', 'End' -or $State.Trial -or -not $Live.Fit -or -not $Work) { return }
+    $here = @($Choice + $Between | Where-Object { $_.Bytes -ge 0 -and (Test-Inside $_.Path "$($State.Found.System)\") })
+    # Temporary files are in the first ones.
+    $first = @($here | Where-Object { $_.Name -in 'AppData', 'Downloads' })
+    $Shared.Again = @($first) + @($here | Where-Object { $_ -notin $first }) + @($State.Found.Programs | Where-Object { $_.Keep -and $null -ne $_.Sizes })
+    $Shared.Busy = $true
+}
+
+function Open-Program([string] $Name) { [void] (Start-Process $Name) }
+
+function Open-Storage {
+    foreach ($name in 'ms-settings:storagesense', 'cleanmgr.exe') { try { Open-Program $name; return } catch { } }
+    Show-Message (T 'The storage page of Windows could not be opened. Open the settings of Windows and select "System", then "Storage".')
+}
+
+# $Package: what the package will still take from the drive of Windows.
+function Update-Fit([long] $Package) {
+    if (-not $Live.Fit) { return }
+    $system = $State.Found.System
+    $extra = @(@($State.SignIns) + @($State.Passwords) | ForEach-Object { $_.File })
+    $sum, $open = Get-ComingBytes $Choice $Between $State.Found.Programs $system ([bool] $State.Password) $extra
+    $open = $open -or ($Shared -and $Shared.Busy)
+    $fit = Get-Fit (Get-RequiredRoom $sum) (Get-AvailableRoom (Get-FreeSpace "$system\") (Get-PageFileBytes $system) $Package)
+    $view = $Live.Fit
+    $required = Get-FitText $fit.Required
+    $view.Need.Text = $(if ($open) { T 'Required so far: {0}. The calculation is still in progress.' $required } else { T 'Required: {0}' $required })
+    $view.Free.Text = T 'Can be made available: {0}' (Get-FitText $fit.Available)
+    $color = $(if ($fit.Missing) { 'bad' } elseif ($open) { 'ask' } else { 'good' })
+    $view.State.Text = $(if ($fit.Missing) { T 'Missing: {0}' (Get-FitText $fit.Missing) } elseif ($open) { T 'The space has been sufficient so far.' } else { T 'There is enough space.' })
+    $view.State.Foreground = Get-Brush $Colors[$color]
+    $view.Card.Background = Get-Brush $(switch ($color) { 'bad' { '#FDF1F0' } 'ask' { 'White' } default { '#EAF6EF' } })
+    $view.Card.BorderBrush = Get-Brush $(switch ($color) { 'bad' { '#EDBDB9' } 'ask' { '#E3E6EC' } default { '#BFE0CC' } })
+    $view.Help.Visibility = $(if ($fit.Missing) { 'Visible' } else { 'Collapsed' })
+    $view.Place.Visibility = $(if ($Package) { 'Visible' } else { 'Collapsed' })
+    $Live.Fits = -not $fit.Missing
+    if ($State.Page -ne 'Summary') { return }
+    $isListed = $fit.Missing -or $State.Adjusted
+    $view.Large.Visibility = $(if ($isListed) { 'Visible' } else { 'Collapsed' })
+    if ($isListed) { Show-FitList }
+}
+
+# The largest folders that can be left out: on the drive of Windows, and programs on other drives.
+function Get-LargeKept {
+    foreach ($node in $Choice) {
+        if ($node.Bytes -lt 500MB -or -not (Test-Inside $node.Path "$($State.Found.System)\")) { continue }
+        [pscustomobject]@{ Thing = $node; Name = Get-NodeName $node; Path = $node.Path; Bytes = $node.Bytes; Keep = (Get-Decision $node) -ne $false; Settings = $node.Kind -ne 'files' }
+    }
+    foreach ($item in $State.Found.Programs) {
+        $away = @($item.Sizes | Where-Object { $_ -and $_.Stays -and ($item.Data -or $_.Kind -ne 'data') })
+        $bytes = 0L
+        foreach ($size in $away) { $bytes += $size.Bytes }
+        if ($bytes -ge 500MB) { [pscustomobject]@{ Thing = $item; Name = $item.Name; Path = $away[0].Path; Bytes = $bytes; Keep = $item.Keep; Settings = $false } }
+    }
+}
+
+function Show-FitList {
+    $all = @(Get-LargeKept | Sort-Object Bytes -Descending | Select-Object -First 8)
+    # The buttons stay as they are while nothing changes, so that nobody presses beside them.
+    $key = @($all | ForEach-Object { "$($_.Path)|$($_.Bytes)|$($_.Keep)" }) -join '?'
+    if ($Live.Listed -ceq "+$key") { return }
+    $Live.Listed = "+$key"
+    $list = $Live.Fit.List
+    $list.Children.Clear()
+    foreach ($one in $all) {
+        $path = New-Text $one.Path 12 'soft'
+        $path.FlowDirection = 'LeftToRight'
+        if ($State.Language -eq 'ar') { $path.TextAlignment = 'Right' }
+        $words = @((New-Text (T '{0}, {1}' (Get-Fixed $one.Name) (Get-SizeText $one.Bytes)) 14), $path)
+        if ($one.Settings) { $words += New-Text (T 'The data of the programs that you transfer is included separately.') 12 'soft' }
+        $answer = New-Answer (T 'Keep') (T 'Leave behind') $one.Thing { Set-LargeKept $this.Tag.Item $this.Tag.Value } $one.Path
+        Set-Answer $answer $one.Keep
+        $answer.Margin = Get-Edge 6 0 0 0
+        $show = New-Button (T 'Show in folder') 'Pill' $one.Path { Open-Place $this.Tag } $one.Path
+        $show.Margin = Get-Edge 16 0 0 0
+        [void] $list.Children.Add((New-Line (New-Stack 'Vertical' $words) (New-Stack 'Horizontal' @($show, $answer)) (Get-Edge 0 4 0 4)))
+    }
+}
+
+function Set-LargeKept($Thing, [bool] $Value) {
+    $State.Adjusted = $true
+    if ($Thing.PSObject.Properties['Bundle']) { $Thing.Keep = $Value; $Thing.Decided = $true } else { Set-Decision $Thing $Value }
+    Show-Page
+}
+
+function New-FitCard {
+    $isEnd = $State.Page -eq 'End'
+    $view = @{ Need = New-Text '' 14 'text' $true (Get-Edge 0 8 0 0); Free = New-Text '' 14; State = New-Text '' 16 'good' $true (Get-Edge 0 2 0 0) }
+    $view.Place = New-Text (T 'The package will also require space on this drive. You can choose another drive for it above.') 13 'soft'
+    $view.List = New-Stack
+    $help = @((New-Text (T 'Temporary files can be deleted on the storage page of Windows. Universal OS deletes nothing itself.') 14 'text' $false (Get-Edge 0 10 0 6)),
+        (New-Stack 'Horizontal' @(New-Button (T 'Open the storage page of Windows') 'Main' $null { Open-Storage })),
+        (New-Text (T 'The space is calculated again when you return to this window.') 13 'soft' $false (Get-Edge 0 6 0 0)))
+    if ($isEnd) { $help += New-Text (T 'You can also move large files to another drive. To leave something behind, create the package again.') 14 'text' $false (Get-Edge 0 6 0 0) }
+    else {
+        $help += New-Text (T 'You can create the package now. The replacement of Windows can start only when there is enough space.') 14 'text' $false (Get-Edge 0 8 0 0)
+    }
+    $view.Help = New-Stack 'Vertical' $help
+    $view.Large = New-Stack 'Vertical' @((New-Text (T 'The largest folders') 15 'text' $true (Get-Edge 0 12 0 0)),
+        (New-Text (T 'Leave something behind, or move it to another drive yourself. What you leave behind is not available on Universal OS.') 13 'soft' $false (Get-Edge 0 0 0 4)), $view.List)
+    if ($isEnd) { $view.Large.Visibility = 'Collapsed' }
+    $title = $(if ($isEnd -and $Live.Fits -eq $false) { T 'The replacement of Windows cannot start yet' } else { T 'Space on the Windows drive ({0})' (Get-Fixed $State.Found.System) })
+    $about = $(if ($isEnd -and $Live.Fits -eq $false) { T 'It cannot start until the missing space is available on the Windows drive ({0}).' (Get-Fixed $State.Found.System) }
+        else { T 'Universal OS is installed next to Windows first. Therefore, this drive needs space for the system and for everything that you transfer.' })
+    $view.Card = New-Card (New-Stack 'Vertical' @((New-Text $title 16 'text' $true), (New-Text $about 13 'soft'), $view.Need, $view.Free, $view.State, $view.Place, $view.Help, $view.Large))
+    $Live.Fit = $view
+    return $view.Card
 }
 
 # Everything large that comes along with the programs, the largest first.
@@ -898,6 +1029,7 @@ function Show-Summary {
     $parts += New-Stack 'Horizontal' @($box, $folder)
     $parts += $Live.Need, $Live.Free
     Add-Body (New-Card (New-Stack 'Vertical' $parts))
+    if (-not $State.Trial) { Add-Body (New-FitCard); Request-Size }
     if (-not $State.Password) { Add-Body (New-LockCard) }
     $Live.Space = New-Stack
     Add-Body $Live.Space
@@ -985,7 +1117,17 @@ function Show-End {
     Add-Title (T 'The package is ready') (T 'The package contains {0} files ({1}). Every file was read again and is identical to its original.' $done.Files (Get-SizeText $done.Bytes))
     $open = New-Stack 'Horizontal' @(New-Button (T 'Show in folder') 'Base' $done.Folder { Open-Place $this.Tag }) (Get-Edge 0 8 0 0)
     Add-Body (New-Card (New-Stack 'Vertical' @((New-Text (T 'Location of the package:') 14 'soft'), (New-Text (Get-Fixed $done.Folder) 15 'text' $true), $open)))
+    if (-not $State.Trial) {
+        # Asked first, because the words of the page depend on it.
+        Request-Size
+        [void] (New-FitCard); Update-Fit 0
+        $fits = $Live.Fits
+        Add-Body (New-FitCard)
+        Update-Fit 0
+        $Live.Fits = $fits
+    }
     $todo = @($(if ($State.Trial) { T 'Connect this package to the virtual machine in which you test Universal OS.' }
+        elseif ($Live.Fits -eq $false) { T 'When there is enough space on the Windows drive, start this computer from the USB drive that contains Universal OS.' }
         else { T 'Start this computer from the USB drive that contains Universal OS. The installer finds the package.' }))
     $todo += (T 'Do not sign out of your websites, and do not change the files that you keep, until the move is complete.')
     if ($State.Password) { $todo += (T 'Remember your password. Without it, nobody can open the sign-ins in the package.') }
@@ -1123,6 +1265,8 @@ function Update-Window {
                     }
                 }
             }
+            # The last page says whether there is room, also after something was deleted.
+            if ($State.Page -eq 'End' -and -not $problem -and -not $State.Trial) { Start-Counting }
             Show-Page
         } elseif (-not $State.Found) {
             $State.Failed = [bool] $problem
@@ -1133,6 +1277,13 @@ function Update-Window {
     }
     if ($State.Page -eq 'Writing') { Update-Writing; return }
     if ($State.Page -eq 'Summary') { Update-Need; return }
+    if ($State.Page -eq 'End') {
+        $fits = $Live.Fits
+        Update-Fit 0
+        # The next steps depend on it.
+        if ($fits -ne $Live.Fits) { Show-Page }
+        return
+    }
     foreach ($view in @($Views.Values)) {
         if ($view.Counted) { continue }
         $known = $(if ($view.ContainsKey('Node')) { $view.Node.Bytes -ge 0 } else { $null -ne $view.Item.Sizes })
@@ -1162,6 +1313,8 @@ function New-MoveWindow {
         $What.Cancel = $true
         Show-Message (T 'The package is still being created. Select Stop first.')
     })
+    $Window.Add_Deactivated({ $script:Away = $true })
+    $Window.Add_Activated({ if ($Away) { $script:Away = $false; Request-Recount } })
     $script:Timer = New-Object Windows.Threading.DispatcherTimer
     $Timer.Interval = [TimeSpan]::FromMilliseconds(300)
     $Timer.Add_Tick({ Update-Window })

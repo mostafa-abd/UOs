@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
+import { rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -53,7 +54,15 @@ test('an Arabic text has the same places for names and sizes', () => {
 });
 
 test('the window has no network and starts from the file next to it', () => {
-  const files = ['Move-Window', 'Move-Work', 'Move-Package', 'Move-Files', 'New-MoveDisk', 'Lock'];
+  const files = [
+    'Move-Window',
+    'Move-Work',
+    'Move-Package',
+    'Move-Files',
+    'Move-Space',
+    'New-MoveDisk',
+    'Lock',
+  ];
   for (const name of files) {
     const text = read(`windows/${name}.ps1`);
     assert.doesNotMatch(
@@ -88,7 +97,7 @@ const show = (...words) => {
 
 test('every page is there in both languages', options, () => {
   const pages = show();
-  assert.equal(Object.keys(pages).length, 20);
+  assert.equal(Object.keys(pages).length, 24);
   for (const [name, texts] of Object.entries(pages)) {
     assert.ok(texts.length > 8, name);
     if (!name.endsWith('-ar')) continue;
@@ -150,6 +159,60 @@ test('all pages work while sizes are still counted, and a problem is told calmly
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test(
+  'the summary and the last page say whether there is space for the replacement',
+  options,
+  () => {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'uos-window-')));
+    try {
+      // Files that have a size and take no room.
+      for (const [folder, size] of [
+        ['Videos', 5e9],
+        ['Old', 1e9],
+      ]) {
+        const file = join(root, folder, 'film.bin');
+        mkdirSync(join(root, folder));
+        writeFileSync(file, '');
+        assert.equal(spawnSync('fsutil', ['sparse', 'setflag', file]).status, 0);
+        truncateSync(file, size);
+      }
+      const seen = show('-Fit', root);
+      const free = 'Can be made available: 16 GB';
+      const more = 'The calculation is still in progress.';
+      assert.equal(seen.Early[0], `Required so far: 16 GB. ${more}`);
+      // It does not fit, and the package can still be created.
+      const red = ['Required: 19 GB', free, 'Missing: 3 GB', 'Visible', true];
+      assert.deepEqual(seen.Red, red);
+      assert.deepEqual(seen.Kept, red);
+      const green = ['Required: 16 GB', free, 'There is enough space.', 'Collapsed', true];
+      assert.deepEqual(seen.Left, green);
+      assert.deepEqual(seen.Green, green, 'it is counted again after the person comes back');
+      assert.deepEqual(
+        [seen.Here[1], seen.Here[2]],
+        ['Can be made available: 15 GB', 'Missing: 3 GB'],
+      );
+      assert.equal(seen.Trial, false);
+      assert.ok(seen.Words.includes('Videos, 4.7 GB'));
+      // The page of Windows, the older program for it, or one calm sentence.
+      const [first, second] = ['ms-settings:storagesense', 'cleanmgr.exe'];
+      assert.deepEqual(seen.Opened, [first, second, first, second, first]);
+      assert.equal(seen.Boxes.length, 1);
+      assert.ok(arabic[seen.Boxes[0]]);
+      assert.equal(seen.Last, 1);
+      const cannot = 'The replacement of Windows cannot start yet';
+      assert.ok(!seen.End.includes(cannot) && !seen.EndGreen.includes(cannot));
+      assert.ok(seen.EndRed.includes(cannot) && seen.EndRed.includes('Missing: 6 GB'));
+      assert.ok(seen.EndRed.some((text) => text.startsWith('-  When there is enough space')));
+      assert.ok(seen.EndArabic.includes(arabic[cannot]));
+      for (const text of [...seen.Arabic, ...seen.EndArabic]) {
+        assert.doesNotMatch(text, /^[A-Z][a-z]+ [a-z]+ [a-z]+/);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
 
 test('the buttons lead from the choice to a finished package', options, async () => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'uos-window-')));

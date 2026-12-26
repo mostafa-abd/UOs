@@ -13,9 +13,18 @@ Double-click `migration/windows/Move to Universal OS.cmd` in Windows 10 or 11. N
 1. **Files.** It shows the files on every drive with their sizes, also those outside the personal folders, such as a video directly on the Windows drive. You choose for each folder or file whether it is kept or left behind. Everything you do not decide about is kept and listed as undecided.
 2. **Programs.** For each program you choose whether it is transferred, and whether its data is included. The window shows which version you receive and whether the program is expected to be ready, requires one step from you, or cannot be transferred, with the reason. A program without a Linux version is tried with its Windows version, and a possible replacement is named next to it.
 3. **Sign-ins.** You choose one password for the move. It locks everything that gives access to an account. The sign-ins of Edge, Chrome and Brave are saved by a small extension that you add to the browser yourself, for each profile.
-4. **Summary.** It shows every choice, the required and the available space, and the location of the package. It also names the largest folders of your programs, and you can leave them out. What a program can download again is left out at first.
+4. **Summary.** It shows every choice, the required and the available space, and the location of the package. It also names the largest folders of your programs, and you can leave them out. What a program can download again is left out at first. For a real move, it also says whether the Windows drive has enough space for the replacement (see [Space on the Windows drive](#space-on-the-windows-drive)).
 
 Nothing is written until you select "Create the package". Windows is not changed, and nothing is sent anywhere. Programs whose data is copied must be closed first, and the window names them. Every copy is read again and compared with its original. If you stop the process, the incomplete package is removed.
+
+### Space on the Windows drive
+
+The installer makes the Windows partition smaller and places Universal OS behind it. Until you confirm the move, everything that you transfer therefore exists twice. The summary and the last page show the calculation of the installer, in units of 1,000,000,000 bytes:
+
+- **Required:** 12 GB for the system, all files that you keep on the Windows drive, all parts of the programs that you transfer, and 2 percent. At least 16 GB are required. A part of a program that lies in a kept folder counts twice, because it is copied to both places. Parts on another drive count as well.
+- **Can be made available:** the free space and the page and sleep files of Windows, without 2 GB that Windows needs. A package on the Windows drive requires space there too.
+
+If space is missing, the window states how much. It opens the storage page of Windows, where you can delete temporary files, and lists the largest folders, so that you can leave them behind or move them to another drive. Universal OS deletes nothing itself. The space is calculated again when you return to the window. You can create the package before there is enough space, but the replacement cannot start.
 
 ### The package
 

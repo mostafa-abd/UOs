@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const options = { skip: process.platform !== 'win32' && 'needs Windows PowerShell' };
+const helper = fileURLToPath(new URL('helpers/move-space.ps1', import.meta.url));
+
+test('the space for the replacement is counted as the installer counts it', options, () => {
+  const words = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', helper];
+  const run = spawnSync('powershell.exe', words, { encoding: 'utf8' });
+  assert.equal(run.stderr, '');
+  const seen = JSON.parse(run.stdout);
+  assert.equal(seen.Files, '5 False', 'kept files on the drive of Windows, decided or not');
+  assert.equal(seen.InKept, '13 False', 'a part in a kept folder is copied to both places');
+  assert.equal(seen.InLeft, '3 False');
+  assert.equal(seen.Away, '5 False', 'a part on another drive is copied too');
+  assert.equal(seen.AwayOut, '2 False', 'a part on another drive is taken as a whole');
+  assert.equal(seen.NoData, '1 False');
+  assert.equal(seen.NotKept, '0 False');
+  assert.deepEqual([seen.Locked, seen.NoPassword], ['3.5 False', '3 False']);
+  assert.equal(seen.Open, '0 True');
+  // The installer keeps it as a part of C:\Old. Program Files goes with Windows.
+  assert.deepEqual(seen.Between, ['C:\\Old\\Game']);
+  assert.deepEqual(seen.Required, [16, 16, 16.08, 22.2, 73.2]);
+  assert.deepEqual([seen.Available, seen.None], [18, 0]);
+  assert.deepEqual(seen.Fits, { Required: 16, Available: 16, Missing: 0 });
+  assert.deepEqual(seen.ByOne, { Required: 16, Available: 15, Missing: 1 });
+  assert.deepEqual(seen.Real, { Required: 37, Available: 22, Missing: 14 });
+});

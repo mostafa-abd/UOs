@@ -27,6 +27,7 @@ function Find-Thing([string] $MapFile) {
         Personal = @($personal | ForEach-Object { $_.Path })
         Temporary = [pscustomobject]@{ Keep = $false; Decided = $false; Nodes = $temporary.ToArray() }
         Files = $files
+        Internal = @(Get-InternalDrive $system)
     }
 }
 

@@ -14,9 +14,9 @@ function New-Part([string] $Path, [double] $Size, [string] $Kind = 'data', [bool
     [pscustomobject]@{ Kind = $Kind; Stays = $Stays; Path = $Path; Bytes = [long] ($Size * $gb); Locked = $Locked }
 }
 function New-Choice($Sizes, [bool] $Keep = $true, [bool] $Data = $true, $Out = @()) { [pscustomobject]@{ Keep = $Keep; Data = $Data; Sizes = $Sizes; Out = $Out } }
-function Get-Sum($Rows, $Programs, [bool] $Locked = $true, [bool] $WithTemporary = $false) {
+function Get-Sum($Rows, $Programs, [bool] $Locked = $true, [bool] $WithTemporary = $false, $Internal = @()) {
     $temporary = [pscustomobject]@{ Keep = $WithTemporary; Nodes = @(New-Row "$me\AppData\Local\Temp" 7 $null 'temporary') }
-    $sum, $open = Get-ComingBytes $Rows $temporary @() $Programs 'C:' $Locked @()
+    $sum, $open, $script:later = Get-ComingBytes $Rows $temporary @() $Programs 'C:' $Locked @() $Internal
     return "$($sum / $gb) $open"
 }
 
@@ -38,6 +38,8 @@ $result = [ordered]@{
     OtherDrive = Get-Sum @(New-Row 'D:\Games' 9 $true) @(New-Choice @($away))
     InLeft = Get-Sum @(New-Row "$me\AppData" 10 $false 'settings') @(New-Choice @($inside))
     Away = Get-Sum @() @(New-Choice @($inside, $away))
+    Later = (Get-Sum @() @(New-Choice @($inside, $away, (New-Part 'D:\Key' 1 'data' $true $true), (New-Part 'G:\App' 4 'program' $true))) $true $false @('D:', 'F:')), "$($later / $gb)"
+    LaterNoData = (Get-Sum @() @(New-Choice @($program, $away) $true $false) $true $false @('D:')), "$($later / $gb)"
     AwayOut = Get-Sum @() @(New-Choice @($inside, $away) $true $true @($inside.Path, $away.Path))
     NoData = Get-Sum @() @(New-Choice @($program, $inside, $away) $true $false)
     NotKept = Get-Sum @() @(New-Choice @($program, $inside, $away) $false)

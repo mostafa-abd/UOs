@@ -127,6 +127,11 @@ test('every page is there in both languages', options, () => {
   assert.ok(pages['5-summary-en'].includes(gone));
   assert.ok(pages['5-summary-en'].includes('Temporary files of programs  (5.2 GB)'));
   assert.ok(pages['5-summary-en'].some((text) => text.startsWith('C:\\Family trip.mp4')));
+  // What waits on another built-in drive is said, and only when there is something.
+  const later =
+    'Programs on other drives (6.2 GB) are transferred when there is enough space. Their files remain on those drives.';
+  for (const name of ['5-summary-en', '5-space-en', '7-space-en'])
+    assert.ok(pages[name].includes(later), name);
   assert.equal(pages['7-end-en'].filter((text) => text.startsWith('-  ')).length, 4);
   assert.ok(pages['5-summary-en'].includes('Visual Studio Code, 2.6 GB'));
   assert.ok(!pages['4-password-en'].some((text) => text.includes('Developer mode')));
@@ -229,6 +234,7 @@ test(
       assert.equal(seen.Boxes.length, 1);
       assert.ok(arabic[seen.Boxes[0]]);
       assert.equal(seen.Last, 1);
+      assert.ok(!seen.Words.some((text) => text.startsWith('Programs on other drives')));
       const cannot = 'The replacement of Windows cannot start yet';
       assert.ok(!seen.End.includes(cannot) && !seen.EndGreen.includes(cannot));
       assert.ok(seen.EndRed.includes(cannot) && seen.EndRed.includes('Missing: 6 GB'));

@@ -904,13 +904,15 @@ function Update-Fit([long] $Package) {
     if (-not $Live.Fit) { return }
     $system = $State.Found.System
     $extra = @(@($State.SignIns) + @($State.Passwords) | ForEach-Object { $_.File })
-    $sum, $open = Get-ComingBytes $Choice $State.Found.Temporary $Between $State.Found.Programs $system ([bool] $State.Password) $extra
+    $sum, $open, $later = Get-ComingBytes $Choice $State.Found.Temporary $Between $State.Found.Programs $system ([bool] $State.Password) $extra $State.Found.Internal
     $open = $open -or ($Shared -and $Shared.Busy)
     $fit = Get-Fit (Get-RequiredRoom $sum) (Get-AvailableRoom (Get-FreeSpace "$system\") (Get-PageFileBytes $system) $Package)
     $view = $Live.Fit
     $required = Get-FitText $fit.Required
     $view.Need.Text = $(if ($open) { T 'Required so far: {0}. The calculation is still in progress.' $required } else { T 'Required: {0}' $required })
     $view.Free.Text = T 'Can be made available: {0}' (Get-FitText $fit.Available)
+    $view.Later.Visibility = $(if ($later) { 'Visible' } else { 'Collapsed' })
+    $view.Later.Text = T 'Programs on other drives ({0}) are transferred when there is enough space. Their files remain on those drives.' (Get-SizeText $later)
     $color = $(if ($fit.Missing) { 'bad' } elseif ($open) { 'ask' } else { 'good' })
     $view.State.Text = $(if ($fit.Missing) { T 'Missing: {0}' (Get-FitText $fit.Missing) } elseif ($open) { T 'The space has been sufficient so far.' } else { T 'There is enough space.' })
     $view.State.Foreground = Get-Brush $Colors[$color]
@@ -937,7 +939,7 @@ function Get-LargeKept {
         [pscustomobject]@{ Thing = $node; Name = Get-NodeName $node; Path = $node.Path; Bytes = $node.Bytes; Keep = (Get-Decision $node) -ne $false; Settings = $node.Owners.Count -and -not (Test-Refused $node) }
     }
     foreach ($item in $State.Found.Programs) {
-        $away = @($item.Sizes | Where-Object { $_ -and $_.Stays -and ($item.Data -or $_.Kind -ne 'data') })
+        $away = @($item.Sizes | Where-Object { $_ -and $_.Stays -and -not (Test-Later $_ $State.Found.Internal) -and ($item.Data -or $_.Kind -ne 'data') })
         $bytes = 0L
         foreach ($size in $away) { $bytes += $size.Bytes }
         if ($bytes -ge 500MB) { [pscustomobject]@{ Thing = $item; Name = $item.Name; Path = $away[0].Path; Bytes = $bytes; Keep = $item.Keep; Settings = $false } }
@@ -986,6 +988,7 @@ function New-FitCard {
     $isEnd = $State.Page -eq 'End'
     $view = @{ Need = New-Text '' 14 'text' $true (Get-Edge 0 8 0 0); Free = New-Text '' 14; State = New-Text '' 16 'good' $true (Get-Edge 0 2 0 0) }
     $view.Place = New-Text (T 'The package will also require space on this drive. You can choose another drive for it above.') 13 'soft'
+    $view.Later = New-Text '' 13 'soft' $false (Get-Edge 0 4 0 0)
     $view.List = New-Stack
     $view.Count = New-Button (T 'Calculate again') 'Pill' $null { Request-Recount $true; $this.IsEnabled = $false }
     $view.Count.Margin = Get-Edge 8 0 0 0
@@ -1003,7 +1006,7 @@ function New-FitCard {
     $title = $(if ($isEnd -and $Live.Fits -eq $false) { T 'The replacement of Windows cannot start yet' } else { T 'Space on the Windows drive ({0})' (Get-Fixed $State.Found.System) })
     $about = $(if ($isEnd -and $Live.Fits -eq $false) { T 'It cannot start until the missing space is available on the Windows drive ({0}).' (Get-Fixed $State.Found.System) }
         else { T 'Universal OS is installed next to Windows first. Therefore, this drive needs space for the system and for everything that you transfer.' })
-    $view.Card = New-Card (New-Stack 'Vertical' @((New-Text $title 16 'text' $true), (New-Text $about 13 'soft'), $view.Need, $view.Free, $view.State, $view.Place, $view.Help, $view.Large))
+    $view.Card = New-Card (New-Stack 'Vertical' @((New-Text $title 16 'text' $true), (New-Text $about 13 'soft'), $view.Need, $view.Free, $view.State, $view.Later, $view.Place, $view.Help, $view.Large))
     $Live.Fit = $view
     return $view.Card
 }

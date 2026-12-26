@@ -18,6 +18,9 @@ test('the space for the replacement is counted as the installer counts it', opti
   assert.equal(seen.OtherDrive, '2 False', 'a kept folder on another drive changes nothing');
   assert.equal(seen.InLeft, '3 False');
   assert.equal(seen.Away, '5 False', 'a part on another drive is copied too');
+  // D: is built in and waits. G: can be pulled out and counts.
+  assert.deepEqual(seen.Later, ['7 False', '3']);
+  assert.deepEqual(seen.LaterNoData, ['1 False', '0']);
   assert.equal(seen.AwayOut, '2 False', 'a part on another drive is taken as a whole');
   assert.equal(seen.NoData, '1 False');
   assert.equal(seen.NotKept, '0 False');

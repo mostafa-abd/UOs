@@ -15,6 +15,7 @@ import {
   programNow,
   sampleLook,
   sampleRoom,
+  topOf,
   windowsIn,
 } from '../shell/src/data/setup-move.js';
 
@@ -48,13 +49,39 @@ test('everything is kept until somebody says otherwise, and the longest path dec
   choices = choose(choices, `${videos}\\Trip`, true);
   assert.equal(isKept(`${videos}\\TRIP\\a.mp4`, list, choices), true);
   assert.equal(isKept(`${videos}\\Home`, list, choices), false);
-  assert.ok(isMixed(videos, choices));
+  assert.ok(isMixed(videos, list, choices));
   // A new word about the folder counts for all of it.
   choices = choose(choices, videos, true);
   assert.deepEqual(choices, { [videos]: true });
-  assert.ok(!isMixed(videos, choices));
+  assert.ok(!isMixed(videos, list, choices));
   const left = { files: [{ from: videos, keep: false }], programs: [] };
   assert.equal(isKept(`${videos}\\a.mp4`, left, {}), false);
+});
+
+test('a list with thousands of entries inside of kept folders stays short on the page', () => {
+  const data = 'C:\\Users\\Mona\\AppData';
+  const files = [{ from: data, keep: true }];
+  for (let at = 0; at < 5000; at += 1)
+    files.push({ from: `${data}\\Local\\App ${at}\\Cache`, keep: false });
+  files.push({ from: 'C:\\Users\\Mona\\Videos', keep: true });
+  const long = { from: { drive: 'C' }, files };
+  assert.deepEqual(
+    topOf(long).map(({ from }) => nameOf(from)),
+    ['AppData', 'Videos'],
+  );
+  assert.equal(groupsOf(long).flatMap(([, all]) => all).length, 2);
+  assert.ok(isMixed(data, long, {}));
+  assert.ok(!isMixed('C:\\Users\\Mona\\Videos', long, {}));
+  assert.equal(isKept(`${data}\\Local\\app 7\\CACHE\\x`, long, {}), false);
+  assert.equal(isKept(`${data}\\Local\\app 7\\Settings`, long, {}), true);
+  const one = `${data}\\Local\\App 7\\Cache`;
+  assert.equal(isKept(one, long, { [one]: true }), true);
+  // Whoever leaves the folder out has decided about all of it.
+  assert.ok(!isMixed(data, long, { [data]: false }));
+  const before = Date.now();
+  for (let at = 0; at < 300; at += 1) isMixed(`${data}\\Local\\App ${at}`, long, {});
+  for (let at = 0; at < 3000; at += 1) isKept(`${data}\\Local\\App ${at}\\x`, long, {});
+  assert.ok(Date.now() - before < 2000);
 });
 
 test('files are shown by person, and data of programs comes last', () => {

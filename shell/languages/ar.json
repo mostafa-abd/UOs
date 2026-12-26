@@ -9467,6 +9467,7 @@
     "“{}” has files on drive {}, which was not found. They can be transferred later, when that drive is connected.": "يملك «{}» ملفات على محرك الأقراص {}، ولم يُعثر عليه. يمكن نقلها لاحقًا عند توصيل محرك الأقراص هذا.",
     "Required": "المطلوب",
     "Calculating…": "يجري الحساب…",
-    "Available": "المتاح"
+    "Available": "المتاح",
+    "At most {}": "{} على الأكثر"
   }
 }

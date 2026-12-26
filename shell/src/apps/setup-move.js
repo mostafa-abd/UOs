@@ -20,6 +20,7 @@ import {
   sampleInside,
   sampleLook,
   sampleRoom,
+  topOf,
   sampleSizes,
   windowsIn,
 } from '../data/setup-move.js';
@@ -93,7 +94,7 @@ export async function lookAtWindows() {
 }
 
 /** One folder after the other, because all of them are on the same disk. */
-export async function countSizes(paths = list().files.map(({ from }) => from)) {
+export async function countSizes(paths = topOf(list()).map(({ from }) => from)) {
   const mine = round;
   for (const path of paths) {
     if (move.sizes[path] || !path.toLowerCase().startsWith(`${drive().toLowerCase()}:\\`)) continue;
@@ -259,7 +260,7 @@ function fileRow(path, isFolder, depth) {
   const size = move.sizes[path];
   const facts = [
     size ? sizeOf(size.bytes) : '',
-    isMixed(path, move.files) ? 'Only a part of it is kept' : '',
+    isMixed(path, list(), move.files) ? 'Only a part of it is kept' : '',
     size?.closed ? `${size.closed} files can only be opened by Windows` : '',
   ].filter(Boolean);
   const open = isFolder
@@ -291,12 +292,14 @@ const unreadNames = () =>
     : '';
 
 /** Everything that is kept, as far as its size is known. */
-const keptBytes = () =>
-  list().files.reduce(
-    (sum, { from }) =>
-      sum + (isKept(from, list(), move.files) ? (move.sizes[from]?.bytes ?? 0) : 0),
-    0,
+function keptBytes() {
+  const kept = topOf(list()).filter(
+    ({ from }) => isKept(from, list(), move.files) || isMixed(from, list(), move.files),
   );
+  const size = sizeOf(kept.reduce((sum, { from }) => sum + (move.sizes[from]?.bytes ?? 0), 0));
+  // The sizes are those of whole folders. The last page counts exactly.
+  return kept.some(({ from }) => isMixed(from, list(), move.files)) ? `At most ${size}` : size;
+}
 
 export const movePages = {
   files: () => ({
@@ -309,7 +312,7 @@ export const movePages = {
             heading(esc(title)) + group(...files.flatMap(({ from }) => fileRow(from, true, 0))),
         )
         .join('') +
-      group(value('Kept in total', sizeOf(keptBytes()))) +
+      group(value('Kept in total', keptBytes())) +
       (isDamaged() ? damaged + unreadNames() : '') +
       (closedFiles()
         ? '<p class="setting-note">Some files are stored only on the internet, for example in OneDrive, or in a form that only Windows can open. Start Windows, download them there, and then start this installer again. Otherwise they are not moved.</p>'

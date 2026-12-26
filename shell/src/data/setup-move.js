@@ -41,16 +41,40 @@ export const listOf = (looked, number) =>
   (hasPackage(looked, number) ? looked.package.list : null) ??
   windowsIn(looked).find((part) => part.number === number)?.list ?? { files: [], programs: [] };
 
+/** The entries of a list by path. A list can have thousands of them, and every row asks. */
+const known = new WeakMap();
+function entriesOf(list) {
+  if (!known.has(list))
+    known.set(list, new Map(list.files.map(({ from, keep }) => [lower(from), keep !== false])));
+  return known.get(list);
+}
+
+/** "c:\\users\\mona", "c:\\users" and "c:" */
+function upFrom(path) {
+  const names = lower(path).split('\\');
+  return names.map((_, at) => names.slice(0, names.length - at).join('\\'));
+}
+
 /** Whether a path is kept. The longest path that somebody chose decides. */
 export function isKept(path, list, choices) {
-  let best = { length: -1, keep: true };
-  for (const [from, keep] of [
-    ...list.files.map((file) => [file.from, file.keep !== false]),
-    ...Object.entries(choices),
-  ])
-    if ((lower(from) === lower(path) || isInside(path, from)) && from.length >= best.length)
-      best = { length: from.length, keep };
-  return best.keep;
+  const mine = new Map(Object.entries(choices).map(([from, keep]) => [lower(from), keep]));
+  const entries = entriesOf(list);
+  for (const place of upFrom(path)) {
+    const keep = mine.get(place) ?? entries.get(place);
+    if (keep !== undefined) return keep;
+  }
+  return true;
+}
+
+/** The entries that lie in no other one. Those inside are found where their folder is opened. */
+export function topOf(list) {
+  const entries = entriesOf(list);
+  return list.files.filter(
+    ({ from }) =>
+      !upFrom(from)
+        .slice(1)
+        .some((place) => entries.has(place)),
+  );
 }
 
 /** A choice about a folder counts for everything in it, so older ones about its parts go. */
@@ -60,17 +84,22 @@ export const choose = (choices, path, keep) => ({
 });
 
 /** Only a part of a folder stays. */
-export const isMixed = (path, choices) =>
-  Object.entries(choices).some(
-    ([from, keep]) => isInside(from, path) && keep !== (choices[path] ?? true),
-  );
+export function isMixed(path, list, choices) {
+  const keep = isKept(path, list, choices);
+  const inside = `${lower(path)}\\`;
+  const mine = new Map(Object.entries(choices).map(([from, other]) => [lower(from), other]));
+  for (const all of [mine, entriesOf(list)])
+    for (const [from, other] of all)
+      if (from.startsWith(inside) && (mine.get(from) ?? other) !== keep) return true;
+  return false;
+}
 
 /** The files in groups for the page: each person, the drive, and what belongs to programs. */
 export function groupsOf(list) {
   const drive = list.from?.drive ?? 'C';
   const groups = new Map();
   const add = (title, file) => groups.set(title, [...(groups.get(title) ?? []), file]);
-  for (const file of list.files) {
+  for (const file of topOf(list)) {
     const [letter, first, person, third] = file.from.split('\\');
     const isPerson = lower(first ?? '') === 'users' && person;
     if (lower(letter) !== `${lower(drive)}:`) add('Other drives', file);

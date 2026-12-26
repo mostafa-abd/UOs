@@ -183,6 +183,10 @@ test('every program has the fields the scanner needs', () => {
     if (['alternative', 'none'].includes(entry.way)) assert.ok(entry.reason, entry.id);
     if (entry.way === 'wine') assert.ok(entry.target === entry.name && !entry.reason, entry.id);
     else assert.equal(entry.offer, undefined, entry.id);
+    // What reports speak against is never called ready.
+    if (entry.doubt) assert.ok(entry.way === 'wine' && entry.source, entry.id);
+    if (/does not work|cannot be loaded|closes soon|Bronze/.test(entry.note))
+      assert.ok(entry.doubt, entry.id);
     if (entry.found) assert.match(entry.found, /^%USERPROFILE%\\\S/, entry.id);
     assert.ok(entry.signIn === undefined || map.signIns[entry.signIn], entry.id);
     if (entry.source) assert.ok(new URL(entry.source).protocol === 'https:', entry.id);

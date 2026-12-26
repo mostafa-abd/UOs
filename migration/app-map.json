@@ -56,7 +56,7 @@
         }
       ],
       "signIn": "again",
-      "dataNote": "Bookmarks, history and the data of websites are transferred from the first profile. Windows locks passwords and sign-ins. \"Move to Universal OS\" takes the sign-ins with an extension that you add to the browser. For passwords, use synchronisation.",
+      "dataNote": "Bookmarks, history and the data of websites are transferred from every profile. \"Move to Universal OS\" takes the sign-ins with an extension that you add to the browser, and the passwords with the export of the browser itself.",
       "dataSource": "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md",
       "signInNote": "Save the sign-ins of this browser with the extension, or sign in again."
     },
@@ -119,7 +119,7 @@
         }
       ],
       "signIn": "again",
-      "dataNote": "Bookmarks, history and the data of websites are transferred from the first profile. Windows locks passwords and sign-ins. \"Move to Universal OS\" takes the sign-ins with an extension that you add to the browser. For passwords, use synchronisation.",
+      "dataNote": "Bookmarks, history and the data of websites are transferred from every profile. \"Move to Universal OS\" takes the sign-ins with an extension that you add to the browser, and the passwords with the export of the browser itself.",
       "dataSource": null,
       "signInNote": "Save the sign-ins of this browser with the extension, or sign in again."
     },
@@ -161,7 +161,7 @@
         }
       ],
       "signIn": "again",
-      "dataNote": "Bookmarks, history and the data of websites are transferred from the first profile. Windows locks passwords and sign-ins. \"Move to Universal OS\" takes the sign-ins with an extension that you add to the browser. For passwords, use synchronisation.",
+      "dataNote": "Bookmarks, history and the data of websites are transferred from every profile. \"Move to Universal OS\" takes the sign-ins with an extension that you add to the browser, and the passwords with the export of the browser itself.",
       "dataSource": null,
       "signInNote": "Save the sign-ins of this browser with the extension, or sign in again."
     },
@@ -575,7 +575,7 @@
       ],
       "signIn": "again",
       "signInNote": "GitHub CLI can hand over its sign-in. You decide about this on the page \"Sign-ins\".",
-      "dataNote": "Settings and aliases are transferred. The sign-in is not.",
+      "dataNote": "Settings and aliases are transferred. \"Move to Universal OS\" can transfer the sign-in as well, if you agree.",
       "dataSource": "https://cli.github.com/manual/gh_help_environment"
     },
     {
@@ -1329,6 +1329,7 @@
       "tested": false,
       "evidence": "winehq",
       "source": "https://appdb.winehq.org/objectManager.php?sClass=version&iId=31215",
+      "doubt": true,
       "data": [
         {
           "from": "%LOCALAPPDATA%\\Ubisoft Game Launcher",
@@ -1956,6 +1957,7 @@
       "tested": false,
       "evidence": "winehq",
       "source": "https://www.winehq.org/pipermail/wine-bugs/2020-April/533960.html",
+      "doubt": true,
       "signIn": "none",
       "offer": "CPU-X"
     },
@@ -1969,6 +1971,7 @@
       "tested": false,
       "evidence": "winehq",
       "source": "https://www.winehq.org/pipermail/wine-bugs/2022-May/574281.html",
+      "doubt": true,
       "data": [
         {
           "from": "%APPDATA%\\PotPlayerMini64",
@@ -2136,6 +2139,7 @@
       "tested": false,
       "evidence": "winehq",
       "source": "https://appdb.winehq.org/objectManager.php?sClass=version&iId=28855",
+      "doubt": true,
       "signIn": "again"
     },
     {

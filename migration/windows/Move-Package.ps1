@@ -22,6 +22,7 @@ function Get-Expectation($Item, $Choices) {
         if ($Item.Store) { return 'no', 'Programs of the Microsoft Store run only in Windows.' }
         if (-not $Item.Copied) { return 'ask', 'Its Windows version must be installed again. This has not been tested on Universal OS yet.' }
         if ($way -eq 'unknown') { return 'ask', 'This program is not known yet. Its Windows version will be tried, which has not been done on Universal OS yet.' }
+        if ($Item.Doubt) { return 'ask', 'Some reports say that its Windows version does not work well on Linux. It will still be tried.' }
         if ($Item.Evidence -eq 'none') { return 'ask', 'Its Windows version will be tried, which has not been done on Universal OS yet.' }
     }
     if ($signIn -eq 'none') {
@@ -114,7 +115,7 @@ function Get-MoveProgram($Map) {
         $items[$id] = [pscustomobject]@{
             Id = $id; Name = $bundle.Name; Version = $bundle.Version; Way = $bundle.Way; Target = $bundle.Target
             Offer = Get-RuleText $rule 'offer'; Reason = Get-RuleText $rule 'reason'
-            Evidence = Get-RuleText $rule 'evidence'; Store = $known.Program.Kind -eq 'store'
+            Evidence = Get-RuleText $rule 'evidence'; Doubt = [bool] (Get-RuleText $rule 'doubt'); Store = $known.Program.Kind -eq 'store'
             SignIn = $signIn; SignInNote = Get-RuleText $rule 'signInNote'; Bundle = $bundle; Copied = [bool] $bundle.Folder
             Folders = @($bundle.InstallFolder | Where-Object { $_ })
             Profiles = @(if ($SignInBrowsers -contains $id) { Get-BrowserProfile $rule })

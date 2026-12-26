@@ -56,7 +56,7 @@ $programs = @(foreach ($id in 'edge', 'chrome', 'telegram', 'vscode', 'github-cl
         Id = $id; Name = $rule.name; Version = '1'; Way = $rule.way; Target = "$($rule.target)"
         SignIn = $(if ($rule.PSObject.Properties['signIn']) { $rule.signIn } else { 'unknown' })
         SignInNote = Get-RuleText $rule 'signInNote'; Offer = Get-RuleText $rule 'offer'; Reason = Get-RuleText $rule 'reason'
-        Evidence = $rule.evidence; Store = $false; Out = @()
+        Evidence = $rule.evidence; Doubt = [bool] (Get-RuleText $rule 'doubt'); Store = $false; Out = @()
         Profiles = @(if ($id -eq 'edge') { New-Profile 'Default' 'Default' } elseif ($id -eq 'chrome') { New-Profile 'Default' 'Home'; New-Profile 'Profile 1' 'Work' })
         Bundle = [pscustomobject]@{ Data = $data; Folder = $null; InstallFolder = $null; Registry = @() }; Copied = $id -ne 'office'; Folders = @(); Keep = $id -ne 'office'; Data = $true; Decided = $true
         Sizes = @(New-Size "$me\AppData\Roaming\$id" $(if ($id -eq 'telegram') { 980MB } else { 12MB }) ($id -eq 'telegram'))

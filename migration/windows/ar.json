@@ -50,6 +50,7 @@
   "{0} folders could not be opened.": "عدد المجلدات التي تعذّر فتحها: {0}.",
   "This folder contains more files. Your choice for the folder applies to them.": "يحتوي هذا المجلد على ملفات أخرى. ينطبق عليها اختيارك للمجلد.",
   "This folder is empty.": "هذا المجلد فارغ.",
+  "Some reports say that its Windows version does not work well on Linux. It will still be tried.": "تفيد بعض التقارير بأن نسخة ويندوز منه لا تعمل جيدًا على لينكس. ستُجرَّب مع ذلك.",
   "Desktop": "سطح المكتب",
   "Documents": "المستندات",
   "Downloads": "التنزيلات",

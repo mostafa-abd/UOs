@@ -5,6 +5,7 @@ import {
   answerTo,
   boxName,
   draftFromLink,
+  filesAfterSave,
   forwardOf,
   goodLink,
   initialsOf,
@@ -123,4 +124,15 @@ test('the samples answer like the computer does', async () => {
   assert.equal((await askSamples('list', { box: 'drafts' })).count, 0);
   assert.equal((await askSamples('list', { box: 'sent' })).items[0].to[0].address, 'a@b.example');
   await assert.rejects(askSamples('add'));
+});
+
+test('a file that was taken out while the draft was saved does not come back', () => {
+  const [a, b, c] = ['a', 'b', 'c'].map((name) => ({ name }));
+  const now = [
+    { name: 'a', uid: 7 },
+    { name: 'b', uid: 7 },
+  ];
+  assert.deepEqual(filesAfterSave([a, b], [a, b], now), now);
+  assert.deepEqual(filesAfterSave([b, c], [a, b], now), [now[1], c]);
+  assert.deepEqual(filesAfterSave([b], [a, b], [now[1]]), [now[1]]);
 });

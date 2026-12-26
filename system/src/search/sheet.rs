@@ -24,8 +24,10 @@ pub fn add(sheet: &str, strings: &[String], text: &mut String) {
         if !(tag == "c" || tag.starts_with("c ")) || tag.ends_with('/') {
             continue;
         }
+        // The end of the cell is only looked for behind its tag. In a damaged file it can stand in it.
+        rest = &rest[end + 1..];
         let Some(close) = rest.find("</c>") else { return };
-        let body = &rest[end + 1..close];
+        let body = &rest[..close];
         let value = ["<v>", "<t>"].iter().find_map(|open| body.split_once(open)).and_then(|(_, value)| value.split('<').next()).unwrap_or_default();
         if tag.contains(" t=\"s\"") {
             text.push_str(value.parse::<usize>().ok().and_then(|number| strings.get(number)).map_or("", String::as_str));
@@ -53,5 +55,26 @@ mod tests {
         assert_eq!(text, "Name\tIn it\t\nGiraffe\t12\t\t\n");
         add("<c", &words, &mut text);
         add("<c>broken", &words, &mut text);
+    }
+
+    #[test]
+    fn a_damaged_sheet_is_read_as_far_as_it_goes() {
+        let read = |sheet: &str| {
+            let mut text = String::new();
+            add(sheet, &["word".into()], &mut text);
+            text
+        };
+        assert_eq!(read("<row><c </c></row>"), "");
+        assert_eq!(read("<row><c </c><v>1</v></c><c><v>2</v></c></row>"), "1\t2\t\n");
+        let good = "<row><c r=\"A1\" t=\"s\"><v>0</v></c><c><v>مرحبا</v></c></row>";
+        assert_eq!(read(good), "word\tمرحبا\t\n");
+        // Cut at any letter, and with any part of it missing.
+        let places: Vec<usize> = good.char_indices().map(|(at, _)| at).collect();
+        for (number, from) in places.iter().enumerate() {
+            read(&good[..*from]);
+            for to in &places[number..] {
+                read(&format!("{}{}", &good[..*from], &good[*to..]));
+            }
+        }
     }
 }

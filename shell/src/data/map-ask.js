@@ -104,7 +104,7 @@ export function stepText({ maneuver: { type, modifier, exit }, name, ref }) {
   if (type === 'merge') return `Join${road ? ` ${road}` : ' the road'}`;
   if (type === 'on ramp') return `Take the ramp${onto}`;
   if (type === 'off ramp') return `Take the exit${onto}`;
-  if (type === 'new name') return `Go on${onto}`;
+  if (type === 'new name') return `Proceed${onto}`;
   return `${TURNS[modifier] ?? 'Proceed'}${onto}`;
 }
 

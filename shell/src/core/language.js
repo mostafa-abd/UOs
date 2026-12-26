@@ -99,6 +99,11 @@ export function makeDictionary(id, words) {
       const found = look(text.slice(0, -1));
       return found && `${found}…`;
     }
+    // "Videos › Screen Recordings": the way to a folder. What the person has named stays.
+    if (text.includes(' › ') && !text.includes(' · ')) {
+      const steps = text.split(' › ');
+      return look(steps[0]) && steps.map((step) => look(step) ?? step).join(' › ');
+    }
     if (!text.includes(' · ')) return null;
     const parts = text.split(' · ');
     const news = parts.map((part) => look(part) ?? part);

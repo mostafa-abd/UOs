@@ -5120,6 +5120,7 @@
     "Screen lock": "قفل الشاشة",
     "Screen reader": "قارئ الشاشة",
     "Screen recording": "تسجيل الشاشة",
+    "Screen Recordings": "تسجيلات الشاشة",
     "Screen recordings": "تسجيلات الشاشة",
     "Screen saver": "شاشة التوقف",
     "Screen shared": "الشاشة مشتركة",
@@ -7730,6 +7731,7 @@
     "Voice Recorder is recording": "«مسجّل الصوت» يسجّل الآن",
     "Voice Recorder: move to Trash": "مسجّل الصوت: نقل إلى المهملات",
     "Voice Recorder: record or stop": "مسجّل الصوت: تسجيل أو إيقاف",
+    "Voice Recordings": "التسجيلات الصوتية",
     "Voice recordings": "التسجيلات الصوتية",
     "Voice, video and text for groups": "صوت وفيديو ونص للمجموعات",
     "Voices": "الأصوات",
@@ -9242,6 +9244,8 @@
     "Only allow this if it is your device.": "لا تسمح بذلك إلا إذا كان الجهاز لك.",
     "Enter the code of the device. It is in its manual, and often it is 0000 or 1234.": "أدخل رمز الجهاز. تجده في دليل الاستخدام، وكثيرًا ما يكون 0000 أو 1234.",
     "Connect a device": "توصيل جهاز",
-    "Connect “{}”?": "هل تريد توصيل «{}»؟"
+    "Connect “{}”?": "هل تريد توصيل «{}»؟",
+    "5 seconds": "5 ثوانٍ",
+    "10 seconds": "10 ثوانٍ"
   }
 }

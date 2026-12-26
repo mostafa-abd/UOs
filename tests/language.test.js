@@ -38,6 +38,8 @@ test('a text is found whole, with holes, and in parts', () => {
   assert.equal(look('3 min left'), 'بقي 3 min');
   assert.equal(look('Open · 12 KB'), 'فتح · 12 KB');
   assert.equal(look('12 KB · 13 KB'), null);
+  assert.equal(look('Files › Open › Mona'), 'الملفات › فتح › Mona');
+  assert.equal(look('Mona › Open'), null);
   assert.equal(look('Needs 1.5 GB of space'), 'يحتاج إلى 1.5 غ.ب');
   assert.equal(look('Done. Start it again.'), 'تم. أعد تشغيله.');
   assert.equal(look('Done. Files'), 'تم. Files');

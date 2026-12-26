@@ -50,6 +50,9 @@ test('an Arabic text has the same places for names and sizes', () => {
   assert.equal(new Set(names).size, names.length);
   // One word for a password everywhere: the one that Universal OS uses.
   assert.doesNotMatch(JSON.stringify(arabic) + read('extension/ar.js'), /مرور/);
+  // To keep something is not to save it.
+  for (const [text, words] of Object.entries(arabic))
+    if (/\b(keep|kept)\b/i.test(text)) assert.doesNotMatch(words, /حفظ/, text);
   const places = (text) => find(text, /(\{\d\})/g).toSorted();
   for (const [text, words] of Object.entries(arabic)) {
     assert.deepEqual(places(words), places(text), text);

@@ -18,7 +18,7 @@ export default {
   'Some websites end your sign-in when the browser is closed. To prevent this, open the settings of this browser, go to “When Edge starts” and choose “Open tabs from the previous session”.':
     'تُنهي بعض المواقع تسجيل دخولك عند إغلاق المتصفح. لتجنّب ذلك، افتح إعدادات هذا المتصفح، وانتقل إلى «عند بدء تشغيل Edge»، ثم اختر «فتح علامات التبويب من الجلسة السابقة».',
   'Remove this extension now, because it is no longer needed. You can also turn off “Developer mode” again. Then return to the window “Bring Your Things” and select “It Is Done”.':
-    'أزِل هذه الإضافة الآن، لأنه لم تعد هناك حاجة إليها. ويمكنك أيضًا إيقاف «وضع مطور البرامج» من جديد. ثم ارجع إلى نافذة «Bring Your Things» وحدّد «It Is Done».',
+    'أزِل هذه الإضافة الآن، لأنه لم تعد هناك حاجة إليها. ويمكنك أيضًا إيقاف «وضع مطور البرامج» من جديد. ثم ارجع إلى نافذة «نقل أشيائك» وحدّد «تم الانتهاء».',
   'Remove this extension': 'إزالة هذه الإضافة',
   'Profile: {name}': 'الملف الشخصي: {name}',
   'Websites with all their sign-ins: {count}': 'المواقع التي اكتملت تسجيلات الدخول إليها: {count}',

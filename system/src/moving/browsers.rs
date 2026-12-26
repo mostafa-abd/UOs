@@ -435,7 +435,7 @@ fn on_password_page<T>(pipe: &mut Pipe, work: impl FnOnce(&mut Pipe, &str) -> An
         }
         ready
     });
-    let done = if is_ready { work(pipe, &target) } else { Err("The password manager of the browser did not answer".into()) };
+    let done = if is_ready { work(pipe, &target) } else { Err("The password manager of the browser did not respond".into()) };
     let _ = pipe.ask("Target.closeTarget", json!({ "targetId": target }));
     done
 }
@@ -444,7 +444,7 @@ fn on_password_page<T>(pipe: &mut Pipe, work: impl FnOnce(&mut Pipe, &str) -> An
 /// it would not notice that one is there already.
 fn count_passwords(pipe: &mut Pipe, target: &str) -> Answer<usize> {
     let count = pipe.run_in(target, "chrome.passwordsPrivate.getSavedPasswordList().then((all) => all.length)", 60)?;
-    count.as_u64().map(|count| count as usize).ok_or_else(|| "The password manager of the browser did not answer".into())
+    count.as_u64().map(|count| count as usize).ok_or_else(|| "The password manager of the browser did not respond".into())
 }
 
 /// Adds passwords through the page of the browser for them, as if the person had typed each one there.

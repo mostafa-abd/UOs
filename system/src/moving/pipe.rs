@@ -18,7 +18,7 @@ pub struct Pipe {
     last: u64,
 }
 
-pub const SILENT: &str = "The browser did not answer";
+pub const SILENT: &str = "The browser did not respond";
 
 fn pipe() -> std::io::Result<(OwnedFd, OwnedFd)> {
     let mut ends = [0; 2];

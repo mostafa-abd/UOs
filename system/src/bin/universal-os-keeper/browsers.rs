@@ -260,7 +260,7 @@ fn install(maker: &Maker) -> Answer<()> {
     // What it needs from Debian is known already, unless the computer is new.
     update::look(Server::Debian);
     if !update::look(maker.server) {
-        return Err(format!("The server of {} did not answer, or it could not be trusted", maker.name));
+        return Err(format!("The server of {} did not respond, or it could not be trusted", maker.name));
     }
     if let Some((file, content)) = maker.settings {
         fs::write(file, content).map_err(|error| error.to_string())?;
@@ -271,7 +271,7 @@ fn install(maker: &Maker) -> Answer<()> {
 fn install_tool(name: &str, packages: &[&str]) -> Answer<()> {
     note(json!({ "step": "check" }));
     if !update::look(Server::Debian) {
-        return Err("The server of Debian did not answer, or it could not be trusted".into());
+        return Err("The server of Debian did not respond, or it could not be trusted".into());
     }
     install_packages(name, packages, &update::options(&[Server::Debian])?)
 }

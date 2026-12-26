@@ -43,11 +43,22 @@
           "from": "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Favicons",
           "to": "~/.config/google-chrome/Default/Favicons",
           "what": "Site icons"
+        },
+        {
+          "from": "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Local Storage",
+          "to": "~/.config/google-chrome/Default/Local Storage",
+          "what": "What websites keep on this computer"
+        },
+        {
+          "from": "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\IndexedDB",
+          "to": "~/.config/google-chrome/Default/IndexedDB",
+          "what": "Data of websites"
         }
       ],
       "signIn": "again",
-      "dataNote": "Bookmarks and history of the first profile come along. Passwords, cookies and logins are locked to Windows, so use sync or export the passwords to a file first.",
-      "dataSource": "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md"
+      "dataNote": "Bookmarks, history and the data of websites come along from the first profile. Windows locks passwords and sign-ins. \"Move to Universal OS\" takes the sign-ins with an extension that you add to the browser. For passwords, use sync.",
+      "dataSource": "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md",
+      "signInNote": "Save the sign-ins of this browser with the extension, or sign in again."
     },
     {
       "id": "firefox",
@@ -95,11 +106,22 @@
           "from": "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\Favicons",
           "to": "~/.config/microsoft-edge/Default/Favicons",
           "what": "Site icons"
+        },
+        {
+          "from": "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\Local Storage",
+          "to": "~/.config/microsoft-edge/Default/Local Storage",
+          "what": "What websites keep on this computer"
+        },
+        {
+          "from": "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\IndexedDB",
+          "to": "~/.config/microsoft-edge/Default/IndexedDB",
+          "what": "Data of websites"
         }
       ],
       "signIn": "again",
-      "dataNote": "Bookmarks and history of the first profile come along. Passwords, cookies and logins are locked to Windows, so use sync or export the passwords to a file first.",
-      "dataSource": null
+      "dataNote": "Bookmarks, history and the data of websites come along from the first profile. Windows locks passwords and sign-ins. \"Move to Universal OS\" takes the sign-ins with an extension that you add to the browser. For passwords, use sync.",
+      "dataSource": null,
+      "signInNote": "Save the sign-ins of this browser with the extension, or sign in again."
     },
     {
       "id": "brave",
@@ -126,11 +148,22 @@
           "from": "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\Default\\Favicons",
           "to": "~/.config/BraveSoftware/Brave-Browser/Default/Favicons",
           "what": "Site icons"
+        },
+        {
+          "from": "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\Default\\Local Storage",
+          "to": "~/.config/BraveSoftware/Brave-Browser/Default/Local Storage",
+          "what": "What websites keep on this computer"
+        },
+        {
+          "from": "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\Default\\IndexedDB",
+          "to": "~/.config/BraveSoftware/Brave-Browser/Default/IndexedDB",
+          "what": "Data of websites"
         }
       ],
       "signIn": "again",
-      "dataNote": "Bookmarks and history of the first profile come along. Passwords, cookies and logins are locked to Windows, so use sync or export the passwords to a file first.",
-      "dataSource": null
+      "dataNote": "Bookmarks, history and the data of websites come along from the first profile. Windows locks passwords and sign-ins. \"Move to Universal OS\" takes the sign-ins with an extension that you add to the browser. For passwords, use sync.",
+      "dataSource": null,
+      "signInNote": "Save the sign-ins of this browser with the extension, or sign in again."
     },
     {
       "id": "opera",

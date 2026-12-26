@@ -227,7 +227,10 @@ function Get-KnownData($Rule) {
     foreach ($place in $Rule.data) {
         $path = [Environment]::ExpandEnvironmentVariables($place.from)
         if (Test-Path -LiteralPath $path) {
-            [pscustomobject]@{ Path = $path; From = $place.from; To = $place.to; What = $place.what; Guess = $false }
+            [pscustomobject]@{
+                Path = $path; From = $place.from; To = $place.to; What = $place.what; Guess = $false
+                Secret = [bool] $place.PSObject.Properties['secret']  # it opens an account
+            }
         }
     }
 }

@@ -9,6 +9,15 @@ $Caches = 'Cache', 'Code Cache', 'GPUCache', 'CachedData', 'CachedExtensionVSIXs
     'GrShaderCache', 'DawnCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'Crashpad', 'Crash Reports',
     'cache2', 'startupCache'
 
+# Files that open an account. "Move to Universal OS" never copies them.
+$SignInFiles = 'Cookies', 'Cookies-journal', 'Login Data', 'Login Data-journal', 'Login Data For Account',
+    'Login Data For Account-journal', 'Web Data', 'Web Data-journal', 'Local State', 'Session Storage',
+    'cookies.sqlite', 'cookies.sqlite-wal', 'cookies.sqlite-shm', 'key3.db', 'key4.db', 'logins.json',
+    'logins-backup.json', 'signons.sqlite', 'signedInUser.json', 'sessionstore.jsonlz4', 'sessionstore-backups',
+    '.credentials.json', 'credentials.json', 'oauth_creds.json', 'auth.json', 'plugin-secrets.json',
+    '.git-credentials', '.netrc', '_netrc', '.npmrc', '.pypirc', 'sitemanager.xml', 'recentservers.xml',
+    'id_rsa', 'id_ecdsa', 'id_ed25519', 'id_dsa', '.ssh', '.gnupg', 'tdata'
+
 # --- What belongs to a program ------------------------------------------------
 
 function Get-PlainName([string] $Name) {
@@ -127,11 +136,21 @@ function Get-Bundle($Known, [string[]] $Services) {
 
 # --- Copying ------------------------------------------------------------------
 
+# OneDrive marks its files like links too. A file with a size is never one.
+function Test-Link($Entry) {
+    if (-not ([int] $Entry.Attributes -band $Link)) { return $false }
+    if ($Entry -isnot [IO.DirectoryInfo] -and $Entry.Length -gt 0) { return $false }
+    $item = Get-Item -LiteralPath $Entry.FullName -Force -ErrorAction SilentlyContinue
+    return $null -eq $item -or [bool] $item.LinkType
+}
+
+function New-LeftOut([string] $From, [string] $Why) { [pscustomobject]@{ From = $From; Why = $Why } }
+
 # Every file under a path, without opening any. Says what it leaves out.
-function Get-FileList([string] $Path, [bool] $WithCaches) {
+function Get-FileList([string] $Path, [bool] $WithCaches, [bool] $WithoutSignIns) {
     $result = [pscustomobject]@{
         Files = New-Object Collections.Generic.List[object]; Bytes = 0L
-        LeftOut = New-Object Collections.Generic.List[string]; Caches = 0
+        LeftOut = New-Object Collections.Generic.List[object]; Caches = 0
     }
     if (Test-Path -LiteralPath $Path -PathType Leaf) {
         $file = New-Object IO.FileInfo ($LongPath + $Path)
@@ -147,8 +166,11 @@ function Get-FileList([string] $Path, [bool] $WithCaches) {
             foreach ($entry in (New-Object IO.DirectoryInfo $current).EnumerateFileSystemInfos()) {
                 $bits = [int] $entry.Attributes
                 $name = $entry.FullName.Substring($LongPath.Length)
-                if ($bits -band $OnlineOnly) { $result.LeftOut.Add("$name (only online)") }
-                elseif ($bits -band $Link) { $result.LeftOut.Add("$name (a link)") }
+                if ($bits -band $OnlineOnly) { $result.LeftOut.Add((New-LeftOut $name 'only online')) }
+                elseif (Test-Link $entry) { $result.LeftOut.Add((New-LeftOut $name 'a link')) }
+                elseif ($WithoutSignIns -and $SignInFiles -contains $entry.Name) {
+                    $result.LeftOut.Add((New-LeftOut $name 'opens an account'))
+                }
                 elseif ($entry -is [IO.DirectoryInfo]) {
                     if (-not $WithCaches -and $Caches -contains $entry.Name) { $result.Caches++ } else { $queue.Push($entry.FullName) }
                 } else {
@@ -156,7 +178,7 @@ function Get-FileList([string] $Path, [bool] $WithCaches) {
                     $result.Bytes += $entry.Length
                 }
             }
-        } catch { $result.LeftOut.Add("$($current.Substring($LongPath.Length)) (could not be read)") }
+        } catch { $result.LeftOut.Add((New-LeftOut $current.Substring($LongPath.Length) 'could not be read')) }
     }
     return $result
 }
@@ -173,13 +195,15 @@ function Get-Hash([string] $Path) {
     try { return Get-StreamHash $stream } finally { $stream.Dispose() }
 }
 
-function Copy-Tree([string] $From, $Files, [string] $Folder, [string] $Inside, $Sums) {
-    $failed = New-Object Collections.Generic.List[string]
+# $Each is called before every file. What it throws ends the copy.
+function Copy-Tree([string] $From, $Files, [string] $Folder, [string] $Inside, $Sums, [scriptblock] $Each) {
+    $failed = New-Object Collections.Generic.List[object]
     $isFile = Test-Path -LiteralPath $From -PathType Leaf
     foreach ($file in $Files) {
         $plain = $file.FullName.Substring($LongPath.Length)
         $relative = $(if ($isFile) { $file.Name } else { $plain.Substring($From.TrimEnd('\').Length + 1) })
         $target = "$LongPath$Folder\$Inside\$relative"
+        if ($Each) { & $Each $plain $file.Length }
         try {
             [void] [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
             $before = Get-Hash $file.FullName
@@ -189,17 +213,21 @@ function Copy-Tree([string] $From, $Files, [string] $Folder, [string] $Inside, $
             $Sums.Add("$before  $name")
         } catch {
             if ([IO.File]::Exists($target)) { [IO.File]::Delete($target) }
-            $failed.Add("$plain ($($_.Exception.GetBaseException().Message))")
+            $failed.Add((New-LeftOut $plain $_.Exception.GetBaseException().Message))
         }
     }
     return , $failed
 }
 
-function Get-RunningName($Bundle) {
+function Get-RunningProcess {
+    Get-Process | ForEach-Object { [pscustomobject]@{ Name = $_.ProcessName; Path = $_.Path } } | Where-Object { $_.Path }
+}
+
+# $Processes comes from Get-RunningProcess, which is slow.
+function Get-RunningName($Bundle, $Processes) {
     if (-not $Bundle.InstallFolder) { return }
     # A single settings file is safe to copy while the program runs.
     $folders = @($Bundle.Data | Where-Object { Test-Path -LiteralPath $_.Path -PathType Container })
     if (-not $Bundle.Folder -and -not $folders.Count) { return }
-    Get-Process | Where-Object { $_.Path -and (Test-Inside $_.Path $Bundle.InstallFolder) } |
-        ForEach-Object { $_.ProcessName } | Sort-Object -Unique
+    $Processes | Where-Object { Test-Inside $_.Path $Bundle.InstallFolder } | ForEach-Object { $_.Name } | Sort-Object -Unique
 }

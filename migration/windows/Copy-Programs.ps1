@@ -53,6 +53,8 @@ foreach ($part in 'Common.ps1', 'Programs.ps1') { . (Join-Path $PSScriptRoot $pa
 
 # --- Copying ------------------------------------------------------------------
 
+function Format-LeftOut($List) { foreach ($one in $List) { "$($one.From) ($($one.Why))" } }
+
 function Copy-Bundle($Bundle, [string] $Folder, $Sums) {
     $parts = New-Object Collections.Generic.List[object]
     $places = @($Bundle.Data)
@@ -74,7 +76,7 @@ function Copy-Bundle($Bundle, [string] $Folder, $Sums) {
             path = $inside.Replace('\', '/')
             from = $place.From; windowsPath = $place.Path; to = $place.To; file = $isFile
             files = $found.Files.Count - $failed.Count; bytes = $found.Bytes
-            cachesLeftOut = $found.Caches; leftOut = @($found.LeftOut); failed = @($failed)
+            cachesLeftOut = $found.Caches; leftOut = @(Format-LeftOut $found.LeftOut); failed = @(Format-LeftOut $failed)
         })
     }
     $number = 0
@@ -133,8 +135,9 @@ $folder = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPat
 if ((Test-Path -LiteralPath $folder) -and (Get-ChildItem -LiteralPath $folder -Force | Select-Object -First 1)) {
     throw "The folder is not empty. Choose a new one: $folder"
 }
+$processes = @(Get-RunningProcess)
 $running = @(foreach ($bundle in $bundles) {
-    $names = @(Get-RunningName $bundle)
+    $names = @(Get-RunningName $bundle $processes)
     if ($names.Count) { "$($bundle.Name) ($($names -join ', '))" }
 })
 if ($running.Count) { throw "Close these programs first, or their data may be copied half written: $($running -join '; ')" }

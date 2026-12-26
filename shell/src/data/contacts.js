@@ -121,6 +121,20 @@ export function movedPerson(person, book) {
   };
 }
 
+/**
+ * Takes merged cards apart again. `before` and `merged` are the lists of that moment. Everybody who was
+ * added or changed since then stays. A card that was deleted on a server comes back as a new one.
+ */
+export function apart(list, before, merged) {
+  const kept = new Map(merged.map((one) => [one.id, one]));
+  const touched = before.filter((one) => kept.get(one.id) !== one);
+  const ids = new Set(touched.map(({ id }) => id));
+  return [
+    ...list.filter(({ id }) => !ids.has(id)),
+    ...touched.map((one) => (one.book && !kept.has(one.id) ? movedPerson(one, one.book) : one)),
+  ];
+}
+
 const accountOf = (book) => books.find((one) => one.book === book)?.account;
 
 /** Somebody who was new has a place as soon as that was written. */

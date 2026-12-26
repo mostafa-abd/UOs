@@ -73,6 +73,8 @@ pub fn answer(hub: &Arc<Hub>, ask: &str, about: &Value) -> Answer<Value> {
         }
         "phone.threads" => hub.threads(device),
         "phone.thread" => hub.thread(device, &about["thread"], about["before"].as_u64()),
+        "phone.find" => hub.find_texts(device, text("text")),
+        "phone.see" => hub.see_thread(device, &about["thread"]),
         "phone.text" => hub.text(device, &about["to"], text("text")),
         "phone.attached" => hub.attached(device, &about["part"], text("name")),
         "phone.notices" => hub.notices(device),

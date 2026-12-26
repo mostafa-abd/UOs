@@ -8,6 +8,7 @@ use super::people::{self, name_of, plain_number, Person};
 use super::store::Linked;
 use crate::mail::letter::clean;
 use crate::run::Answer;
+use crate::search::fold::Fold;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -20,6 +21,14 @@ const MOST_MESSAGES: usize = 1000;
 /// Messages that are asked for at once.
 const PAGE: u64 = 60;
 const LONGEST_TEXT: usize = 20_000;
+/// Conversations that a search shows.
+const MOST_FOUND: usize = 60;
+/// The apps that show text messages on Android, by the names of their packages.
+const TEXT_APPS: &[&str] = &[
+    "com.android.messaging", "com.android.mms", "com.coloros.mms", "com.google.android.apps.messaging", "com.moez.QKSMS",
+    "com.microsoft.android.smsorganizer", "com.oneplus.mms", "com.samsung.android.messaging", "com.simplemobiletools.smsmessenger",
+    "com.sonyericsson.conversations", "com.textra", "dev.octoshrimpy.quik", "org.fossify.messages", "xyz.klinker.messenger",
+];
 
 #[derive(Default)]
 pub struct Talk {
@@ -38,6 +47,9 @@ pub struct Talk {
     pub trouble: Option<String>,
     /// Whether the phone was asked for its conversations. It tells about new ones from then on.
     asked: bool,
+    /// The newest message of each conversation that somebody has looked at here. The phone does not
+    /// want to know that, so it goes on calling them unread.
+    seen: BTreeMap<u64, u64>,
 }
 
 /// Several lines, without signs that control something.
@@ -51,10 +63,20 @@ fn flag(value: &Value) -> bool {
     value.as_bool().unwrap_or(value == "true")
 }
 
+/// Android names a notification "0|package|number|tag|user".
+fn is_from_text_app(id: &str) -> bool {
+    id.split('|').nth(1).is_some_and(|package| TEXT_APPS.contains(&package))
+}
+
 impl Talk {
+    /// Whether the last message of a conversation still waits for somebody.
+    fn is_unread(&self, id: u64, last: &Value) -> bool {
+        last["read"] == false && last["out"] == false && last["date"].as_u64() > self.seen.get(&id).copied()
+    }
+
     /// The short form, which is part of the state of the whole.
     pub fn view(&self) -> Value {
-        let unread = self.threads.values().filter(|thread| thread.values().next_back().is_some_and(|last| last["read"] == false && last["out"] == false)).count();
+        let unread = self.threads.iter().filter(|(id, thread)| thread.values().next_back().is_some_and(|last| self.is_unread(**id, last))).count();
         // The one that plays, or the one that has a title.
         let playing = self.players.values().max_by_key(|player| (player["playing"] == true, player["title"] != ""));
         json!({
@@ -72,13 +94,17 @@ impl Talk {
         name_of(&self.people, number).unwrap_or(number).to_owned()
     }
 
+    /// Whom a message came from or went to.
+    fn people_of(&self, message: &Value) -> Vec<Value> {
+        let numbers = message["people"].as_array().into_iter().flatten().filter_map(Value::as_str);
+        numbers.map(|number| json!({ "number": number, "name": self.name(number) })).collect()
+    }
+
     fn threads(&self) -> Value {
         let mut list: Vec<Value> = self.threads.iter().filter_map(|(id, thread)| {
             let last = thread.values().next_back()?;
-            let people: Vec<Value> = last["people"].as_array().into_iter().flatten().filter_map(Value::as_str)
-                .map(|number| json!({ "number": number, "name": self.name(number) })).collect();
             Some(json!({
-                "id": id.to_string(), "people": people, "text": last["text"], "date": last["date"], "out": last["out"], "read": last["read"],
+                "id": id.to_string(), "people": self.people_of(last), "text": last["text"], "date": last["date"], "out": last["out"], "read": !self.is_unread(*id, last),
                 "files": last["files"].as_array().map_or(0, Vec::len),
             }))
         }).collect();
@@ -95,6 +121,69 @@ impl Talk {
             message["from"] = from.into();
             message
         }).collect()
+    }
+
+    /// The newest message with all these words in each conversation, among those that are known here.
+    fn find(&self, words: &str) -> Value {
+        let fold = Fold::new();
+        let words: Vec<String> = fold.text(words).split_whitespace().map(str::to_owned).collect();
+        if words.is_empty() {
+            return json!([]);
+        }
+        let mut found: Vec<Value> = self.threads.iter().filter_map(|(id, thread)| {
+            let has = |message: &&Value| {
+                let text = fold.text(message["text"].as_str().unwrap_or_default());
+                words.iter().all(|word| text.contains(word))
+            };
+            let message = thread.values().rev().find(has)?;
+            Some(json!({ "thread": id.to_string(), "text": message["text"], "date": message["date"], "out": message["out"] }))
+        }).collect();
+        found.sort_by_key(|message| std::cmp::Reverse(message["date"].as_u64()));
+        found.truncate(MOST_FOUND);
+        found.into()
+    }
+
+    /// Somebody looks at this conversation now.
+    fn see(&mut self, id: u64) -> bool {
+        let Some(last) = self.threads.get(&id).and_then(|thread| thread.values().next_back()) else { return false };
+        let is_news = self.is_unread(id, last);
+        if let Some(date) = last["date"].as_u64() {
+            self.seen.insert(id, date);
+        }
+        is_news
+    }
+
+    /// The conversation that a notification of the phone is about: by its words, or by who wrote.
+    fn thread_of_notice(&self, notice: &Value) -> Option<u64> {
+        let (title, text) = (notice["title"].as_str().unwrap_or_default(), notice["text"].as_str().unwrap_or_default());
+        let newest = || self.threads.iter().filter_map(|(id, thread)| Some((*id, thread.values().next_back()?)));
+        let has_words = |(_, last): &(u64, &Value)| last["out"] == false && last["text"].as_str().is_some_and(|words| !words.is_empty() && text.contains(words));
+        let is_from = |(_, last): &(u64, &Value)| match last["people"].as_array().map(Vec::as_slice) {
+            Some([number]) => number.as_str().is_some_and(|number| !title.is_empty() && self.name(number) == title),
+            _ => false,
+        };
+        // Two people can write the same short word.
+        let both = newest().find(|entry| has_words(entry) && is_from(entry));
+        both.or_else(|| newest().find(has_words)).or_else(|| newest().find(is_from)).map(|(id, _)| id)
+    }
+
+    /// What a message of the system leads to: a conversation of the messages, or nothing.
+    fn text_behind(&self, what: &str, name: &str) -> Option<Value> {
+        let notice = self.notices.iter().find(|notice| what == "note" && notice["id"] == name && notice["texts"] == true);
+        let thread = match what {
+            "sms" => name.parse().ok(),
+            _ => self.thread_of_notice(notice?),
+        };
+        let last = thread.and_then(|id| self.threads.get(&id)?.values().next_back());
+        let mut about = json!({ "thread": thread.map(|id| id.to_string()), "people": last.map(|last| self.people_of(last)), "text": last.map(|last| &last["text"]) });
+        if let Some(notice) = notice {
+            (about["title"], about["text"]) = (notice["title"].clone(), notice["text"].clone());
+            // The app of the phone answers in its own way then, also where no SMS is meant.
+            if notice["reply"].is_string() {
+                about["notice"] = name.into();
+            }
+        }
+        Some(about)
     }
 
     /// Takes over messages and returns those that are new and not from the user.
@@ -118,7 +207,7 @@ impl Talk {
             let way = number(&message["type"]).unwrap_or(1);
             let entry = json!({
                 "id": format!("{date}-{id}"), "people": people, "text": long_text(&message["body"]), "date": date, "out": way != 1,
-                "failed": way == 5, "read": number(&message["read"]) != Some(0), "files": files,
+                "failed": way == 5, "waits": way == 4 || way == 6, "read": number(&message["read"]) != Some(0), "files": files,
             });
             let messages = self.threads.entry(thread).or_default();
             let is_newest = messages.keys().next_back().is_none_or(|(last, _)| *last < date);
@@ -143,7 +232,8 @@ impl Talk {
     }
 
     /// Takes over a notification. Returns whether the user has to hear about it.
-    fn add_notice(&mut self, body: &Value) -> Option<Value> {
+    /// `has_texts` says that this device also passes its messages on.
+    fn add_notice(&mut self, body: &Value, has_texts: bool) -> Option<Value> {
         let id = name_of_notice(&body["id"]);
         let old = self.notices.iter().position(|notice| notice["id"] == id.as_str()).map(|at| self.notices.remove(at));
         if id.is_empty() || flag(&body["isCancel"]) {
@@ -157,7 +247,7 @@ impl Talk {
         let reply = body["requestReplyId"].as_str().filter(|id| !id.is_empty() && id.len() < 200);
         let notice = json!({
             "id": id, "app": app, "title": title, "text": long, "time": number(&body["time"]), "actions": actions, "reply": reply,
-            "clear": flag(&body["isClearable"]), "icon": old.as_ref().map(|old| old["icon"].clone()),
+            "clear": flag(&body["isClearable"]), "texts": has_texts && is_from_text_app(&id), "icon": old.as_ref().map(|old| old["icon"].clone()),
         });
         let is_new = old.is_none_or(|old| old["text"] != notice["text"] || old["title"] != notice["title"]);
         self.notices.push(notice.clone());
@@ -244,6 +334,7 @@ impl Hub {
             "notifications" => std::mem::take(&mut talk.notices),
             "messages" => {
                 talk.threads.clear();
+                talk.seen.clear();
                 Vec::new()
             }
             "contacts" => {
@@ -317,7 +408,7 @@ impl Hub {
     fn hear_notice(self: &Arc<Self>, device: &Linked, link: &Arc<Link>, packet: &Value) {
         let (id, body) = (device.id.as_str(), &packet["body"]);
         let name = name_of_notice(&body["id"]);
-        let news = self.with_talk(id, |talk| talk.add_notice(body));
+        let news = self.with_talk(id, |talk| talk.add_notice(body, device.may("messages")));
         self.desk.event(json!({ "notices": { "device": id } }));
         if !packet["payloadTransferInfo"].is_null() {
             let (hub, device, link, packet, name) = (Arc::clone(self), device.clone(), Arc::clone(link), packet.clone(), name.clone());
@@ -339,8 +430,14 @@ impl Hub {
         };
         let part = |key: &str| notice[key].as_str().unwrap_or_default().to_owned();
         let app = Some(part("app")).filter(|app| !app.is_empty()).unwrap_or_else(|| device.name.clone());
-        let title = if part("title").is_empty() || part("title") == app { app } else { format!("{} – {app}", part("title")) };
+        let is_text = notice["texts"] == true;
+        let title = match part("title") {
+            title if title.is_empty() || title == app => app,
+            title if is_text => title,
+            title => format!("{title} – {app}"),
+        };
         let mut told = Notice::new(key(id, &name), title, part("text")).with("open", "Show");
+        told.is_text = is_text;
         if notice["reply"].is_string() {
             told = told.with("reply", "Reply");
         }
@@ -357,15 +454,20 @@ impl Hub {
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_secs(3));
             let words = message["text"].as_str().unwrap_or_default().to_owned();
-            let number = message["people"][0].as_str().unwrap_or_default().to_owned();
+            let person = message["people"][0].as_str().unwrap_or_default().to_owned();
+            let thread = number(&message["thread"]);
             let (is_told, name) = hub.with_talk(&device.id, |talk| {
                 let has = |notice: &Value| !words.is_empty() && notice["text"].as_str().is_some_and(|text| text.contains(&words));
-                (talk.notices.iter().any(has), talk.name(&number))
+                // Somebody can have read it here in these seconds.
+                let is_read = thread.is_some_and(|id| talk.threads.get(&id).and_then(|thread| thread.values().next_back()).is_some_and(|last| !talk.is_unread(id, last)));
+                (is_read || talk.notices.iter().any(has), talk.name(&person))
             });
             if !is_told {
                 let words = if words.is_empty() { "Sent a picture or a file".to_owned() } else { words };
                 let key = format!("sms:{}:{}", device.id, message["thread"].as_str().unwrap_or_default());
-                hub.desk.tell(Notice::new(key, name, words).with("open", "Reply"));
+                let mut told = Notice::new(key, name, words).with("open", "Show").with("reply", "Reply");
+                told.is_text = true;
+                hub.desk.tell(told);
             }
         });
     }
@@ -434,6 +536,22 @@ impl Hub {
             self.with_talk(id, |talk| talk.asked = false);
         }
         Ok(self.with_talk(id, |talk| talk.threads()))
+    }
+
+    /// Looks through the messages that are here already.
+    pub fn find_texts(&self, id: &str, words: &str) -> Answer<Value> {
+        self.linked(id).filter(|device| device.may("messages")).ok_or("This device is not linked")?;
+        Ok(self.with_talk(id, |talk| talk.find(&clean(words, 200))))
+    }
+
+    /// Somebody has read a conversation here, so its message on the screen is not needed any more.
+    pub fn see_thread(&self, id: &str, thread: &Value) -> Answer<Value> {
+        let thread = number(thread).ok_or("Unknown conversation")?;
+        if self.with_talk(id, |talk| talk.see(thread)) {
+            self.desk.untell(&format!("sms:{id}:{thread}"));
+            self.changed();
+        }
+        Ok(Value::Null)
     }
 
     /// What is known of a conversation. More of it is on its way and is told as news.
@@ -537,7 +655,8 @@ impl Hub {
             ("hands", action) => self.answer_call(action),
             // The page knows where each of them belongs.
             _ => {
-                self.desk.event(json!({ "open": { "what": what, "device": id, "name": name, "action": action } }));
+                let text = self.with_talk(id, |talk| talk.text_behind(what, name));
+                self.desk.event(json!({ "open": { "what": what, "device": id, "name": name, "action": action, "text": text } }));
                 Ok(Value::Null)
             }
         };
@@ -581,15 +700,60 @@ mod tests {
     fn notifications_come_and_go() {
         let mut talk = Talk::default();
         let body = json!({ "id": "0|chat|1", "appName": "Chat", "title": "Ana", "text": "Hi\u{202e}", "isClearable": true, "requestReplyId": "r", "actions": ["Like", ""], "time": "12" });
-        let told = talk.add_notice(&body).unwrap();
+        let told = talk.add_notice(&body, true).unwrap();
         assert_eq!((&told["reply"], &told["actions"], &told["time"]), (&json!("r"), &json!(["Like"]), &json!(12)));
-        assert!(talk.add_notice(&body).is_none(), "the same one again");
+        assert!(talk.add_notice(&body, true).is_none(), "the same one again");
+        assert_eq!((&told["texts"], talk.text_behind("note", "0|chat|1")), (&json!(false), None));
         let mut silent = body.clone();
         (silent["silent"], silent["text"]) = (true.into(), "More".into());
-        assert!(talk.add_notice(&silent).is_none());
+        assert!(talk.add_notice(&silent, true).is_none());
         assert_eq!((talk.notices.len(), &talk.notices[0]["text"]), (1, &json!("More")));
-        assert!(talk.add_notice(&json!({ "id": "0|chat|1", "isCancel": "true" })).is_none());
+        assert!(talk.add_notice(&json!({ "id": "0|chat|1", "isCancel": "true" }), true).is_none());
         assert!(talk.notices.is_empty());
+    }
+
+    #[test]
+    fn what_was_read_here_is_not_new_any_more() {
+        let mut talk = Talk::default();
+        talk.add_messages(&json!([message(1, 100, 1, "Hi"), message(2, 300, 2, "Bye")]));
+        assert!(talk.see(1) && !talk.see(1) && !talk.see(2) && !talk.see(3));
+        assert_eq!((&talk.view()["unread"], &talk.threads()[1]["read"]), (&json!(0), &json!(true)));
+        // The phone goes on calling it unread, and a new one counts again.
+        talk.add_messages(&json!([message(1, 100, 1, "Hi")]));
+        assert_eq!(talk.view()["unread"], 0);
+        talk.add_messages(&json!([message(1, 400, 1, "Hello?")]));
+        assert_eq!((&talk.view()["unread"], &talk.threads()[0]["read"]), (&json!(1), &json!(false)));
+    }
+
+    #[test]
+    fn messages_are_found_by_their_words() {
+        let mut talk = Talk::default();
+        talk.add_messages(&json!([message(1, 100, 1, "The Café is open"), message(1, 200, 2, "See you"), message(2, 300, 1, "أهلا بك"), message(3, 400, 5, "cafe closed")]));
+        let found = |words: &str| talk.find(words).as_array().unwrap().iter().map(|one| one["thread"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+        assert_eq!(found("CAFE"), ["3", "1"]);
+        assert_eq!(found("open cafe"), ["1"]);
+        assert_eq!(found("اهلا"), ["2"]);
+        assert!(found(" ").is_empty() && found("nothing").is_empty());
+        assert_eq!((&talk.thread(3)[0]["failed"], &talk.thread(3)[0]["waits"]), (&json!(true), &json!(false)));
+    }
+
+    #[test]
+    fn a_notification_of_the_text_app_leads_to_its_conversation() {
+        let mut talk = Talk { people: vec![Person { name: "Ana".into(), numbers: vec!["0171234567".into()], ..Person::default() }], ..Talk::default() };
+        let mut other = message(2, 300, 1, "Ok");
+        other["addresses"] = json!([{ "address": "+49 30 99" }]);
+        talk.add_messages(&json!([message(1, 100, 1, "Ok"), other]));
+        let id = "0|com.google.android.apps.messaging|0|x|10";
+        let notice = |title: &str, text: &str| json!({ "id": id, "appName": "Messages", "title": title, "text": text, "requestReplyId": "r" });
+        assert_eq!(talk.add_notice(&notice("Ana", "Ok"), false).unwrap()["texts"], false, "the messages of this device are turned off");
+        assert_eq!(talk.add_notice(&notice("Ana", "Ok, fine"), true).unwrap()["texts"], true);
+        let about = talk.text_behind("note", id).unwrap();
+        assert_eq!((&about["thread"], &about["notice"], &about["title"], &about["text"]), (&json!("1"), &json!(id), &json!("Ana"), &json!("Ok, fine")));
+        talk.add_notice(&notice("Somebody", "Something else"), true);
+        assert_eq!(talk.text_behind("note", id).unwrap()["thread"], Value::Null);
+        let about = talk.text_behind("sms", "2").unwrap();
+        assert_eq!((&about["people"][0]["number"], &about["text"], &about["notice"]), (&json!("+49 30 99"), &json!("Ok"), &Value::Null));
+        assert_eq!(talk.text_behind("call", "1"), None);
     }
 
     #[test]

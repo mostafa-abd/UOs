@@ -67,6 +67,8 @@ pub struct Notice {
     pub actions: Vec<(String, String)>,
     /// Stays until somebody answers.
     pub urgent: bool,
+    /// It belongs to the app Messages, and not to Phone.
+    pub is_text: bool,
 }
 
 impl Notice {

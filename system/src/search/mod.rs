@@ -3,7 +3,7 @@
 //! than listing the folders, then the insides of the files, the newest first. The search gives
 //! way to everything else on the computer.
 
-mod fold;
+pub mod fold;
 mod query;
 mod sheet;
 pub mod words;

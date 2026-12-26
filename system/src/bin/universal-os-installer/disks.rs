@@ -164,6 +164,18 @@ pub fn parse(list: &Value, mediums: &[String], extra: &dyn Fn(&str) -> Extra) ->
     disks
 }
 
+fn is_of_windows(part: &Part) -> bool {
+    [WINDOWS_RESERVED, WINDOWS_RECOVERY].contains(&part.kind.as_str())
+        || ["windows", "system reserved", "system-reserviert"].contains(&part.label.to_lowercase().as_str())
+}
+
+/// Whether a Windows is still in this computer afterwards. `erased` is the path of the disk that
+/// loses everything. Disks that can be pulled out do not count.
+pub fn windows_stays(disks: &[Disk], erased: Option<&str>) -> bool {
+    let has = |disk: &Disk| disk.parts.iter().any(|part| is_of_windows(part) || part.format == "BitLocker");
+    disks.iter().any(|disk| !disk.removable && erased != Some(disk.path.as_str()) && has(disk))
+}
+
 /// What a person would call the things on this disk.
 pub fn contents(disk: &Disk) -> Vec<String> {
     let mut names = Vec::new();
@@ -172,11 +184,7 @@ pub fn contents(disk: &Disk) -> Vec<String> {
             names.push(name.to_owned());
         }
     };
-    let windows = |part: &Part| {
-        [WINDOWS_RESERVED, WINDOWS_RECOVERY].contains(&part.kind.as_str())
-            || ["windows", "system reserved", "system-reserviert"].contains(&part.label.to_lowercase().as_str())
-    };
-    let has_windows = disk.parts.iter().any(windows);
+    let has_windows = disk.parts.iter().any(is_of_windows);
     for part in &disk.parts {
         match part.format.as_str() {
             _ if part.kind == EFI || part.kind == WINDOWS_RESERVED || part.kind == WINDOWS_RECOVERY => {}
@@ -358,6 +366,19 @@ mod tests {
         assert_eq!(disks[0].id, "id:ata-sda");
         assert!(!disks[0].removable);
         assert_eq!(contents(&disks[0]), ["Windows"]);
+    }
+
+    #[test]
+    fn a_windows_that_stays_is_known() {
+        let linux = || disk("sdb", 500 * GB, vec![part("sdb1", "ext4", "x"), part("sdb2", "ntfs", "x")]);
+        assert!(windows_stays(&read(vec![windows()]), None));
+        assert!(!windows_stays(&read(vec![windows(), linux()]), Some("/dev/sda")));
+        assert!(windows_stays(&read(vec![windows(), linux()]), Some("/dev/sdb")));
+        assert!(!windows_stays(&read(vec![linux()]), None));
+        assert!(windows_stays(&read(vec![disk("sdc", 500 * GB, vec![part("sdc1", "BitLocker", "x")])]), None));
+        let mut stick = windows();
+        stick["rm"] = true.into();
+        assert!(!windows_stays(&read(vec![stick]), None));
     }
 
     #[test]

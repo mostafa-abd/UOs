@@ -115,6 +115,8 @@ struct Plan {
     efi: Efi,
     ids: Ids,
     squashfs: String,
+    /// Whether a Windows stays in this computer.
+    windows: bool,
 }
 
 /// Works out everything and finds every reason not to start. Changes nothing.
@@ -140,10 +142,12 @@ fn check(request: &Request) -> Answer<Plan> {
             (disks::table_of(&disk.path)?, plan::beside(gap, disk.sector, &mut new_uuid)?, look_at_efi(&disk)?)
         }
     };
+    let erased = (request.mode == Mode::Whole).then_some(disk.path.as_str());
+    let windows = disks::windows_stays(&disks::now()?, erased);
     // Time has passed. The disk that is written is the one that the user saw, or none.
     let disk = chosen(request)?;
     is_free(&disk.path)?;
-    Ok(Plan { disk, before, parts, efi, ids, squashfs })
+    Ok(Plan { disk, before, parts, efi, ids, squashfs, windows })
 }
 
 /* ---------- The disk ---------- */
@@ -286,7 +290,7 @@ fn configure(plan: &Plan, request: &Request) -> Answer<()> {
         remove(path)?;
     }
     remove("var/lib/dbus/machine-id")?;
-    for file in target::files(request, &plan.ids, Some(&plan.efi), &machine, day.trim()) {
+    for file in target::files(request, &plan.ids, Some(&plan.efi), plan.windows, &machine, day.trim()) {
         write(file.path, &file.text, 0o644)?;
     }
     remove("etc/localtime")?;

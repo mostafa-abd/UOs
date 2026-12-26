@@ -344,19 +344,19 @@ mod tests {
         let gate = Gate::Account("right-t".into());
         let _ = wrong(2002, &gate, 2);
         guess(2002, gate.clone(), "password", || true).unwrap();
-        assert!(wrong(2002, &gate, 3).unwrap_err().contains("not right"), "it begins anew");
+        assert!(wrong(2002, &gate, 3).unwrap_err().contains("not correct"), "it begins anew");
         assert!(guess(2002, gate, "password", || true).is_err());
 
         for _ in 0..3 {
             let _ = guess_store(2002, || true);
-            assert!(guess_store(2002, || false).unwrap_err().contains("not right"));
+            assert!(guess_store(2002, || false).unwrap_err().contains("not correct"));
         }
         assert!(guess_store(2002, || true).unwrap_err().starts_with("Wait "));
 
         // A child cannot try passwords of parents, with the own one in between.
         let more = || Gate::MoreTime("child-w".into());
         for _ in 0..3 {
-            assert!(guess(2004, more(), "password", || Worth::Wrong).unwrap_err().contains("not right"));
+            assert!(guess(2004, more(), "password", || Worth::Wrong).unwrap_err().contains("not correct"));
             let _ = guess(2004, more(), "password", || Worth::Own);
         }
         assert!(guess(2004, more(), "password", || Worth::Right).unwrap_err().starts_with("Wait "));

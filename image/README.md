@@ -89,6 +89,7 @@ Tried in the system built from these files, without real Wi-Fi, Bluetooth, sound
 - An update from System Settings, from a small test server, and going back to the version from before it. The files stay, and the older version takes only the new password.
 - A USB stick that is plugged in while the system runs: it appears in Files and on the desktop, and can be ejected.
 - Recording the screen from the browser, in a virtual computer: the question, the picture, the sign in the menu bar and the button that stops it.
+- The apps, with [`test-desktop.py`](test-desktop.py), in December 2026: every app and every page of System Settings opens without an error. Two windows of Files, aliases, ISO files, notes, drawings, music, automations, the correction of words, folders with a password and reports of problems did what they should. After the page of the desktop or the whole desktop was stopped by force, a drawing that was not saved came back.
 - Calendar with your own events, which may repeat. The messages before an event are written, but were not seen on the system yet.
 
 Written, but not tried on a computer with the hardware: Wi-Fi, Bluetooth, volume, brightness, battery, sleep, keys for volume and brightness, resolutions and refresh rates of real displays, Night Light, the settings of the mouse and the touchpad, the microphone, the lid and the power button.

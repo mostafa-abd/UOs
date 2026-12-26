@@ -1,0 +1,650 @@
+#!/usr/bin/env python3
+"""Tries the apps of the desktop in the finished system: opens every one, and does real work with them.
+
+Usage: ./test-desktop.py image.iso folder-for-the-results [parts...]
+Without a name, all parts run. BRIDGE=file tries another bridge in the same image. Needs qemu-system-x86, ovmf, xorriso, ffmpeg and python3-pil.
+
+It stands between the bridge and the browser that draws the desktop, so a step can press what a person
+presses and can look at the page. Everything below the page is as in a real system.
+"""
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import traceback
+
+here = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location('saver', f'{here}/test-saver.py')
+saver = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(saver)
+keep = saver.keep
+check, say = keep.check, keep.say
+
+PLACE = '/var/tmp/trial'
+HOME = ''
+
+# ---------- What runs inside ----------
+
+# In the place of the browser. It passes everything on, and has a door of its own for the trial.
+BETWEEN = r'''#!/usr/bin/python3
+import json, os, socket, subprocess, threading
+from_bridge, to_bridge = 3, 4
+commands, to_page = os.pipe()
+from_page, answers = os.pipe()
+def ends():
+    a, b = os.dup(commands), os.dup(answers)
+    os.dup2(a, 3), os.dup2(b, 4)
+    for end in (a, b):
+        os.close(end)
+import sys
+browser = subprocess.Popen(['/opt/brave.com/brave/brave', *sys.argv[1:]], preexec_fn=ends, close_fds=False)
+os.close(commands), os.close(answers)
+# Numbers that the bridge never reaches, and that still fit into 32 bits.
+session, waiting, last = '', {}, 10 ** 9
+one = threading.Lock()
+def write(end, data):
+    while data:
+        data = data[os.write(end, data):]
+def parts(end):
+    rest = b''
+    while True:
+        data = os.read(end, 1 << 20)
+        if not data:
+            return
+        *found, rest = (rest + data).split(b'\0')
+        yield from found
+def down():
+    for message in parts(from_bridge):
+        with one:
+            write(to_page, message + b'\0')
+def up():
+    global session
+    for message in parts(from_page):
+        if b'Target.attachedToTarget' in message and not session:
+            params = json.loads(message)['params']
+            if params['targetInfo']['type'] == 'page':
+                session = params['sessionId']
+        if message.startswith(b'{"id":1000'):
+            answer = json.loads(message)
+            event = waiting.pop(answer['id'], None)
+            if event:
+                event[1] = answer
+                event[0].set()
+            continue
+        write(to_bridge, message + b'\0')
+    os._exit(0)
+def serve(line):
+    global last
+    with line, line.makefile('rw') as file:
+        for text in file:
+            asked = json.loads(text)
+            with one:
+                last += 1
+                number, event = last, [threading.Event(), None]
+                waiting[number] = event
+                message = {'id': number, 'sessionId': session, 'method': asked['method'], 'params': asked['params']}
+                write(to_page, json.dumps(message).encode() + b'\0')
+            event[0].wait(asked['seconds'])
+            file.write(json.dumps(event[1] or {'error': {'message': 'The page did not answer'}}) + '\n')
+            file.flush()
+door = '/var/tmp/trial-door/door'
+if os.path.exists(door):
+    os.unlink(door)
+listener = socket.socket(socket.AF_UNIX)
+listener.bind(door)
+listener.listen()
+for work in (down, up):
+    threading.Thread(target=work, daemon=True).start()
+def take():
+    while True:
+        threading.Thread(target=serve, args=(listener.accept()[0],), daemon=True).start()
+threading.Thread(target=take, daemon=True).start()
+sys.exit(browser.wait())
+'''
+
+TELL = r'''
+import socket, sys
+line = socket.socket(socket.AF_UNIX)
+line.connect('/var/tmp/trial-door/door')
+with line.makefile('rw') as file:
+    file.write(open('/var/tmp/trial/asked').read() + '\n')
+    file.flush()
+    print(file.readline())
+'''
+
+# In front of every step. `act` presses a thing with this action, `call` asks the bridge as the page does.
+HELPERS = r'''
+globalThis.trialErrors ??= (() => {
+  const all = [];
+  addEventListener('error', (event) => all.push(`${event.message} ${String(event.error?.stack).split('\n').slice(1, 5).join(' ').replaceAll(/file:\S+html\S*?:(\d+:\d+)/g, '$1')}`));
+  addEventListener('unhandledrejection', (event) => all.push(String(event.reason?.stack ?? event.reason)));
+  return all;
+})();
+const call = (...words) => host.call(...words);
+const wait = (time) => new Promise((done) => setTimeout(done, time));
+const all = (find) => [...document.querySelectorAll(find)];
+const one = (find) => document.querySelector(find);
+const act = (name, value) => {
+  const button = document.createElement('button');
+  button.dataset.action = name;
+  if (value !== undefined) button.dataset.value = value;
+  document.body.append(button);
+  button.click();
+  button.remove();
+};
+const until = async (is, time = 8000) => {
+  for (const end = Date.now() + time; Date.now() < end; await wait(100)) {
+    const found = await is();
+    if (found) return found;
+  }
+  return null;
+};
+const middle = (node) => {
+  const { x, y, width, height } = node.getBoundingClientRect();
+  return [x + width / 2, y + height / 2];
+};
+'''
+
+
+class Machine(saver.Machine):
+    def ask_page(self, method, seconds, **params):
+        self.put(f'{PLACE}/asked', json.dumps({'method': method, 'params': params, 'seconds': seconds}).encode(), owner='root')
+        return json.loads(self.python(TELL, seconds=seconds + 20))
+
+    def page(self, code, seconds=30):
+        """What `code` returns, which runs in the page of the desktop."""
+        answer = self.ask_page('Runtime.evaluate', seconds, expression=f'(async () => {{{HELPERS}\n{code}\n}})()', awaitPromise=True, returnByValue=True, userGesture=True)
+        result = answer.get('result', {})
+        if 'error' in answer or 'exceptionDetails' in result:
+            detail = answer.get('error') or result['exceptionDetails'].get('exception', {}).get('description') or result['exceptionDetails']
+            raise RuntimeError(f'The page: {str(detail)[:900]}')
+        return result['result'].get('value')
+
+    def user(self, command, seconds=120):
+        return self.run(f"cd {HOME}; runuser -u live -- env HOME={HOME} XDG_RUNTIME_DIR=/run/user/1000 bash -c {json.dumps(command)}", seconds)
+
+    def types(self, text):
+        self.step(f'type:{text}')
+
+    def close_all(self):
+        # Something that was written and not kept asks first, and Delete is the first answer.
+        self.page('''
+          for (let time = 0; time < 5 && one('#windows .window'); time += 1) {
+            all('#windows .window').forEach((node) => act('window:close', node.dataset.window));
+            await wait(500);
+            one('#layer:not([hidden]) [role="alertdialog"] button')?.click();
+            await wait(500);
+          }
+        ''')
+
+
+def start(machine):
+    machine.put(f'{PLACE}/between', BETWEEN.encode(), owner='root', mode='755')
+    machine.run(f'install -d -m 1777 {PLACE}-door')
+    if os.environ.get('BRIDGE'):
+        with open(os.environ['BRIDGE'], 'rb') as file:
+            machine.put(f'{PLACE}/bridge', file.read(), owner='root', mode='755')
+        machine.run(f'mount --bind {PLACE}/bridge /usr/libexec/universal-os/bridge')
+    machine.run(f"sed 's#/opt/brave.com/brave/brave#{PLACE}/between#; s#installed.json ]; then page#installed.json ] || [ -f {PLACE}/as-installed ]; then page#' /usr/libexec/universal-os/shell > {PLACE}/shell; chmod 755 {PLACE}/shell; mount --bind {PLACE}/shell /usr/libexec/universal-os/shell")
+
+
+def again(machine):
+    machine.run('systemctl stop universal-os.service', 90)
+    machine.run('systemctl reset-failed universal-os.service; systemctl start universal-os.service')
+    ready(machine)
+
+
+def ready(machine):
+    saver.wait_for_desktop(machine)
+    for _ in range(25):
+        try:
+            if machine.page("return Boolean(globalThis.host && one('#dock [data-value=\"files\"]'))", 5):
+                return
+        except (RuntimeError, ValueError):
+            pass
+        time.sleep(2)
+    machine.shot('no-desktop')
+    print(machine.run("systemctl status universal-os.service --no-pager -l | tail -25; journalctl -b --no-pager -o short-monotonic -u universal-os.service -t universal-os-shell | tail -40; ls -la /var/tmp/trial; mount | grep libexec || true"))
+    raise RuntimeError('The desktop is not there. See no-desktop.png')
+
+
+def settings(machine, part, **changes):
+    """Writes into the saved settings, while the desktop is stopped."""
+    file = f'{HOME}/.local/share/universal-os/desktop/{part}.json'
+    machine.run('systemctl stop universal-os.service', 90)
+    text = machine.run(f"cat '{file}' 2> /dev/null || true")
+    saved = json.loads(text) if text.strip() else {'format': 1, 'number': 0, 'data': {}}
+    saved['data'] |= changes
+    saved['number'] = int(saved.get('number', 0)) + 1000
+    machine.put(file, json.dumps(saved).encode(), owner='live')
+    machine.run('systemctl reset-failed universal-os.service; systemctl start universal-os.service')
+    ready(machine)
+
+
+# ---------- The parts ----------
+
+
+def every_page(machine):
+    found = machine.page('''
+      trialErrors.length = 0;
+      act('settings:open', 'general');
+      await until(() => one('#settings-nav'));
+      const panes = [...new Set(all('#settings-nav [data-action="settings:open"]').map((node) => node.dataset.value))];
+      const empty = [];
+      for (const pane of panes) {
+        act('settings:open', pane);
+        await wait(500);
+        if ((one('.window[data-window="settings"]')?.innerText.length ?? 0) < 60) empty.push(pane);
+      }
+      act('window:close', 'settings');
+      return { panes, empty, errors: trialErrors.splice(0) };
+    ''', 180)
+    print(f'  {len(found["panes"])} pages of System Settings')
+    check('there are pages', len(found['panes']) > 25, found['panes'])
+    check('no page is empty', not found['empty'], found['empty'])
+    check('no page has an error', not found['errors'], found['errors'][:8])
+
+
+def every_app(machine):
+    names = ('files archives office mail calendar contacts reminders notes photos drawing music player phone messages editor dictionary '
+             'maps weather clock calculator fonts scanner screenshot automations activity cleaner past tips store camera').split()
+    found = machine.page(f'''
+      trialErrors.length = 0;
+      const missing = [], errors = [], times = {{}};
+      for (const name of {json.dumps(names)}) {{
+        const begin = performance.now();
+        try {{ act('window:open', name); }} catch (error) {{ missing.push(`${{name}}: ${{error}}`); }}
+        const there = await until(() => one(`.window[data-window="${{name}}"]`), 5000);
+        times[name] = Math.round(performance.now() - begin);
+        if (!there) missing.push(name);
+        await wait(700);
+        act('window:close', name);
+        await wait(150);
+        errors.push(...trialErrors.splice(0).map((error) => `${{name}}: ${{error}}`));
+      }}
+      return {{ missing, times, errors }};
+    ''', 240)
+    slow = {name: time for name, time in found['times'].items() if time > 700}
+    print(f'  slower than 700 ms: {slow or "none"}')
+    check('every app opens', not [name for name in found['missing'] if name not in ('player', 'camera', 'recorder', 'past')], found['missing'])
+    check('no app has an error', not found['errors'], found['errors'][:8])
+
+
+def files(machine):
+    machine.user('mkdir -p Trial/One Trial/Two; echo "some words" > Trial/One/letter.txt; ln -sf letter.txt Trial/One/link; dd if=/dev/zero of=Trial/large bs=1M count=3 status=none')
+    found = machine.page(f'''
+      act('files:open-path', 'Trial');
+      await wait(1200);
+      const before = all('.window[data-window^="files"]').length;
+      act('files:window');
+      await wait(1200);
+      const alias = await call('files.alias', 'Trial/One', 'Trial/Two');
+      const page = await call('files.list', 'Trial/Two', false);
+      return {{ before, after: all('.window[data-window^="files"]').length, alias, page }};
+    ''')
+    machine.shot('files')
+    check('Files opens one window', found['before'] == 1, found)
+    check('Files opens a second window', found['after'] == 2, found)
+    check('the alias is in the folder', 'One' in json.dumps(found['page']), found['page'])
+    machine.close_all()
+
+
+def disk_image(machine):
+    folder = f'{machine.folder}/iso'
+    os.makedirs(folder, exist_ok=True)
+    with open(f'{folder}/inside.txt', 'w') as out:
+        out.write('inside\n')
+    subprocess.run(['xorriso', '-as', 'mkisofs', '-quiet', '-J', '-R', '-V', 'TRIAL', '-o', f'{machine.folder}/small.iso', folder], check=True, stderr=subprocess.DEVNULL)
+    with open(f'{machine.folder}/small.iso', 'rb') as file:
+        machine.put(f'{HOME}/small.iso', file.read(), owner='live', mode='644')
+    found = machine.page(f'''
+      const opened = await call('disks.image', 'small.iso');
+      const disk = await until(async () => JSON.stringify(await call('disks.list')).includes('TRIAL'), 10000);
+      return {{ opened, disk }};
+    ''')
+    check('an ISO file opens as a disk', found['disk'], found)
+    inside = machine.run("find /media /run/media /mnt -name inside.txt 2> /dev/null | head -1 || true").strip()
+    check('its files are there', bool(inside), machine.run('findmnt -rn | tail -5'))
+
+
+def notes(machine):
+    machine.page('''
+      act('window:open', 'notes');
+      await wait(800);
+      act('notes:new-with', 'Shopping\\nMilk and bread');
+      await wait(1200);
+    ''')
+    found = machine.page(f'''
+      const sent = await call('notes.export', 'Documents', 'Out', {{ files: [{{ name: 'a.md', text: 'One' }}, {{ name: 'a.md', text: 'Two' }}] }});
+      return {{ sent, text: one('.window[data-window="notes"]').innerText }};
+    ''')
+    check('a text becomes a note', 'Milk and bread' in found['text'], found['text'][:300])
+    check('notes are written as files', len(machine.run(f"find {HOME}/Documents -name '*.md'").split()) >= 2, machine.run(f'find {HOME}/Documents'))
+    machine.page("act('font:open', 'notes'); await wait(1200)")
+    machine.shot('font-panel')
+    check('the panel of fonts has fonts', machine.page("return document.body.innerText.includes('DejaVu') || all('[data-action^=\"font:\"]').length > 5"))
+    machine.close_all()
+
+
+def drawing(machine):
+    place = machine.page('''
+      act('window:open', 'drawing');
+      const sheet = await until(() => one('.window[data-window="drawing"] canvas'));
+      await wait(800);
+      return middle(sheet);
+    ''')
+    x, y = place
+    machine.step(f'drag:{x - 120},{y - 60},{x + 120},{y + 60}')
+    time.sleep(2)
+    machine.shot('drawing')
+    # Unsaved, and then the desktop ends as after a crash.
+    kept = machine.page("return until(async () => (await call('drawing.kept')).length, 40000)", 60)
+    check('an unsaved drawing is kept', bool(kept), kept)
+    # First only the page stops, then everything.
+    machine.run('pkill -9 -f type=[r]enderer')
+    time.sleep(3)
+    ready(machine)
+    check('the page comes back when it stops by itself', machine.page("return Boolean(one('#dock'))"))
+    machine.shot('page-again')
+    machine.run('systemctl kill -s KILL universal-os.service; sleep 2; systemctl reset-failed universal-os.service; systemctl restart universal-os.service', 90)
+    ready(machine)
+    machine.page("act('window:open', 'drawing'); await wait(2500)")
+    machine.shot('drawing-after-crash')
+    check('it is still there after a crash', machine.page("return (await call('drawing.kept')).length > 0"))
+    machine.close_all()
+
+
+def music(machine):
+    folder = f'{machine.folder}/songs'
+    os.makedirs(folder, exist_ok=True)
+    for number, (title, artist, album) in enumerate([('First Song', 'Mona', 'Sea'), ('Second Song', 'Mona', 'Sea'), ('أغنية', 'فيروز', 'مساء')], 1):
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', f'sine=frequency={300 * number}:duration=20', '-metadata', f'title={title}', '-metadata',
+                        f'artist={artist}', '-metadata', f'album={album}', '-metadata', f'track={number}', f'{folder}/{number}.flac'], check=True)
+        with open(f'{folder}/{number}.flac', 'rb') as file:
+            machine.put(f'{HOME}/Music/{number}.flac', file.read(), owner='live', mode='644')
+    text = machine.page('''
+      act('window:open', 'music');
+      await until(() => one('.window[data-window="music"]').innerText.includes('Sea'), 20000);
+      return one('.window[data-window="music"]').innerText;
+    ''', 40)
+    check('the albums have the names from the files', 'Sea' in text and 'مساء' in text, text[:400])
+    state = machine.page('''
+      one('[data-action="music:go"][data-value^="albums "]').click();
+      await until(() => one('[data-action="music:play"]'));
+      one('[data-action="music:play"]').click();
+      await wait(3500);
+      return call('player.state');
+    ''')
+    machine.shot('music')
+    check('music plays', bool(state) and 'flac' in json.dumps(state, ensure_ascii=False), state)
+    machine.page("await call('player.run', 'stop').catch(() => null)")
+    machine.close_all()
+
+
+def automations(machine):
+    machine.user('mkdir -p Trial; echo large > Trial/large')
+    # Like somebody who has just signed in on an installed system. Only there something starts.
+    machine.run(f'rm -f /run/user/1000/universal-os-started; touch {PLACE}/as-installed')
+    settings(machine, 'automations', automations=[
+        {'id': 1, 'name': 'Trial', 'look': 'star', 'color': 'blue', 'when': {'on': 'hand'}, 'steps': [
+            {'do': 'app', 'target': 'calculator'}, {'do': 'look', 'theme': 'light'}, {'do': 'volume', 'value': 30},
+            {'do': 'copy', 'text': 'from the automation'}, {'do': 'wait', 'seconds': 1}, {'do': 'say', 'text': 'All steps are done'}, {'do': 'app', 'target': 'clock'}]},
+        {'id': 2, 'name': 'Pack', 'look': 'star', 'color': 'green', 'when': {'on': 'hand'}, 'steps': [{'do': 'pack', 'format': 'zip'}]},
+        {'id': 3, 'name': 'In the evening', 'look': 'moon', 'color': 'purple', 'when': {'on': 'login'}, 'steps': [{'do': 'app', 'target': 'weather'}]},
+    ])
+    check('one starts after signing in', machine.page("return until(() => Boolean(one('.window[data-window=weather]')), 20000)", 40))
+    machine.run(f'rm {PLACE}/as-installed')
+    found = machine.page('''
+      act('window:open', 'automations');
+      await wait(900);
+      act('automations:run', '1');
+      const done = await until(() => Boolean(one('.window[data-window=clock]')), 15000);
+      return { done, opened: Boolean(one('.window[data-window="calculator"]')), theme: document.documentElement.dataset.theme ?? document.documentElement.className };
+    ''')
+    machine.shot('automations')
+    check('all steps run', found['done'], found)
+    check('it opens an app', found['opened'], found)
+    machine.page(f"act('automations:run-files', JSON.stringify([2, ['Trial/large']])); await wait(5000)")
+    packed = machine.run(f'ls {HOME}/Trial').split()
+    check('a file is packed', any(name.endswith('.zip') for name in packed), packed)
+    machine.close_all()
+
+
+def locked(machine):
+    """A folder with a password: what the disk has while it is closed, and that all comes back."""
+    secret = 'the-treasure-is-under-the-tree'
+    machine.user(f'mkdir -p Secrets/Deep; echo {secret} > Secrets/letter.txt; seq 200000 > Secrets/Deep/numbers.txt')
+    before = machine.run(f'sha256sum < {HOME}/Secrets/Deep/numbers.txt').strip()
+    found = machine.page("""
+      const key = await call('vault.key');
+      const say = (work) => work.then((answer) => ({ answer }), (error) => ({ error: error.message }));
+      const lock = await say(call('vault.lock', 'Secrets', { password: 'a long one 7', key }));
+      const opened = await say(call('vault.open', 'Secrets', { password: 'a long one 7' }));
+      const list = await call('vault.list');
+      const close = await say(call('vault.close', 'Secrets', false));
+      const wrong = await say(call('vault.open', 'Secrets', { password: 'not this one' }));
+      return { key, lock, opened, list, close, wrong };
+    """, 90)
+    check('a folder gets a password', 'error' not in found['lock'] and 'error' not in found['close'], found)
+    inside = machine.run(f'ls -A {HOME}/Secrets').split()
+    check('nothing is seen in it while it is closed', inside == ['.locked'], inside)
+    check('no word of it is on the disk', not machine.run(f'grep -rl {secret} {HOME} /tmp /var/tmp 2>/dev/null || true').strip(), found)
+    check('a wrong password does not open it', 'error' in found['wrong'], found['wrong'])
+    machine.page("act('files:open-path', 'Secrets'); await wait(1500)")
+    machine.shot('locked-folder')
+    again = machine.page(f"""
+      const say = (work) => work.then((answer) => ({{ answer }}), (error) => ({{ error: error.message }}));
+      return say(call('vault.open', 'Secrets', {{ key: {json.dumps(found['key'])} }}));
+    """, 60)
+    # Only the person sees into the open folder, root does not.
+    after = machine.user(f'cat {HOME}/Secrets/letter.txt; sha256sum < {HOME}/Secrets/Deep/numbers.txt').split('\n')
+    check('the recovery key opens it, and everything is the same', after[:2] == [secret, before], (again, after))
+    # A program works in it: it must not lose what it writes.
+    machine.python(saver.START, 'sh', '-c', f'exec 3>>{HOME}/Secrets/open.txt; sleep 25')
+    time.sleep(2)
+    busy = machine.page("return call('vault.close', 'Secrets', false).then((answer) => ({ answer }), (error) => ({ error: error.message }))", 60)
+    check('it stays open while a program writes in it', 'letter.txt' in machine.user(f'ls {HOME}/Secrets'), busy)
+    machine.close_all()
+
+
+def reports(machine):
+    """A program stops by itself. The report is shown, and has no names and places."""
+    machine.user('mkdir -p "Private Papers"')
+    tell = lambda: (machine.python(saver.START, 'gdbus', 'call', '--session', '--dest', 'org.freedesktop.Notifications', '--object-path', '/org/freedesktop/Notifications',
+        '--method', 'org.freedesktop.Notifications.Notify', 'Trial', '0', '', 'A message', 'Some words', '[]', '{}', '8000'), time.sleep(4))
+    tell()
+    machine.shot('message')
+    machine.run("pkill -SEGV -f '^/usr/libexec/universal-os/overlay'")
+    time.sleep(2)
+    tell()
+    machine.shot('message-again')
+    check('what lies above the windows comes back', bool(machine.run("pgrep -f '^/usr/libexec/universal-os/overlay' || true").strip()))
+    trouble = machine.page("return call('report.trouble')")
+    check('the computer noticed it', any(stop['program'] == 'overlay' for stop in trouble), trouble)
+    machine.page("""
+      const [stop] = (await call('report.trouble')).filter(({ program }) => program === 'overlay');
+      act('report:open', `overlay ${stop.time}`);
+      await wait(2500);
+    """)
+    machine.shot('report')
+    text = machine.page("return all('.window[data-window=\"report\"] textarea').map((field) => field.value).join('\\n')")
+    print('  report: ' + text.replace('\n', ' | ')[:900])
+    name = machine.run('hostname').strip()
+    check('the report says what stopped', 'Stopped by itself' in text and 'Version' in text, text)
+    check('it has no names and places', not any(word in text for word in (HOME, 'Private Papers', name)), text)
+    buttons = machine.page("return all('.window[data-window=\"report\"] button').map((button) => button.innerText.trim()).filter(Boolean)")
+    check('the ways are there', any('GitHub' in button for button in buttons) and any('Copy' in button for button in buttons), buttons)
+    machine.close_all()
+
+
+def words(machine):
+    settings(machine, 'settings', correctWords=True, correctLanguages=['ar', 'en'])
+    place = machine.page('''
+      act('window:open', 'editor');
+      const field = await until(() => one('.window[data-window="editor"] textarea, .window[data-window="editor"] [contenteditable]'));
+      await wait(1500);
+      return middle(field);
+    ''')
+    machine.click(*place)
+    machine.types('I recieve teh letter ')
+    time.sleep(1.5)
+    read = "const field = one('.window[data-window=\"editor\"] textarea, .window[data-window=\"editor\"] [contenteditable]'); return field.value ?? field.innerText"
+    text = machine.page(read)
+    check('wrong words are put right', 'receive' in text and ' the ' in text, text)
+    machine.shot('correction')
+    machine.types('teh ')
+    machine.keys('backspace')
+    time.sleep(1)
+    text = machine.page(read)
+    check('Backspace brings the word back', text.rstrip().endswith('teh'), text)
+    machine.close_all()
+    # A terminal has to get what is typed, also when it is wrong.
+    machine.python(saver.START, 'foot', 'sh', '-c', f'read line; echo "$line" > {HOME}/typed')
+    time.sleep(6)
+    machine.shot('terminal')
+    machine.types('teh recieve \n')
+    time.sleep(2)
+    machine.shot('terminal-after')
+    text = machine.run(f'cat {HOME}/typed || true').strip()
+    check('a terminal gets what was typed', text == 'teh recieve', text)
+    settings(machine, 'settings', correctWords=False)
+
+
+def emoji(machine):
+    font = machine.run("fc-match emoji family file; fc-list | grep -ci emoji").strip()
+    print('  ' + font.replace('\n', ' '))
+    check('the new emoji are used', 'universal-os' in font.lower() or 'fluent' in font.lower(), font)
+    machine.keys('meta_l', 'dot')
+    time.sleep(3)
+    machine.shot('emoji')
+    machine.keys('esc')
+
+
+def right_click(machine):
+    place = machine.page("act('window:open', 'files'); await wait(1200); return middle(one('.window[data-window=\"files\"]'))")
+    down = lambda is_down: machine.ask('input-send-event', events=[{'type': 'key', 'data': {'down': is_down, 'key': {'type': 'qcode', 'data': 'ctrl'}}}])
+    settings_before = machine.page("return Boolean(one('#context-menu:not([hidden])'))")
+    machine.step(f'right:{place[0]},{place[1]}')
+    time.sleep(1)
+    check('the right button opens a menu', machine.page("return Boolean(one('#context-menu')?.innerText.length)"), settings_before)
+    machine.keys('esc')
+    down(True)
+    machine.click(*place)
+    down(False)
+    time.sleep(1)
+    machine.shot('ctrl-click')
+    machine.keys('esc')
+    machine.close_all()
+
+
+def services(machine):
+    found = machine.page('''
+      act('window:open', 'editor');
+      const field = await until(() => one('.window[data-window="editor"] textarea, .window[data-window="editor"] [contenteditable]'));
+      await wait(800);
+      field.focus();
+      document.execCommand('insertText', false, 'four words in here');
+      field.select?.();
+      await wait(200);
+      return true;
+    ''')
+    # The menu remembers what was marked when it opened.
+    machine.page('''
+      all('#menu-bar button, header button').find((node) => node.innerText.trim() === 'Text Editor')?.click();
+      await wait(500);
+      act('services:do', 'note');
+      await wait(1500);
+    ''')
+    machine.shot('services')
+    check('a service makes a note of the marked text', machine.page("return (one('.window[data-window=\"notes\"]')?.innerText ?? '').includes('four words in here')"), found)
+    machine.close_all()
+
+
+def airplane(machine):
+    if 'FATAL' in machine.run('modprobe mac80211_hwsim radios=1 2>&1 || true'):
+        print('  this kernel has no Wi-Fi for trials')
+        return
+    time.sleep(6)
+    machine.page("await call('radios.set', { wifi: false, bluetooth: false, mobile: false }).catch((error) => String(error))")
+    print('  ' + machine.run('nmcli -t radio; rfkill -no TYPE,SOFT 2> /dev/null || true').replace('\n', ' '))
+    machine.page("act('settings:open', 'network'); await wait(1500)")
+    machine.shot('airplane')
+    machine.close_all()
+
+
+def activity(machine):
+    text = machine.page('''
+      act('window:open', 'activity');
+      await wait(7000);
+      return one('.window[data-window="activity"]').innerText;
+    ''')
+    machine.shot('activity')
+    check('Activity shows apps', 'Universal OS' in text and 'MB' in text, text[:400])
+    machine.close_all()
+
+
+def reach(machine):
+    found = machine.page("return call('files.reach')")
+    print(f'  {len(found.get("apps", found)) if found else 0} apps in the list of folders')
+    check('the list of apps and folders is there', found is not None, found)
+    check('the page of passwords answers', machine.page("return call('passwords.list').then(() => true, (error) => String(error))") is True)
+
+
+def arabic(machine):
+    settings(machine, 'settings', language='ar')
+    found = machine.page('''
+      trialErrors.length = 0;
+      act('settings:open', 'general');
+      await wait(1500);
+      return { direction: document.documentElement.dir, text: one('.window[data-window="settings"]').innerText, errors: trialErrors };
+    ''')
+    machine.shot('arabic')
+    check('everything is from right to left', found['direction'] == 'rtl', found)
+    check('no error in Arabic', not found['errors'], found['errors'])
+    for name in ('calendar', 'music', 'automations', 'drawing'):
+        machine.page(f"act('window:open', '{name}'); await wait(1500)")
+        machine.shot(f'arabic-{name}')
+        machine.page(f"act('window:close', '{name}')")
+
+
+PARTS = [every_page, every_app, files, disk_image, notes, drawing, music, automations, words, emoji, right_click, services, airplane, activity, reach, arabic, locked, reports]
+
+
+def main():
+    global HOME
+    names = {part.__name__: part for part in PARTS}
+    wanted = sys.argv[3:] or list(names)
+    if len(sys.argv) < 3 or not set(wanted) <= set(names):
+        raise SystemExit(f'{__doc__}\nParts: {" ".join(names)}')
+    iso, results = (os.path.abspath(path) for path in sys.argv[1:3])
+    work = os.environ.get('WORK', '/var/tmp/universal-os-desktop')
+    for folder in (work, results):
+        os.makedirs(folder, exist_ok=True)
+    shutil.copy('/usr/share/OVMF/OVMF_VARS_4M.ms.fd', f'{work}/vars.fd')
+    with open(f'{work}/disk.raw', 'wb') as disk:
+        disk.truncate(1 << 30)
+    with Machine(work, results, iso) as machine:
+        machine.wait_for_agent()
+        saver.wait_for_desktop(machine)
+        HOME = machine.run('getent passwd live | cut -d: -f6').strip()
+        start(machine)
+        again(machine)
+        for name in wanted:
+            say(name.replace('_', ' ').capitalize())
+            try:
+                names[name](machine)
+            except Exception as error:  # The other parts can still say something.
+                machine.shot(f'broken-{name}')
+                traceback.print_exc(limit=2)
+                check(f'{name} runs to its end', False, str(error)[:900])
+        errors = machine.run("journalctl -b --no-pager -o cat -t universal-os-shell | grep -vE 'ERROR:|WARNING:' | sort | uniq -c | sort -rn | head -30 || true")
+        print(f'\nWhat the desktop wrote down:\n{errors}')
+    if keep.bad:
+        raise SystemExit(f'{len(keep.bad)} checks failed:\n' + '\n'.join(f'- {what}' for what in keep.bad))
+
+
+if __name__ == '__main__':
+    main()

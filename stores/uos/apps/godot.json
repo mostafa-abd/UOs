@@ -3,7 +3,7 @@
   "id": "godot",
   "name": "Godot Engine",
   "summary": "Makes 2D and 3D games",
-  "description": ["A whole workshop for games in one small app, with its own easy language."],
+  "description": ["A complete workshop for games in one small app, with its own easy language."],
   "developer": "The Godot Engine Community",
   "license": "MIT",
   "website": "https://godotengine.org/",

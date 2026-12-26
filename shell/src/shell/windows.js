@@ -706,6 +706,8 @@ function toggleFull(id) {
 
 export function tileWindow(id, zone) {
   const win = windows.get(id);
+  // A menu can still be open after its window was closed.
+  if (!win) return;
   resize(win, () => {
     if (win.full) {
       win.full = false;
@@ -719,6 +721,7 @@ export function tileWindow(id, zone) {
 /** For a window whose content takes another shape. `least` is the smallest size that works. */
 export function sizeWindow(id, [width, height], least) {
   const win = windows.get(id);
+  if (!win) return;
   const change = () => {
     const area = desktopArea();
     const x = win.x + (win.width - width) / 2;
@@ -736,7 +739,7 @@ export function sizeWindow(id, [width, height], least) {
 
 function centerWindow(id) {
   const win = windows.get(id);
-  if (win.full) return;
+  if (!win || win.full) return;
   resize(win, () => {
     const area = desktopArea();
     win.tile = null;
@@ -747,6 +750,7 @@ function centerWindow(id) {
 }
 
 function arrange(layout, id) {
+  if (!windows.has(id)) return;
   const order = [
     id,
     ...visibleWindows()

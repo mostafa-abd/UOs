@@ -19,7 +19,7 @@ export const kinds = {
   power: { name: 'Energy', icon: 'power', make: { mode: 'saver' } },
   playlist: { name: 'Play a Playlist', icon: 'note', make: { list: 0, isMixed: false } },
   wait: { name: 'Wait', icon: 'clock', make: { seconds: 5 } },
-  say: { name: 'Show a Message', icon: 'bubble', make: { text: '' } },
+  say: { name: 'Show a message', icon: 'bubble', make: { text: '' } },
   copy: { name: 'Copy a Text', icon: 'copy', make: { text: '' } },
   pack: { name: 'Compress Files', icon: 'archive', make: { format: 'zip' }, files: true },
   scale: { name: 'Change Size of Pictures', icon: 'pictures', make: { size: 1600 }, files: true },
@@ -37,7 +37,7 @@ export const layoutNames = {
   thirds: 'Three beside each other',
   leftAndQuarters: 'One large and two small',
   quarters: 'Four in the corners',
-  fill: 'One in the whole room',
+  fill: 'One in the whole space',
 };
 export const energyNames = { saver: 'Save energy', balanced: 'Balanced', fast: 'Fast' };
 export const themeNames = { light: 'Light', dark: 'Dark', other: 'The other one' };
@@ -50,9 +50,9 @@ export const starters = {
   hand: 'Only when I start it',
   time: 'At a time',
   login: 'After signing in',
-  display: 'When a display is plugged in',
+  display: 'When a display is connected',
   network: 'When a Wi-Fi network is joined',
-  battery: 'When the battery gets low',
+  battery: 'When the battery is low',
 };
 
 export const looks =
@@ -114,16 +114,16 @@ export const startsAlone = (one) => (needsFiles(one) ? 'hand' : (one.when?.on ??
  * { app(id), list(id), focus(id) }.
  */
 export function problemOf(step, has) {
-  if (!kinds[step.do]) return 'A newer version made this step.';
+  if (!kinds[step.do]) return 'This step was created by a newer version.';
   if (step.do === 'app' && !has.app(step.target)) return 'This app is not installed.';
   if (step.do === 'file' && step.target === null) return 'Choose a file or folder.';
-  if (step.do === 'web' && !pageOf(step.target)) return 'Type the address of a website.';
+  if (step.do === 'web' && !pageOf(step.target)) return 'Enter the address of a website.';
   if (step.do === 'playlist' && !has.list(step.list)) return 'Choose a playlist.';
   if (step.do === 'focus' && step.mode !== 'off' && !has.focus(step.mode))
-    return 'This Focus is gone.';
-  if (['say', 'copy'].includes(step.do) && !step.text.trim()) return 'Type a text.';
+    return 'This Focus no longer exists.';
+  if (['say', 'copy'].includes(step.do) && !step.text.trim()) return 'Enter a text.';
   if (step.do === 'rename' && !(step.way === 'number' ? step.base : step.text).trim())
-    return 'Type a name or a text.';
+    return 'Enter a name or a text.';
   return '';
 }
 

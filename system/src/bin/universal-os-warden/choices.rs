@@ -13,8 +13,17 @@ pub fn read() -> Value {
     choices.filter(Value::is_object).unwrap_or_else(|| json!({}))
 }
 
+/// The warden and the keeper change the choices, and one waits here for the other. Without the file it
+/// goes on: a choice that is lost in a rare moment is better than none at all.
+pub fn turn() -> Option<fs::File> {
+    let file = fs::File::create("/run/universal-os-choices.lock").ok()?;
+    unsafe { libc::flock(std::os::fd::AsRawFd::as_raw_fd(&file), libc::LOCK_EX) };
+    Some(file)
+}
+
 /// Keeps one choice. Null forgets it.
 pub fn keep(key: &str, value: Value) -> Answer<()> {
+    let _turn = turn();
     let mut choices = read();
     if value.is_null() {
         choices.as_object_mut().map(|all| all.remove(key));

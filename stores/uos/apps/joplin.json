@@ -2,9 +2,9 @@
   "$schema": "../schema.json",
   "id": "joplin",
   "name": "Joplin",
-  "summary": "Notes and lists, in step on all your devices",
+  "summary": "Notes and lists, synchronized on all your devices",
   "description": [
-    "Notebooks with search and pictures. They can stay in step with your phone through Nextcloud, Dropbox or OneDrive, encrypted if you want."
+    "Notebooks with search and pictures. They can be synchronized with your phone through Nextcloud, Dropbox or OneDrive, encrypted if you want."
   ],
   "developer": "laurent22",
   "license": "AGPL-3.0-or-later",

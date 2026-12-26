@@ -26,7 +26,7 @@ pub struct Place {
 
 /// Reads what the page asks for: nothing, a window, or a window and the screen that it fills.
 pub fn read(args: &[Value]) -> Answer<Option<Place>> {
-    let bad = || "This is no place for a window".to_owned();
+    let bad = || "This is not a place for a window".to_owned();
     let number = |arg: &Value| arg.as_f64().filter(|number| number.abs() <= LARGEST as f64).map(|number| number.round() as i64);
     let numbers = args.iter().map(number).collect::<Option<Vec<_>>>().ok_or_else(bad)?;
     let (window, screen) = match numbers[..] {

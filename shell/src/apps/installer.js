@@ -61,7 +61,7 @@ async function installReally(id) {
   try {
     if (flathubId(id) && !(await linuxAppFits(id))) return;
     await installApp(id, (value) => showProgress(id, value));
-    notify(id, findApp(id).name, 'Installed. Find it in the dock and in Apps.');
+    notify(id, findApp(id).name, 'Installed. You can find it in the dock and in Apps.');
   } catch (error) {
     fail(id, `${app.name} was not installed`, error);
   } finally {
@@ -97,7 +97,7 @@ function install(id) {
     clearInterval(timer);
     endProgress(id);
     setPref('installed', [...prefs.installed, id]);
-    notify(id, app.name, 'Installed. Find it in the dock and in Apps.');
+    notify(id, app.name, 'Installed. You can find it in the dock and in Apps.');
   }, 70);
 }
 
@@ -116,7 +116,7 @@ async function chooseVersion(id) {
   dialog(
     id,
     app.name,
-    'Looking for a version that runs on this computer…',
+    'Searching for a version that runs on this computer…',
     `<button ${on('layer:close')}>Cancel</button>`,
   );
   const looking = document.querySelector('.dialog');
@@ -147,7 +147,7 @@ async function chooseVersion(id) {
     ? 'Versions of this app:'
     : problem
       ? `${esc(problem)}, so other versions could not be looked up.`
-      : 'No version was found that runs on this computer alone.';
+      : 'No version was found that runs on this computer by itself.';
   const today = best && canStart(best) ? 'This version runs here:' : null;
   const reason =
     wayOf(app) === 'windowsSpace'
@@ -166,7 +166,7 @@ function askSetup(way, app = '') {
   const { icon, name, title, text, button } = ways[way].setup;
   if (system) {
     return openLayer(
-      `<div class="dialog glass thick" role="alertdialog" aria-label="${name}"><span class="way-icon">${symbol(icon)}</span><h2>${name}</h2><p>This does not work in this version of Universal OS yet. ${way === 'windowsSpace' ? 'Many Windows programs run without it: open their installer in Files.' : 'No other device can be connected today.'}</p><div><button class="primary" ${on('layer:close')}>OK</button></div></div>`,
+      `<div class="dialog glass thick" role="alertdialog" aria-label="${name}"><span class="way-icon">${symbol(icon)}</span><h2>${name}</h2><p>This is not supported in this version of Universal OS yet. ${way === 'windowsSpace' ? 'Many Windows programs run without it. Open their installer in Files.' : 'No other device can be connected today.'}</p><div><button class="primary" ${on('layer:close')}>OK</button></div></div>`,
       { dim: true },
     );
   }
@@ -218,7 +218,7 @@ function openInstaller(id) {
     );
   }
   const place = system
-    ? 'It runs in its own sandbox and gets only the rights its makers asked for.'
+    ? 'It runs in its own sandbox and has only the rights that its developers requested.'
     : 'It will run in its own private space and cannot read your files until you allow it.';
   dialog(
     id,

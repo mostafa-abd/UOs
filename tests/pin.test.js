@@ -13,8 +13,8 @@ test('a PIN that everybody tries first is refused', () => {
 });
 
 test('a PIN has only digits, four to twelve, typed twice', () => {
-  assert.match(problemWithPin('25a0', '25a0'), /only digits/);
-  assert.match(problemWithPin('٢٥٨٠', '٢٥٨٠'), /only digits/);
+  assert.match(problemWithPin('25a0', '25a0'), /only contain digits/);
+  assert.match(problemWithPin('٢٥٨٠', '٢٥٨٠'), /only contain digits/);
   for (const pin of ['', '258', '1234567890123']) assert.match(problemWithPin(pin, pin), /4 to 12/);
-  assert.match(problemWithPin('2580', '2581'), /not the same/);
+  assert.match(problemWithPin('2580', '2581'), /do not match/);
 });

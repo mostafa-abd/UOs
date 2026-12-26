@@ -210,7 +210,7 @@ let drawn = 0;
 
 function table() {
   if (problem) return `<p class="empty">${esc(problem)}</p>`;
-  if (!seen) return '<p class="empty">Looking…</p>';
+  if (!seen) return '<p class="empty">Searching…</p>';
   const all = rows();
   const most = Math.ceil((list()?.clientHeight ?? 400) / ROW) + 3 * STEP;
   drawn = Math.min(firstRow(), Math.max(0, all.length - most));
@@ -265,20 +265,20 @@ function coresPart({ cores }) {
 function graphicsPart({ graphics }) {
   if (!graphics) return '';
   const { busy, each, problem: reason } = graphics;
-  const note = reason ?? (each ? '' : 'The driver does not tell it for each app');
+  const note = reason ?? (each ? '' : 'The driver does not report it for each app');
   return `<section><h3>Graphics</h3><b>${busy == null ? '–' : `${Math.round(busy)}%`}</b>${note ? `<small class="activity-note" title="${esc(note)}">${esc(note)}</small>` : ''}</section>`;
 }
 
 function networkNote({ network }) {
   if (!network?.problem) return '';
-  return `<small class="activity-note" title="${esc(network.problem)}">Not known for each app</small>`;
+  return `<small class="activity-note" title="${esc(network.problem)}">Not available for each app</small>`;
 }
 
 function totals() {
   if (!seen) return '';
   const { cpu, memory, memoryTotal, swap, swapTotal, squeezed, read, written, come, gone } = seen;
   const swapText = swapTotal
-    ? `<small title="Memory that was not used for a while. It is kept compressed.">Swap ${formatBytes(swap)}${swap > 1e6 && squeezed ? `, compressed to ${formatBytes(squeezed)}` : ''}</small>`
+    ? `<small title="Memory that was not used for some time. It is kept compressed.">Swap ${formatBytes(swap)}${swap > 1e6 && squeezed ? `, compressed to ${formatBytes(squeezed)}` : ''}</small>`
     : '<small>No swap</small>';
   return `<section><h3>Processor</h3><b>${percent(cpu)}</b>${coresPart(seen)}${graph(history.cpu)}</section><section><h3>Memory</h3><b>${formatBytes(memory)}</b><small>of ${formatBytes(memoryTotal)}</small>${swapText}${graph(history.memory)}</section><section><h3>Disk</h3>${pair('Read', 'Written', speed(read), speed(written))}</section><section><h3>Network</h3>${pair('Received', 'Sent', speed(come), speed(gone))}${networkNote(seen)}</section>${graphicsPart(seen)}`;
 }
@@ -301,7 +301,7 @@ export function askQuit(row) {
   const button = (how, label, look = '') =>
     `<button ${look} ${on('activity:end', how)}>${label}</button>`;
   openLayer(
-    `<div class="dialog activity-dialog glass thick" role="alertdialog" aria-label="Quit ${name}?">${appOf(row.group) ? iconFor(appOf(row.group)) : iconFor(APP)}<h2 dir="auto">Quit “${name}”?</h2><p>${asks ? 'Force Quit ends it at once.' : 'It has no window, so it can only be ended at once.'} Changes that were not saved are lost then. ${more}</p><div><button ${on('layer:close')}>Cancel</button>${asks ? button('force', 'Force Quit') + button('quit', 'Quit', 'class="primary"') : button('force', 'Force Quit', 'class="primary"')}</div></div>`,
+    `<div class="dialog activity-dialog glass thick" role="alertdialog" aria-label="Quit ${name}?">${appOf(row.group) ? iconFor(appOf(row.group)) : iconFor(APP)}<h2 dir="auto" data-ours>Quit “${name}”?</h2><p>${asks ? 'Force Quit ends it immediately.' : 'It has no window, so it can only be ended immediately.'} Changes that were not saved will be lost. ${more}</p><div><button ${on('layer:close')}>Cancel</button>${asks ? button('force', 'Force Quit') + button('quit', 'Quit', 'class="primary"') : button('force', 'Force Quit', 'class="primary"')}</div></div>`,
     { dim: true },
   );
   $('#layer .primary').focus();
@@ -311,10 +311,9 @@ async function end(how) {
   const row = asked;
   closeLayer();
   if (!row) return;
-  if (seen && !find(row.key))
-    return notify(APP, 'Nothing was ended', 'It is not running any more.');
+  if (seen && !find(row.key)) return notify(APP, 'Nothing was ended', 'It is no longer running.');
   if (!system)
-    return notify(APP, `“${row.name}” is a sample`, 'On Universal OS it would quit now.');
+    return notify(APP, `“${row.name}” is a sample`, 'On Universal OS, it would quit now.');
   try {
     if (!isGroup(row)) await call('processes.end', row.id, row.start, how === 'force');
     else if (how === 'force') await endApp(appOf(row.group));

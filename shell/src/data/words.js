@@ -130,7 +130,7 @@ export function pieces(text, most = MOST_BYTES) {
 export function readTranslation({ responseData: data, responseStatus: status }) {
   const text = data?.translatedText ?? '';
   if (Number(status) === 429 || /^MYMEMORY WARNING/.test(text))
-    throw new Error('The free translations of today are used up. Try again tomorrow');
+    throw new Error('The free translations for today have been used. Try again tomorrow');
   if (Number(status) !== 200 || !text)
     throw new Error('MyMemory could not translate this. Choose the language of the text');
   return { text: plainText(text), from: data.detectedLanguage ?? '' };

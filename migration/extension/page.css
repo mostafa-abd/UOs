@@ -1,0 +1,112 @@
+:root {
+  color-scheme: light dark;
+  --back: light-dark(#f4f5f8, #16181d);
+  --card: light-dark(#fff, #20232a);
+  --text: light-dark(#1b1d22, #eef0f4);
+  --soft: light-dark(#5a606c, #a8afbc);
+  --line: light-dark(#d5d9e1, #3a3f4a);
+  --accent: light-dark(#2457d6, #7ea2ff);
+  --on-accent: light-dark(#fff, #10131a);
+  --bad: light-dark(#b3261e, #ff9a92);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  padding: 24px;
+  background: var(--back);
+  color: var(--text);
+  font:
+    16px/1.6 'Segoe UI',
+    system-ui,
+    sans-serif;
+}
+main {
+  max-width: 720px;
+  margin: 24px auto;
+  padding: 32px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+}
+h1 {
+  margin: 0 0 8px;
+  font-size: 28px;
+  line-height: 1.3;
+}
+h2 {
+  margin: 0;
+  font-size: 17px;
+}
+ul,
+ol {
+  margin: 8px 0;
+  padding-inline-start: 22px;
+}
+.lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px 32px;
+  margin: 24px 0 8px;
+}
+form {
+  margin-top: 24px;
+}
+label {
+  display: block;
+  margin-top: 16px;
+  font-weight: 600;
+}
+input {
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--back);
+  color: inherit;
+  font: inherit;
+}
+.hint {
+  margin: 4px 0 0;
+  color: var(--soft);
+  font-size: 14px;
+}
+button {
+  padding: 10px 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button[type='submit'] {
+  margin-top: 24px;
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#language {
+  display: block;
+  margin-inline-start: auto;
+}
+#state.bad {
+  color: var(--bad);
+}
+#done {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}

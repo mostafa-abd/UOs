@@ -67,7 +67,7 @@ fn refusal(note: &Value, wish: &Wish) -> Option<&'static str> {
             let limit = rule["limit"].as_u64()?;
             match limit {
                 0 => Some("Ask a parent. This account cannot open the app"),
-                _ if rule["used"].as_u64().unwrap_or(0) >= limit => Some("The time for this app is over today"),
+                _ if rule["used"].as_u64().unwrap_or(0) >= limit => Some("The time for this app has ended for today"),
                 _ => None,
             }
         }

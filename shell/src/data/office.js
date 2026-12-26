@@ -7,7 +7,7 @@ export const officeApps = {
   writer: { docs: 'Documents', make: 'Document', opens: 'docx, doc, odt, rtf', color: '#2f7bf0' },
   tables: { docs: 'Tables', make: 'Table', opens: 'xlsx, xls, ods, csv', color: '#1fa35a' },
   slides: { docs: 'Slides', make: 'Presentation', opens: 'pptx, ppt', color: '#f07a1c' },
-  pdf: { docs: 'PDF', make: '', opens: 'Read, sign, fill in, change', color: '#e0352f' },
+  pdf: { docs: 'PDF', make: '', opens: 'Read, sign, fill in, edit', color: '#e0352f' },
 };
 export const isOfficeApp = (id) => Object.hasOwn(officeApps, id);
 /** The app that the windows of a program belong to: the four programs are one app, Office. */
@@ -20,7 +20,7 @@ export const ownerOf = (id) => (isOfficeApp(id) ? 'office' : id);
 export const online = [
   {
     title: 'Microsoft',
-    text: 'The free version of Microsoft’s own programs, for files that must look exactly as in Microsoft Office. It needs the internet and a Microsoft account, and your files are kept at Microsoft.',
+    text: 'The free version of Microsoft’s own programs, for files that must look exactly as in Microsoft Office. It needs the internet and a Microsoft account, and your files are stored by Microsoft.',
     apps: {
       'web-microsoft-word': 'Word',
       'web-microsoft-excel': 'Excel',
@@ -50,7 +50,7 @@ export const alsoHere = {
   mail: 'E-mail from every provider',
   calendar: 'Days, weeks and dates',
   notes: 'Quick notes',
-  reminders: 'Things to do',
+  reminders: 'Tasks',
 };
 
 /** Whole other office programs. They come from Flathub when somebody wants them. */
@@ -66,7 +66,7 @@ export const others = [
     maker: 'Ascensio System SIA',
     about: 'Documents, tables, slides and PDF',
     size: '416 MB to download, 1.1 GB on the disk',
-    text: 'Works and looks much like Microsoft Office. Choose it for files that go back and forth with people who use Microsoft Office.',
+    text: 'Works and looks much like Microsoft Office. Choose it for files that you exchange with people who use Microsoft Office.',
   },
 ];
 

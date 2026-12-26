@@ -40,7 +40,7 @@ import {
   windowsOf,
 } from './windows.js';
 
-const PREVIEW = 'This is a preview. On Universal OS itself, the app asks for the password.';
+const PREVIEW = 'This is a preview. On Universal OS, the app asks for the password.';
 const isPreview = (id) => !system && (notify(id, appName(id), PREVIEW), true);
 const valueOf = (form, id) => $(`#${id}`, form)?.value ?? '';
 const showField = '<label><input type="checkbox" data-vault-show> Show password</label>';
@@ -205,11 +205,11 @@ let plan = null;
 
 const encryptField = (id) =>
   canEncryptApp(id)
-    ? '<label class="app-encrypt"><input type="checkbox" name="encrypt" checked><span>Encrypt its data too<small>Quit the app before you do this</small></span></label>'
+    ? '<label class="app-encrypt"><input type="checkbox" name="encrypt" checked><span>Also encrypt its data<small>First quit the app</small></span></label>'
     : '';
 const whatItDoes = (id) =>
   canEncryptApp(id)
-    ? 'The app asks for the password before it opens. With encrypted data, nobody can read what is in it while it is closed.'
+    ? 'The app asks for the password before it opens. With encrypted data, no one can read its contents while it is closed.'
     : 'The app asks for the password before it opens. This keeps others at this computer out of the app. Its files are not encrypted.';
 
 async function askLock(id) {
@@ -220,8 +220,8 @@ async function askLock(id) {
   if (!appLocks().set)
     return openForm('app-lock-first', {
       title: `Lock ${name}`,
-      text: `${text} Choose the password. It is the same for all locked apps.`,
-      fields: `${secret('vault-new', 'Password')}${secret('vault-again', 'Password again')}${showField}${encryptField(id)}`,
+      text: `${text} Choose the password. It is used for all locked apps.`,
+      fields: `${secret('vault-new', 'Password')}${secret('vault-again', 'Repeat password')}${showField}${encryptField(id)}`,
       go: 'Continue',
       data: `data-app="${esc(id)}"`,
     });
@@ -252,7 +252,7 @@ async function submitFirst(form) {
   plan = { app, password, encrypt, key };
   openForm('app-lock-key', {
     title: 'Write down this key',
-    text: 'It opens your locked apps if you forget the password. Without both, encrypted data is lost, and nobody can bring it back. Keep it on paper, away from this computer.',
+    text: 'It opens your locked apps if you forget the password. Without both, encrypted data will be lost, and no one can restore it. Keep it on paper, away from this computer.',
     fields: `${keyView(key)}${lastGroup('id="last-group" required')}`,
     go: 'Lock App',
   });
@@ -270,21 +270,21 @@ async function submitKey(form) {
     plan = null;
     await call('applock.add', storeId(app), { password, encrypt });
   };
-  if (await send(form, encrypt ? 'Encrypting…' : 'One moment…', start)) sayLocked(app, encrypt);
+  if (await send(form, encrypt ? 'Encrypting…' : 'Please wait…', start)) sayLocked(app, encrypt);
   loadAppLocks();
 }
 
 async function submitLock(form) {
   const { app } = form.dataset;
   const about = { password: valueOf(form, 'vault-now'), encrypt: wantsData(form) };
-  const busy = about.encrypt ? 'Encrypting…' : 'One moment…';
+  const busy = about.encrypt ? 'Encrypting…' : 'Please wait…';
   if (await send(form, busy, () => call('applock.add', storeId(app), about)))
     sayLocked(app, about.encrypt);
   loadAppLocks();
 }
 
 async function sayLocked(id, encrypted) {
-  const [title, text] = [`${appName(id)} is locked`, 'It asks for the password from now on.'];
+  const [title, text] = [`${appName(id)} is locked`, 'It will ask for the password from now on.'];
   if (!encrypted || !(await hasEarlier())) return notify('settings', title, text);
   notify(
     'settings',
@@ -300,7 +300,7 @@ const askRemove = (id) =>
   isPreview(id) ||
   openForm('app-lock-remove', {
     title: `Remove the password of ${esc(appName(id))}`,
-    text: 'The app opens without a question again, and its data is not encrypted any more.',
+    text: 'The app opens without a password again, and its data is no longer encrypted.',
     fields: secret('vault-now', 'Password for locked apps') + showField,
     go: 'Remove Password',
     data: `data-app="${esc(id)}"`,
@@ -309,23 +309,23 @@ const askRemove = (id) =>
 async function submitRemove(form) {
   const { app } = form.dataset;
   const password = valueOf(form, 'vault-now');
-  if (await send(form, 'One moment…', () => call('applock.remove', storeId(app), { password })))
-    notify('settings', appName(app), 'It opens without a password now.');
+  if (await send(form, 'Please wait…', () => call('applock.remove', storeId(app), { password })))
+    notify('settings', appName(app), 'It now opens without a password.');
   loadAppLocks();
 }
 
-const newFields = `${secret('vault-new', 'New password')}${secret('vault-again', 'New password again')}${showField}`;
+const newFields = `${secret('vault-new', 'New password')}${secret('vault-again', 'Repeat the new password')}${showField}`;
 const askChange = () =>
   openForm('app-lock-change', {
     title: 'New password for locked apps',
-    text: 'It is for all locked apps. The recovery key stays the same.',
-    fields: secret('vault-now', 'Password until now') + newFields,
+    text: 'It is used for all locked apps. The recovery key stays the same.',
+    fields: secret('vault-now', 'Current password') + newFields,
     go: 'Change Password',
   });
 const askRecover = () =>
   openForm('app-lock-change', {
     title: 'Forgot the password?',
-    text: 'Type the recovery key that you wrote down, and a new password. The dashes do not matter.',
+    text: 'Type the recovery key that you wrote down, and a new password. The dashes can be left out.',
     fields: `<input id="vault-key" type="text" placeholder="Recovery key" aria-label="Recovery key" autocomplete="off" autocapitalize="characters" spellcheck="false" required maxlength="64">${newFields}`,
     go: 'Set Password',
   });
@@ -336,7 +336,7 @@ async function submitChange(form) {
   if (problem) return refuse(form, problem);
   const key = valueOf(form, 'vault-key');
   const about = key ? { key, new: next } : { password: valueOf(form, 'vault-now'), new: next };
-  if (await send(form, 'One moment…', () => call('applock.password', about)))
+  if (await send(form, 'Please wait…', () => call('applock.password', about)))
     notify('settings', 'Locked apps', 'The new password is used from now on.');
 }
 
@@ -345,7 +345,7 @@ async function askNewKey() {
   try {
     newKey = await call('vault.key');
   } catch ({ message }) {
-    return notify('settings', 'There is no new key', message);
+    return notify('settings', 'No new key was created', message);
   }
   openForm('app-lock-new-key', {
     title: 'Write down this key',
@@ -359,9 +359,9 @@ async function submitNewKey(form) {
   const problem = problemWithLastGroup(newKey, valueOf(form, 'last-group'));
   if (problem) return refuse(form, problem);
   const about = { password: valueOf(form, 'vault-now'), new: newKey };
-  if (!(await send(form, 'One moment…', () => call('applock.newKey', about)))) return;
+  if (!(await send(form, 'Please wait…', () => call('applock.newKey', about)))) return;
   newKey = '';
-  notify('settings', 'Locked apps', 'The new recovery key works, and the old one no longer.');
+  notify('settings', 'Locked apps', 'The new recovery key works, and the old one no longer works.');
 }
 
 /* ---------- Everything together ---------- */

@@ -29,17 +29,17 @@ const kinds = { linux: 'Linux', web: 'Web app', windows: 'Windows', android: 'An
 export function permissionsPane() {
   const head = intro(
     'permissions',
-    'What each app may see and use. Apps of the system are not listed.',
+    'What each app may access and use. Apps of the system are not listed.',
   );
   const rows = appsWithRights().map(
     (id) =>
-      `<button class="setting start-app" ${on('permissions:open', id)}>${iconFor(id)}<span dir="auto">${esc(appName(id))}<small>${kinds[ownerOf(id)[0]]}</small></span><span class="value">›</span></button>`,
+      `<button class="setting start-app" ${on('permissions:open', id)}>${iconFor(id)}<span dir="auto" data-ours>${esc(appName(id))}<small>${kinds[ownerOf(id)[0]]}</small></span><span class="value">›</span></button>`,
   );
   return `${head}${group(...(rows.length ? rows : [value('No app was added yet', '')]))}${group(
     row(
       'Recording the screen',
-      '<span class="value short">Asks each time</span>',
-      'You choose what an app sees, and a red sign stays in the menu bar as long as it does. Only programs from Debian and AppImages without a limit in Files can do it without asking',
+      '<span class="value short">Asks every time</span>',
+      'You choose what an app can access, and a red icon stays in the menu bar as long as it does. Only programs from Debian and AppImages without a limit in Files can do this without asking',
     ),
     row(
       'Notifications',
@@ -52,10 +52,10 @@ export function permissionsPane() {
 export function permissionPane() {
   if (!app || !ownerOf(app)) return permissionsPane();
   const [kind] = ownerOf(app);
-  const head = `<div class="group intro">${iconFor(app)}<h2 dir="auto">${esc(appName(app))}</h2><p>${facts[kind]}</p></div>`;
+  const head = `<div class="group intro">${iconFor(app)}<h2 dir="auto" data-ours>${esc(appName(app))}</h2><p>${facts[kind]}</p></div>`;
   if (kind === 'android')
     return `${head}${problem(error)}${group(row('Its permissions', button('permissions:android', app, 'Open in Android…'), 'Camera, microphone, contacts and more'))}`;
-  if (!system) return head + group(value('Permissions', 'Shown on a real computer'));
+  if (!system) return head + group(value('Permissions', 'Available on a real computer'));
   if (error) return `${head}${problem(error)}`;
   if (!rights) return head + group(LOOKING);
   const rows = rowsOf(kind, rights).map(({ right, name, detail, isOn, answer }) =>
@@ -77,10 +77,10 @@ export function permissionPane() {
     row(
       'Files',
       button('app-files:open', `${kind} ${ownerOf(app)[1]}`, 'Open…'),
-      'Which folders it may see and change',
+      'Which folders it may access and change',
     ),
   );
-  return `${head}${group(...rows)}<p class="setting-note">A change counts from the next start of the app. An app that misses something may not work any more, and turning it on again brings it back.</p>`;
+  return `${head}${group(...rows)}<p class="setting-note">A change counts from the next start of the app. An app that misses something may no longer work, and turning it on again restores it.</p>`;
 }
 
 async function set(right, answer) {

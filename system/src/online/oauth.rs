@@ -143,7 +143,7 @@ pub struct Signed {
 impl Visit {
     pub fn new(provider: &'static Provider) -> Answer<Visit> {
         if provider.client().0.is_empty() {
-            return Err("This provider does not know Universal OS yet".into());
+            return Err("This provider does not recognize Universal OS yet".into());
         }
         Visit::open(provider)
     }
@@ -179,7 +179,7 @@ impl Visit {
                 Err(_) => std::thread::sleep(Duration::from_millis(250)),
             }
         }
-        Err("Nobody signed in on the website".into())
+        Err("No one signed in on the website".into())
     }
 
     pub fn wait(self, goes_on: impl Fn() -> bool) -> Answer<Signed> {
@@ -199,7 +199,7 @@ fn signed(answer: &Value) -> Answer<Signed> {
     let about = text("id_token").split('.').nth(1).and_then(from_base64).and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()).unwrap_or_default();
     let address = ["email", "preferred_username"].iter().find_map(|key| about[key].as_str()).unwrap_or_default().to_owned();
     if text("refresh_token").is_empty() || address.is_empty() {
-        return Err("The provider did not allow everything that is needed. Try it again and leave all boxes checked".into());
+        return Err("The provider did not allow everything that is required. Try again and leave all boxes checked".into());
     }
     Ok(Signed { refresh: text("refresh_token"), access: text("access_token"), life: answer["expires_in"].as_u64().unwrap_or(0), address })
 }
@@ -222,7 +222,7 @@ fn hear(stream: TcpStream, state: &str) -> Option<Answer<String>> {
     let text = match &answer {
         None => "",
         Some(Ok(_)) => "You are signed in. You can close this page.",
-        Some(Err(_)) => "This did not work. Go back to Settings and try it again.",
+        Some(Err(_)) => "The sign-in failed. Return to Settings and try again.",
     };
     let mut stream = reader.into_inner().into_inner();
     let status = if answer.is_some() { "200 OK" } else { "404 Not Found" };
@@ -249,7 +249,7 @@ fn answer_of(line: &str, state: &str) -> Option<Answer<String>> {
 /* ---------- Tokens ---------- */
 
 /// The provider took the permission back, or the person did.
-pub const ENDED: &str = "This account has to be signed in to again";
+pub const ENDED: &str = "You must sign in to this account again";
 
 fn ask(address: &str, fields: &[(&str, &str)]) -> Answer<Value> {
     let url = Url::parse(address)?;

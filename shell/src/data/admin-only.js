@@ -37,5 +37,5 @@ export const isForAdmins = (action, value = '') =>
 /** The line above a page. `some` is whether there is something left that everybody may change. */
 export const adminLine = (some) =>
   some
-    ? 'What is gray here can only be changed by somebody who manages this computer.'
-    : 'Only somebody who manages this computer can change this.';
+    ? 'The gray settings can only be changed by someone who manages this computer.'
+    : 'Only someone who manages this computer can change this.';

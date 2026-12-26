@@ -2,7 +2,8 @@
 //! else: its data, the screen and the sound of the user. All of them are put below folders that
 //! only root can change, so they cannot become something else on the way.
 
-use crate::android_facts::{Folder, RUNNING};
+use crate::android_facts::RUNNING;
+use crate::folder::Folder;
 use crate::run::{run, Answer};
 use crate::socket::USER_ID;
 use std::ffi::CString;
@@ -50,7 +51,7 @@ fn check_owner(folder: &Path) -> Answer<()> {
     for part in folder.ancestors() {
         let about = part.symlink_metadata().map_err(|error| format!("{}: {error}", part.display()))?;
         if !about.is_dir() || about.uid() != 0 || about.mode() & 0o022 != 0 {
-            return Err(format!("Android was not started, because {} does not belong to the system alone", part.display()));
+            return Err(format!("Android was not started, because {} does not belong exclusively to the system", part.display()));
         }
     }
     Ok(())
@@ -95,7 +96,7 @@ fn unbind(place: &Path) {
 fn make_place(place: &Path, runtime: &Path, user: u32) -> Answer<()> {
     make_private(place)?;
     make_private(&place.join("pulse"))?;
-    let folder = Folder::open(runtime, ".").ok_or("Nobody uses the desktop right now")?;
+    let folder = Folder::open(runtime, ".").ok_or("No one is using the desktop at the moment")?;
     // The compositor takes the first free number.
     let screen = (0..10).find_map(|number| folder.socket(&format!("wayland-{number}"), user));
     let (_screen, path) = screen.ok_or("The screen of the desktop was not found")?;
@@ -169,7 +170,7 @@ fn bring_up() -> Answer<()> {
 /// Returns when the container runs. Android inside it needs longer.
 pub fn start() -> Answer<()> {
     if Path::new(RUNNING).exists() {
-        return Err("Android already runs".into());
+        return Err("Android is already running".into());
     }
     let result = bring_up();
     if result.is_err() {
@@ -180,12 +181,12 @@ pub fn start() -> Answer<()> {
 
 /// Wakes Android up, which may sleep while nobody touches it.
 pub fn wake() -> Answer<()> {
-    call("Unfreeze", &[]).map_err(|_| "Android does not run".into())
+    call("Unfreeze", &[]).map_err(|_| "Android is not running".into())
 }
 
 /// Stops everything inside where it is, until `wake`.
 pub fn rest() -> Answer<()> {
-    call("Freeze", &[]).map_err(|_| "Android does not run".into())
+    call("Freeze", &[]).map_err(|_| "Android is not running".into())
 }
 
 /// Also takes the network of Android away, and tells what the user started to end.

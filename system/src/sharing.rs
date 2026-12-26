@@ -66,8 +66,8 @@ pub fn listen(displays: impl Fn() -> Vec<Value>, show: impl Fn(Vec<Value>)) -> s
 
 /// The answer of the user: the name of a display, or anything else for no.
 pub fn answer(name: &Value) -> Answer<Value> {
-    let question = QUESTION.lock().unwrap().take().ok_or("The app does not wait any more")?;
-    question.send(name.as_str().map(str::to_owned)).map_err(|_| "The app does not wait any more")?;
+    let question = QUESTION.lock().unwrap().take().ok_or("The app is no longer waiting")?;
+    question.send(name.as_str().map(str::to_owned)).map_err(|_| "The app is no longer waiting")?;
     Ok(Value::Null)
 }
 

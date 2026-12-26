@@ -2,7 +2,7 @@
   "$schema": "../schema.json",
   "id": "dbeaver",
   "name": "DBeaver",
-  "summary": "Looks into nearly every database",
+  "summary": "Shows the contents of nearly every database",
   "description": ["Tables, queries and diagrams for MySQL, PostgreSQL, SQLite and many more."],
   "developer": "DBeaver Corporation",
   "license": "Apache-2.0",

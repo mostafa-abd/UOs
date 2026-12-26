@@ -89,13 +89,13 @@ function row(item) {
     : isFolder(item) || bytes == null
       ? ''
       : formatBytes(bytes);
-  return `<button type="button" role="option" tabindex="-1" data-path="${esc(path)}" data-key="${esc(path)}" aria-selected="${box.chosen.refs.includes(path)}">${picture}<span dir="auto">${esc(name)}</span><small dir="auto">${esc(more)}</small></button>`;
+  return `<button type="button" role="option" tabindex="-1" data-path="${esc(path)}" data-key="${esc(path)}" aria-selected="${box.chosen.refs.includes(path)}">${picture}<span dir="auto">${esc(name)}</span><small dir="auto" data-ours>${esc(more)}</small></button>`;
 }
 
 function emptyText() {
   if (box.query) return box.isBusy ? 'Searching…' : 'Nothing found';
   if (!box.items) return 'Opening…';
-  return box.files ? 'Nothing here that can be opened' : 'No folders in here';
+  return box.files ? 'Nothing here can be opened' : 'No folders in here';
 }
 
 const chosenItems = () => {
@@ -131,7 +131,7 @@ function draw() {
       (rows.slice(0, MOST).map(row).join('') ||
         `<p class="empty" data-key="none">${esc(box.problem || emptyText())}</p>`) +
       (rows.length > MOST
-        ? `<p class="empty" data-key="more">There is more. Search to see fewer.</p>`
+        ? `<p class="empty" data-key="more">There are more items. Search to narrow the list.</p>`
         : ''),
   );
   $('[role="alert"]', dialog).textContent = box.note || (rows.length ? box.problem : '');
@@ -223,8 +223,8 @@ function save() {
   const isThere = items.some((item) => item.name === name);
   if (isThere && box.replaces !== name) {
     const note = box.isForApp
-      ? `“${name}” is here already. If you replace it, what is in it now is gone.`
-      : `“${name}” is here already. If you replace it, it goes to the Trash.`;
+      ? `“${name}” already exists here. If you replace it, its current contents will be deleted.`
+      : `“${name}” already exists here. If you replace it, it will be moved to the Trash.`;
     return (Object.assign(box, { note, replaces: name }), draw());
   }
   finish({ folder, name, path: pathIn(folder, name), replaces: isThere }, folder);
@@ -290,18 +290,18 @@ function open(wish, folder) {
     ? `<div class="app-choices">${choices
         .map(({ label, options, value }, i) =>
           options.length
-            ? `<label><span dir="auto">${esc(label)}</span><select data-choice="${i}">${options.map(([id, text]) => `<option value="${esc(id)}" ${id === value ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select></label>`
-            : `<label><input type="checkbox" data-choice="${i}" ${value === 'true' ? 'checked' : ''}><span dir="auto">${esc(label)}</span></label>`,
+            ? `<label><span dir="auto" data-ours>${esc(label)}</span><select data-choice="${i}">${options.map(([id, text]) => `<option value="${esc(id)}" ${id === value ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select></label>`
+            : `<label><input type="checkbox" data-choice="${i}" ${value === 'true' ? 'checked' : ''}><span dir="auto" data-ours>${esc(label)}</span></label>`,
         )
         .join('')}</div>`
     : '';
   const top =
-    (about && `<p dir="auto">${esc(about)}</p>`) +
+    (about && `<p dir="auto" data-ours>${esc(about)}</p>`) +
     (saves
       ? `<label class="save-as">Save As:<input name="name" value="${esc(name)}" dir="auto" autocomplete="off" spellcheck="false" maxlength="200"></label>`
       : '');
   const answered = show(
-    `<form class="dialog file-dialog glass thick" data-form="file-dialog" role="dialog" aria-label="${esc(title)}" novalidate>${top && `<div class="top">${top}</div>`}<header><button type="button" ${on('dialog:above')} aria-label="Folder above" title="Folder above">${symbol('back', 2)}</button><h2 dir="auto"></h2><label class="search-field">${symbol('search', 2)}<input type="search" placeholder="Search" aria-label="Search in this folder" autocomplete="off" spellcheck="false" maxlength="300"></label></header><nav aria-label="Places"></nav><div class="file-dialog-list" role="listbox" aria-label="${esc(title)}" ${box.many ? 'aria-multiselectable="true"' : ''}></div>${more}<p class="problem" role="alert"></p><footer><button type="button" ${on('dialog:new-folder')}>New Folder</button>${kind}<span class="grow"></span>${cancel}<button class="primary"></button></footer></form>`,
+    `<form class="dialog file-dialog glass thick" data-form="file-dialog" role="dialog" aria-label="${esc(title)}" novalidate>${top && `<div class="top">${top}</div>`}<header><button type="button" ${on('dialog:above')} aria-label="Folder above" title="Folder above">${symbol('back', 2)}</button><h2 dir="auto" data-ours></h2><label class="search-field">${symbol('search', 2)}<input type="search" placeholder="Search" aria-label="Search in this folder" autocomplete="off" spellcheck="false" maxlength="300"></label></header><nav aria-label="Places"></nav><div class="file-dialog-list" role="listbox" aria-label="${esc(title)}" ${box.many ? 'aria-multiselectable="true"' : ''}></div>${more}<p class="problem" role="alert"></p><footer><button type="button" ${on('dialog:new-folder')}>New Folder</button>${kind}<span class="grow"></span>${cancel}<button class="primary"></button></footer></form>`,
   );
   // The samples of a browser have names of their own: "documents" and not "Documents".
   const sample = folder.toLowerCase();
@@ -421,9 +421,10 @@ function press(event) {
 
 export function initFileDialog() {
   registerActions({
-    'dialog:go': go,
-    'dialog:above': () => go(folderAbove(box.folder) ?? ''),
-    'dialog:new-folder': askFolder,
+    // While the window goes away it can still be pressed.
+    'dialog:go': (path) => box && go(path),
+    'dialog:above': () => box && go(folderAbove(box.folder) ?? ''),
+    'dialog:new-folder': () => box && askFolder(),
   });
   document.addEventListener('click', (event) => {
     const path = pathAt(event.target);

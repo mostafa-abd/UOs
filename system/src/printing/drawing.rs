@@ -46,7 +46,7 @@ impl Browser {
             });
         }
         let mut child = command.spawn().map_err(|error| format!("The browser did not start: {error}"))?;
-        let (pipe, answers) = (child.stdin.take().ok_or("The browser has no pipe")?, child.stdout.take().ok_or("The browser has no pipe")?);
+        let (pipe, answers) = (child.stdin.take().ok_or("The connection to the browser is missing")?, child.stdout.take().ok_or("The connection to the browser is missing")?);
         let (tell, heard) = channel();
         std::thread::spawn(move || {
             let (mut answers, mut word) = (BufReader::new(answers), Vec::new());
@@ -62,7 +62,7 @@ impl Browser {
     }
 
     fn hear(&mut self) -> Answer<Value> {
-        let word = self.heard.recv_timeout(self.end.saturating_duration_since(Instant::now())).map_err(|_| "The browser does not answer")?;
+        let word = self.heard.recv_timeout(self.end.saturating_duration_since(Instant::now())).map_err(|_| "The browser does not respond")?;
         if word["method"] == "Page.lifecycleEvent" && word["params"]["name"] == "load" {
             self.loaded.push(word["params"]["loaderId"].as_str().unwrap_or_default().to_owned());
         }
@@ -77,7 +77,7 @@ impl Browser {
         }
         let mut bytes = word.to_string().into_bytes();
         bytes.push(0);
-        self.pipe.write_all(&bytes).map_err(|_| "The browser ended".into())
+        self.pipe.write_all(&bytes).map_err(|_| "The browser ended unexpectedly".into())
     }
 
     fn ask(&mut self, session: &str, method: &str, params: Value) -> Answer<Value> {
@@ -113,7 +113,7 @@ impl Drop for Browser {
 /// The PDF of the page at `address`. Scripts in it do not run. `data` is a folder only for this.
 pub fn draw(program: &str, address: &str, data: &Path, more: &[&str]) -> Answer<Vec<u8>> {
     let mut browser = Browser::new(program, data, more)?;
-    let word = |value: &Value| value.as_str().map(str::to_owned).ok_or_else(|| "The browser gave a strange answer".to_owned());
+    let word = |value: &Value| value.as_str().map(str::to_owned).ok_or_else(|| "The browser gave an unexpected answer".to_owned());
     let target = word(&browser.ask("", "Target.createTarget", json!({ "url": "about:blank" }))?["targetId"])?;
     let session = word(&browser.ask("", "Target.attachToTarget", json!({ "targetId": target, "flatten": true }))?["sessionId"])?;
     browser.ask(&session, "Emulation.setScriptExecutionDisabled", json!({ "value": true }))?;
@@ -128,7 +128,7 @@ pub fn draw(program: &str, address: &str, data: &Path, more: &[&str]) -> Answer<
         browser.hear()?;
     }
     let made = browser.ask(&session, "Page.printToPDF", json!({ "preferCSSPageSize": true, "printBackground": true }))?;
-    base64::read(made["data"].as_str().unwrap_or_default()).filter(|bytes| bytes.starts_with(b"%PDF-")).ok_or_else(|| "The browser gave no PDF".into())
+    base64::read(made["data"].as_str().unwrap_or_default()).filter(|bytes| bytes.starts_with(b"%PDF-")).ok_or_else(|| "The browser did not create a PDF".into())
 }
 
 #[cfg(test)]

@@ -48,12 +48,12 @@ test('what everybody uses is weak', () => {
 });
 
 test('a new password needs eight letters, twice the same', () => {
-  assert.match(problemWithNew('short', 'short'), /8 letters/);
+  assert.match(problemWithNew('short', 'short'), /8 characters/);
   assert.match(problemWithNew('long enough', 'long enoug'), /not the same/);
   assert.equal(problemWithNew('long enough', 'long enough'), '');
   // Eight letters are eight, also when each of them takes more space.
   assert.equal(problemWithNew('كلمةسريه', 'كلمةسريه'), '');
-  assert.match(problemWithNew('😀😀😀😀', '😀😀😀😀'), /8 letters/);
+  assert.match(problemWithNew('😀😀😀😀', '😀😀😀😀'), /8 characters/);
 });
 
 test('folders of the system do not offer a password', () => {

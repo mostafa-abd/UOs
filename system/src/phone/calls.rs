@@ -147,7 +147,7 @@ impl Hub {
 
     /// Answer or decline, from the message of the system.
     pub fn answer_call(&self, action: &str) -> Answer<Value> {
-        let call = self.radio.calls.lock().unwrap().iter().find(|call| is_ringing(call)).cloned().ok_or("The call is over")?;
+        let call = self.radio.calls.lock().unwrap().iter().find(|call| is_ringing(call)).cloned().ok_or("The call has ended")?;
         match action {
             "answer" => self.do_call(&call.path, "answer"),
             "decline" => self.do_call(&call.path, "end"),
@@ -160,7 +160,7 @@ impl Hub {
 
     pub fn do_call(&self, path: &str, what: &str) -> Answer<Value> {
         let calls = self.radio.calls.lock().unwrap().clone();
-        let call = calls.iter().find(|call| call.path == path).ok_or("The call is over")?;
+        let call = calls.iter().find(|call| call.path == path).ok_or("The call has ended")?;
         let gateway = path.rsplit_once('/').map_or(path, |(gateway, _)| gateway);
         let bus = self.session_bus()?;
         let result = match (what, call.state.as_str()) {

@@ -15,7 +15,9 @@ export function bytesOf({ weight, data, support }) {
 export function whatWasFreed({ freed, kept, later, problem }, keep) {
   if (problem) return problem;
   if (later) return 'Its data is deleted as soon as Brave is closed.';
-  const room = freed ? `${formatBytes(freed)} are free again.` : 'Everything of it is gone.';
+  const room = freed
+    ? `${formatBytes(freed)} has been freed.`
+    : 'All of its data has been deleted.';
   if (kept) return `${freed ? `${room} ` : ''}Its documents are now in ${kept}.`;
   // Without documents there was nothing to keep in a Windows program.
   if (keep && kept === undefined) return 'Its data is still here. Cleaner can delete it later.';
@@ -33,8 +35,8 @@ function nameOfLeft(id) {
  * chosen from the beginning. Everything else is the decision of the user.
  */
 export function partsOf({ cache, parts, left, trash }) {
-  const about = 'Copies that apps make again when they need them';
-  const unused = 'Left behind by an install that stopped, or by apps that are gone';
+  const about = 'Copies that apps create again when they need them';
+  const unused = 'Left behind by an incomplete installation, or by apps that were removed';
   return [
     { key: 'cache', name: 'Temporary files', about, size: cache, safe: true },
     { key: 'parts', name: 'Parts that no app needs', about: unused, size: parts, safe: true },

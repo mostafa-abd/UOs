@@ -132,7 +132,7 @@ async function send() {
   if (!letter || letter.busy) return;
   const { draft, account, answered } = letter;
   if (![draft.to, draft.cc, draft.bcc].some((field) => field.trim())) {
-    letter.problem = 'Write an address first.';
+    letter.problem = 'Enter an address first.';
     return redraw();
   }
   Object.assign(letter, { busy: true, problem: '' });
@@ -140,7 +140,8 @@ async function send() {
   try {
     await letter.work.catch(() => {});
     const { saved } = await ask('send', { account, answered, ...draft });
-    if (!saved) notify('mail', 'Sent', 'The letter went out, but the server kept no copy in Sent.');
+    if (!saved)
+      notify('mail', 'Sent', 'The message was sent, but the server did not keep a copy in Sent.');
     const tab = holderOf(letter);
     if (tab) tab.writing = null;
     onChange(account, 'sent');
@@ -167,7 +168,7 @@ function addFiles(letter, files) {
   for (const { path, name, bytes = 0, size = bytes } of files) {
     total += size;
     if (total > MOST_BYTES) {
-      letter.problem = `“${name}” is too large. All files together can have 25 MB.`;
+      letter.problem = `“${name}” is too large. All files together can be up to 25 MB.`;
       break;
     }
     letter.draft.files.push({ path, name, size });
@@ -206,7 +207,7 @@ export function renderCompose({ id, account, draft, problem, busy }) {
 
 /** What gets lost on the way in most programs for mail is not offered. */
 const letters = {
-  title: 'For this whole letter. Whoever does not have the font sees a similar one.',
+  title: 'For this whole message. Recipients who do not have the font see a similar one.',
   ...{ least: 10, most: 36, size: 14, takes: ['size', 'spacing', 'color', 'lines'] },
   read: () => (state.writing && !state.writing.busy ? (state.writing.draft.look ?? {}) : null),
   write(look) {

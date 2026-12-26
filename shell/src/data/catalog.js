@@ -255,7 +255,7 @@ const mark = (id, name, about, source, color) => ({
   memory: 2,
 });
 const marks = [
-  mark('uos', 'uos Store', 'Chosen apps, and our own', 'linux', '#5b57e6'),
+  mark('uos', 'uos Store', 'Recommended apps, and our own', 'linux', '#5b57e6'),
   mark('linux', 'Linux apps', 'All of Flathub', 'linux', '#e98a1c'),
   mark('web', 'Web apps', 'Websites in a window of their own', 'web', '#9446e0'),
 ];
@@ -287,7 +287,7 @@ export const ways = {
       name: 'Android phone',
       icon: 'android',
       title: 'Connect your Android phone?',
-      text: 'Its apps, with its own Google Play, open here in their own windows. Keep the phone nearby. Apps that forbid screenshots stay black.',
+      text: 'Its apps, with its own Google Play, open here in their own windows. Keep the phone nearby. Apps that do not allow screenshots stay black.',
       button: 'Connect',
     },
   },
@@ -309,7 +309,7 @@ export const ways = {
       name: 'Mac',
       icon: 'laptop',
       title: 'Connect your Mac?',
-      text: 'The screen of your Mac opens here in a window. The Mac has to be turned on and in the same network.',
+      text: 'The screen of your Mac opens here in a window. The Mac must be turned on and in the same network.',
       button: 'Connect',
     },
   },
@@ -357,7 +357,7 @@ export const modes = {
   },
   gamer: {
     name: 'Gamer',
-    about: 'Steam, and the computer as fast as it can be.',
+    about: 'Steam, with the computer at full speed.',
     memory: 8,
     apps: ['steam'],
   },
@@ -441,7 +441,7 @@ export function rate(app, memory = computerMemory()) {
   }
   if (app.live || testOf(app.id)) return rateReal(app, memory);
   const { reason } = ways[wayOf(app)];
-  if (reason) return { level: 'limited', label: 'Works with limits', reason };
-  if (app.limits) return { level: 'limited', label: 'Works with limits', reason: app.limits };
-  return { level: 'ok', label: 'Works great', reason: '' };
+  if (reason) return { level: 'limited', label: 'Works with limitations', reason };
+  if (app.limits) return { level: 'limited', label: 'Works with limitations', reason: app.limits };
+  return { level: 'ok', label: 'Works well', reason: '' };
 }

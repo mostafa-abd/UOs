@@ -71,7 +71,7 @@ function say(text) {
 async function go(text) {
   if (pageAddress(text)) return (closeLayer(), runAction('servers:connect', text.trim()));
   const path = typedPath(text, base());
-  if (path === null) return say('Files shows your home folder and the disks that are plugged in.');
+  if (path === null) return say('Files shows your home folder and the connected disks.');
   await openAt(path);
 }
 

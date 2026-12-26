@@ -43,7 +43,7 @@ function deviceRows(phone) {
   const isOpen = state.open === phone.id;
   const head = row(
     esc(phone.name),
-    `<div class="setting-buttons">${button('phone:pane-open', phone.id, isOpen ? 'Close' : 'What It May Do…')}${button('phone:unlink-ask', phone.id, 'Unlink…')}</div>`,
+    `<div class="setting-buttons">${button('phone:pane-open', phone.id, isOpen ? 'Close' : 'Permissions…')}${button('phone:unlink-ask', phone.id, 'Unlink…')}</div>`,
     phone.near ? 'Connected' : 'Not connected',
   );
   if (!isOpen) return group(head);
@@ -86,7 +86,7 @@ export function phonePane() {
     row(
       'Name of this computer',
       `<form class="phone-name" data-form="phone-name"><input name="name" value="${esc(state.name ?? data.name)}" aria-label="Name of this computer" maxlength="32" autocomplete="off" spellcheck="false"></form>`,
-      'Other devices see it',
+      'Visible to other devices',
     ),
     switchRow(
       'Found by devices nearby',
@@ -94,7 +94,7 @@ export function phonePane() {
       on('phone:nearby', data.nearby ? 'off' : 'on'),
       'Others can offer you files with LocalSend. You are asked each time.',
     ),
-  )}${heading('Devices')}${devices.map(deviceRows).join('')}<div class="setting-end">${button('phone:open-add', '', 'Add Device…')}</div>${heading('Your own networks')}${group(...(networks.length ? networks : [row('No network', '')]))}<p class="setting-note">Devices are only found, and let in, in networks that you trust. Everywhere else this computer stays silent. Everything between linked devices is encrypted and goes directly from one to the other, never over the internet.</p>`;
+  )}${heading('Devices')}${devices.map(deviceRows).join('')}<div class="setting-end">${button('phone:open-add', '', 'Add Device…')}</div>${heading('Your own networks')}${group(...(networks.length ? networks : [row('No network', '')]))}<p class="setting-note">Devices are only found, and let in, in networks that you trust. In all other networks, this computer cannot be found. Everything between linked devices is encrypted and goes directly from one to the other, never over the internet.</p>`;
 }
 
 const change = async (title, name, about) => {
@@ -114,7 +114,7 @@ export function initPhonePane() {
     },
     'phone:trust-set'(value) {
       const [turn, ...network] = value.split(' ');
-      return change('This did not work', 'trust', {
+      return change('The action failed', 'trust', {
         network: network.join(' '),
         on: turn === 'on',
       });
@@ -123,7 +123,7 @@ export function initPhonePane() {
       const [id, ability, turn] = value.split(' ');
       const { wifi, blue } = phones().find((phone) => phone.id === id) ?? {};
       for (const link of [wifi, blue].filter(Boolean))
-        await tellPhone('This did not work', 'allow', {
+        await tellPhone('The action failed', 'allow', {
           device: link.id,
           ability,
           on: turn === 'on',
@@ -134,7 +134,7 @@ export function initPhonePane() {
   const rename = () => {
     const name = state.name?.trim();
     state.name = null;
-    if (name && name !== app.data?.name) change('The name stays', 'name', { name });
+    if (name && name !== app.data?.name) change('The name was not changed', 'name', { name });
   };
   // News of a device draws the pane again, also while somebody types.
   document.addEventListener('input', ({ target }) => {

@@ -81,6 +81,9 @@ mod account;
 mod base64;
 mod base;
 mod carry;
+#[allow(dead_code)]
+#[path = "../universal-os-warden/choices.rs"]
+mod choices;
 #[path = "../../driver_tables.rs"]
 mod driver_tables;
 #[allow(dead_code)]
@@ -90,6 +93,9 @@ mod drivers;
 #[path = "../../hardware.rs"]
 mod hardware;
 mod family;
+#[allow(dead_code)]
+#[path = "../../folder.rs"]
+mod folder;
 mod household;
 #[path = "../../joined.rs"]
 #[allow(dead_code)]
@@ -174,7 +180,7 @@ pub fn is_encrypted() -> bool {
 /// The person that was chosen on the locked screen.
 fn named(asker: &Person, request: &Value) -> Answer<Person> {
     let user = request["user"].as_str().unwrap_or(&asker.user);
-    people::all().into_iter().find(|person| person.user == user).ok_or_else(|| "This account is not there any more".into())
+    people::all().into_iter().find(|person| person.user == user).ok_or_else(|| "This account no longer exists".into())
 }
 
 /// Opens the desktop of the person that was chosen on the locked screen of `asker`.
@@ -182,10 +188,10 @@ fn unlock(asker: &Person, request: &Value) -> Answer<Value> {
     let person = named(asker, request)?;
     let password = request["password"].as_str().unwrap_or_default();
     if let Some(pin) = request["new-pin"].as_str().filter(|_| person.uid != GUEST) {
-        account::verify(&person.user, password)?;
+        account::verify_other(asker.uid, &person.user, password)?;
         pin::Pins::here().set(&person.user, pin)?;
     }
-    family::enter(&person, password)?;
+    family::enter(asker.uid, &person, password)?;
     static ONE: Mutex<()> = Mutex::new(());
     let _one = ONE.lock().unwrap();
     let is_other = sessions::enter(&person, asker.uid)?;
@@ -200,14 +206,14 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
     let asker = people::by_number(uid).ok_or("This account is not known")?;
     let ask = request["ask"].as_str().unwrap_or_default();
     if FOR_ADMINS.contains(&ask) && !household::is_admin(&asker) {
-        return Err("Only somebody who manages this computer can do that".into());
+        return Err("Only someone who manages this computer can do that".into());
     }
     match ask {
         "state" => {
             trial::desktop_is_there();
             Ok(json!({
                 "user": asker.user, "name": asker.name, "encrypted": facts.luks.is_some(),
-                "locked": sessions::is_locked(uid), "wait": account::wait(), "key": account::recovery(facts),
+                "locked": sessions::is_locked(uid), "wait": account::wait(&asker), "key": account::recovery(facts),
                 "uid": uid, "first": uid == FIRST, "guest": uid == GUEST, "admin": household::is_admin(&asker),
                 "people": household::choices(), "start": first_choices(), "pin": pin::Pins::here().is_set(&asker.user),
             }))
@@ -216,9 +222,9 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
         // Also before the password: it is typed with the same hands.
         "keys" => slow_keys::set(uid, request["slow"].as_u64(), request["bounce"].as_u64()).map(done),
         "unlock" => unlock(&asker, request),
-        "check" => account::verify(&named(&asker, request)?.user, text("password")).map(done),
+        "check" => account::verify_other(uid, &named(&asker, request)?.user, text("password")).map(done),
         // The key belongs to the first account, and opens its desktop.
-        "recover" if uid != FIRST => Err(format!("This works on the screen of {}", facts.name)),
+        "recover" if uid != FIRST => Err(format!("This is available on the screen of {}", facts.name)),
         "recover" => {
             let _one = CHANGES.lock().unwrap();
             account::recover(facts, text("key"), text("new")).map(done)
@@ -264,13 +270,13 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
             let changed = if uid == FIRST { account::change(facts, old, new) } else { household::change_password(facts, &asker, old, new) };
             changed.map(done)
         }
-        "pin" if uid == GUEST => Err("A guest has no password, and needs no PIN".into()),
+        "pin" if uid == GUEST => Err("A guest has no password, and does not need a PIN".into()),
         "pin" => {
-            account::verify(&asker.user, text("password"))?;
+            account::verify(&asker, text("password"))?;
             pin::Pins::here().set(&asker.user, text("pin")).map(done)
         }
         // Before saved passwords are shown. Here the PIN is enough too.
-        "prove" => account::verify_or_pin(&asker, text("password")).map(done),
+        "prove" => account::verify_or_pin(uid, &asker, text("password")).map(done),
         "secret-key" => secrets::give(&asker, request),
         "secret-key-old" => secrets::open_with(&asker, request),
         "no-pin" => pin::Pins::here().remove(&asker.user).map(done),
@@ -301,7 +307,7 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
         }
         "files-forget" => {
             let _one = CHANGES.lock().unwrap();
-            past::forget_all(&asker.user, text("password")).map(done)
+            past::forget_all(&asker, text("password")).map(done)
         }
         "start-over-state" => Ok(reset::state(&asker)),
         "start-over" => {
@@ -328,7 +334,7 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
         "driver-code" => repair::new_code().map(done),
         "firmware" => repair::computer_firmware(text("device")).map(done),
         "back" => {
-            account::verify(&asker.user, text("password"))?;
+            account::verify(&asker, text("password"))?;
             let _one = CHANGES.lock().unwrap();
             update::back(text("version")).map(done)
         }

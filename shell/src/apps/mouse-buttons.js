@@ -106,13 +106,13 @@ export function mouseButtonsPart() {
         looking ? 'Press a button on your mouse…' : 'Which button is which?',
         `<span class="setting-buttons">${isChanged ? button('mouse:restore', '', 'Restore Defaults') : ''}${button('mouse:find', '', looking ? 'Cancel' : 'Find a Button')}</span>`,
         looking
-          ? 'Any but the left and the right one. A wheel can also be pushed to the side.'
+          ? 'Any button except the left and the right one. Some wheels can also be pushed to the side.'
           : list.length
             ? ''
-            : 'No extra buttons were found on a mouse.',
+            : 'No additional buttons were found on a mouse.',
       ),
     ) +
-    `<p class="setting-note">The left and the right button stay as they are. ${system ? 'The choice counts for every mouse and in every app.' : 'Other buttons work on Universal OS itself, not in a browser.'}</p>`
+    `<p class="setting-note">The left and the right button are not changed. ${system ? 'The choice applies to every mouse and to every app.' : 'Other buttons work on Universal OS, not in a browser.'}</p>`
   );
 }
 
@@ -131,7 +131,7 @@ function look() {
   if (system)
     call('keyboard.listen', 'button').catch(({ message }) => {
       stopLooking();
-      notify('settings', 'The mouse cannot be asked', message);
+      notify('settings', 'The mouse does not respond', message);
     });
   draw();
 }

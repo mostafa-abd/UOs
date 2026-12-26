@@ -4,7 +4,7 @@
   "name": "Bottles",
   "summary": "More control over Windows programs",
   "description": [
-    "For programs that do not run by themselves: several spaces with their own Wine versions and settings."
+    "For programs that do not run without adjustments: several spaces with their own Wine versions and settings."
   ],
   "developer": "The Bottles Contributors",
   "license": "GPL-3.0-only",

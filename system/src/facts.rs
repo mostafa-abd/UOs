@@ -40,7 +40,7 @@ pub fn size(path: &str) -> Answer<Value> {
     unsafe { libc::setpriority(0, 0, 10) };
     while let Some(folder) = folders.pop() {
         if start.elapsed() > LONGEST {
-            return Err("There is too much in this folder to count it".into());
+            return Err("This folder contains too many items to count".into());
         }
         for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
             let Ok(about) = entry.metadata() else { continue };

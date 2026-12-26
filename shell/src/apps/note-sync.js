@@ -53,7 +53,7 @@ async function meet() {
     notify(
       'notes',
       `“${title}” was changed in two places`,
-      'Both are kept. Delete the one that you do not need.',
+      'Both versions were kept. Delete the one that you do not need.',
     );
   const { account } = there;
   for (const { link, ...put } of done.puts) {

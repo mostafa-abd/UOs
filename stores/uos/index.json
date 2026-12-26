@@ -5,9 +5,9 @@
     {
       "id": "anki",
       "name": "Anki",
-      "summary": "Cards that make you remember",
+      "summary": "Flashcards that help you remember",
       "description": [
-        "Shows each card just before you forget it. Good for languages, medicine and everything with many facts."
+        "Shows each card just before you forget it. Good for languages, medicine and all subjects with many facts."
       ],
       "developer": "Damien Elmes",
       "license": "AGPL-3.0-or-later",
@@ -22,7 +22,7 @@
       "name": "Arduino IDE",
       "summary": "Writes programs for Arduino boards",
       "description": [
-        "Write, check and load a program, with a library manager and a serial monitor."
+        "Write, check and upload a program, with a library manager and a serial monitor."
       ],
       "developer": "Arduino SA",
       "license": "AGPL-3.0",
@@ -76,7 +76,7 @@
       "name": "Bottles",
       "summary": "More control over Windows programs",
       "description": [
-        "For programs that do not run by themselves: several spaces with their own Wine versions and settings."
+        "For programs that do not run without adjustments: several spaces with their own Wine versions and settings."
       ],
       "developer": "The Bottles Contributors",
       "license": "GPL-3.0-only",
@@ -91,7 +91,7 @@
       "name": "Boxes",
       "summary": "Another system in a window",
       "description": [
-        "Runs Windows or another Linux as a virtual computer. It needs a strong computer and an image of that system."
+        "Runs Windows or another Linux as a virtual computer. It requires a powerful computer and an image of that system."
       ],
       "developer": "The GNOME Project",
       "license": "LGPL-2.1-or-later",
@@ -107,7 +107,7 @@
       "name": "calibre",
       "summary": "A library for your books",
       "description": [
-        "Sorts electronic books, turns one format into another, and sends them to a reader."
+        "Sorts electronic books, converts between formats, and sends them to a reader."
       ],
       "developer": "Kovid Goyal",
       "license": "GPL-3.0",
@@ -122,7 +122,7 @@
       "name": "Canva",
       "summary": "Posters, posts and slides from templates",
       "description": [
-        "Choose a template, change text and pictures, and save. Much is free, some costs money."
+        "Choose a template, change text and pictures, and save. Many features are free, and some must be paid for."
       ],
       "developer": "Canva",
       "license": "Proprietary",
@@ -135,7 +135,7 @@
       "id": "chess",
       "name": "Chess",
       "summary": "Chess against the computer or a friend",
-      "description": ["Several levels, and games that you can save and look at again."],
+      "description": ["Several levels, and games that you can save and review."],
       "developer": "The GNOME Project",
       "license": "GPL-3.0-or-later",
       "website": "https://gitlab.gnome.org/GNOME/gnome-chess/",
@@ -161,7 +161,7 @@
     {
       "id": "dbeaver",
       "name": "DBeaver",
-      "summary": "Looks into nearly every database",
+      "summary": "Shows the contents of nearly every database",
       "description": ["Tables, queries and diagrams for MySQL, PostgreSQL, SQLite and many more."],
       "developer": "DBeaver Corporation",
       "license": "Apache-2.0",
@@ -202,7 +202,7 @@
       "name": "Drawing",
       "summary": "Draw, crop and write on pictures",
       "description": [
-        "The small one for quick things: a pencil, shapes, text, cutting and turning."
+        "The small one for simple tasks: a pencil, shapes, text, cropping and turning."
       ],
       "developer": "Romain F. T.",
       "license": "GPL-3.0-or-later",
@@ -217,9 +217,7 @@
       "id": "element",
       "name": "Element",
       "summary": "Chats and calls on a server of your choice",
-      "description": [
-        "Uses Matrix, an open network: whoever wants can have a server of their own."
-      ],
+      "description": ["Uses Matrix, an open network: anyone can have a server of their own."],
       "developer": "Element Creations Ltd",
       "license": "AGPL-3.0-only OR GPL-3.0-only",
       "website": "https://element.io/",
@@ -233,7 +231,7 @@
       "name": "Excalidraw",
       "summary": "A whiteboard for quick sketches",
       "description": [
-        "Boxes, arrows and handwriting that look drawn by hand. Others can draw on the same board."
+        "Boxes, arrows and handwriting that look hand-drawn. Others can draw on the same board."
       ],
       "developer": "Excalidraw",
       "license": "MIT",
@@ -247,7 +245,7 @@
       "name": "Figma",
       "summary": "Designs apps and websites together",
       "description": [
-        "The well-known design tool, which works in the browser anyway. The free plan is enough to begin."
+        "The well-known design tool, which also works in the browser. The free plan is enough to begin."
       ],
       "developer": "Figma",
       "license": "Proprietary",
@@ -276,7 +274,7 @@
       "name": "Firefox",
       "summary": "A free browser that protects your data",
       "description": [
-        "Made by a non-profit. It blocks trackers, and has add-ons for nearly everything."
+        "Made by a non-profit organization. It blocks trackers, and has add-ons for nearly everything."
       ],
       "developer": "Mozilla",
       "license": "MPL-2.0",
@@ -291,7 +289,7 @@
       "name": "Flatseal",
       "summary": "Decides what each app may use",
       "description": [
-        "Give or take away files, camera, network and more, for every app of Flathub."
+        "Allow or block access to files, camera, network and more, for every app of Flathub."
       ],
       "developer": "Martin Abente Lahaye",
       "license": "GPL-3.0-or-later",
@@ -335,7 +333,7 @@
       "name": "Geany",
       "summary": "A small and quick code editor",
       "description": [
-        "Colors, projects, a list of functions and a key to compile and run. It is happy with a very weak computer."
+        "Colors, projects, a list of functions and a key to compile and run. It also runs well on a very weak computer."
       ],
       "developer": "Geany Team",
       "license": "GPL-2.0-or-later",
@@ -395,7 +393,9 @@
       "id": "godot",
       "name": "Godot Engine",
       "summary": "Makes 2D and 3D games",
-      "description": ["A whole workshop for games in one small app, with its own easy language."],
+      "description": [
+        "A complete workshop for games in one small app, with its own easy language."
+      ],
       "developer": "The Godot Engine Community",
       "license": "MIT",
       "website": "https://godotengine.org/",
@@ -410,7 +410,7 @@
       "name": "Google Docs",
       "summary": "Texts, tables and slides together with others",
       "description": [
-        "Several people write in the same document at the same time. You need a Google account and the internet."
+        "Several people can write in the same document at the same time. A Google account and the internet are required."
       ],
       "developer": "Google",
       "license": "Proprietary",
@@ -463,7 +463,7 @@
     {
       "id": "inkscape",
       "name": "Inkscape",
-      "summary": "Draws logos and signs that stay sharp at every size",
+      "summary": "Draws logos and symbols that stay sharp at every size",
       "description": [
         "Vector drawing with paths, text and gradients. It works with SVG and PDF, and opens many files of Illustrator."
       ],
@@ -479,9 +479,9 @@
     {
       "id": "joplin",
       "name": "Joplin",
-      "summary": "Notes and lists, in step on all your devices",
+      "summary": "Notes and lists, synchronized on all your devices",
       "description": [
-        "Notebooks with search and pictures. They can stay in step with your phone through Nextcloud, Dropbox or OneDrive, encrypted if you want."
+        "Notebooks with search and pictures. They can be synchronized with your phone through Nextcloud, Dropbox or OneDrive, encrypted if you want."
       ],
       "developer": "laurent22",
       "license": "AGPL-3.0-or-later",
@@ -510,7 +510,9 @@
       "id": "keepassxc",
       "name": "KeePassXC",
       "summary": "Your passwords in one encrypted file",
-      "description": ["The file stays with you. It fills in passwords and makes new strong ones."],
+      "description": [
+        "The file stays with you. It fills in passwords and creates new strong ones."
+      ],
       "developer": "KeePassXC Team",
       "license": "GPL-3.0-or-later",
       "website": "https://keepassxc.org",
@@ -523,7 +525,7 @@
       "id": "kiwix",
       "name": "Kiwix",
       "summary": "Wikipedia without the internet",
-      "description": ["Load whole libraries once, and read them everywhere."],
+      "description": ["Download whole libraries once, and read them everywhere."],
       "developer": "The Kiwix Foundation",
       "license": "GPL-3.0-or-later",
       "website": "https://www.kiwix.org/",
@@ -537,7 +539,7 @@
       "name": "Krita",
       "summary": "Digital painting with real brushes",
       "description": [
-        "Made with artists for drawing, comics and animation. It works with pressure pens."
+        "Developed with artists for drawing, comics and animation. It supports pressure pens."
       ],
       "developer": "Krita Foundation",
       "license": "GPL-3.0-only",
@@ -553,7 +555,7 @@
       "summary": "Texts, tables and slides, complete and free",
       "description": [
         "Writer, Calc, Impress, Draw and Base: a whole office that works without the internet and without an account.",
-        "It opens and saves files of Microsoft Office. Very complex layouts can look a little different."
+        "It opens and saves files of Microsoft Office. Very complex layouts can look slightly different."
       ],
       "developer": "The Document Foundation",
       "license": "MPL-2.0",
@@ -587,9 +589,9 @@
     {
       "id": "losslesscut",
       "name": "LosslessCut",
-      "summary": "Cuts videos without making them worse",
+      "summary": "Cuts videos without loss of quality",
       "description": [
-        "Takes a part out of a long video in seconds, because it does not compute the picture again."
+        "Takes a part out of a long video in seconds, because it does not encode the picture again."
       ],
       "developer": "Mikael Finstad",
       "license": "GPL-2.0",
@@ -616,7 +618,7 @@
       "id": "meld",
       "name": "Meld",
       "summary": "Shows what differs between files and folders",
-      "description": ["Two or three side by side. Take over changes with one click."],
+      "description": ["Two or three side by side. Apply changes with one click."],
       "developer": "Kai Willadsen",
       "license": "GPL-2.0-or-later",
       "website": "https://meld.app/",
@@ -645,7 +647,7 @@
       "name": "MuseScore",
       "summary": "Writes and plays sheet music",
       "description": [
-        "Put in notes with the mouse, the keyboard or a piano, listen to them, and print a clean page."
+        "Enter notes with the mouse, the keyboard or a piano, listen to them, and print a clean page."
       ],
       "developer": "MuseScore Limited",
       "license": "GPL-3.0-only",
@@ -675,8 +677,8 @@
       "name": "Obsidian",
       "summary": "Notes that link to each other",
       "description": [
-        "Every note is a plain text file on your disk. Links between notes grow into a map of what you know.",
-        "Free for everybody, but its source is not open."
+        "Every note is a plain text file on your disk. Links between notes grow into a map of your knowledge.",
+        "Free for everyone, but its source is not open."
       ],
       "developer": "Obsidian",
       "license": "Proprietary",
@@ -756,7 +758,7 @@
       "name": "Photopea",
       "summary": "Edits files of Photoshop, in the browser",
       "description": [
-        "Opens PSD files with their layers, without anything to install. Your files stay on this computer. It shows ads."
+        "Opens PSD files with their layers, without any installation. Your files stay on this computer. It shows ads."
       ],
       "developer": "Photopea",
       "license": "Proprietary",
@@ -770,7 +772,7 @@
       "id": "pinta",
       "name": "Pinta",
       "summary": "A simple picture editor with layers",
-      "description": ["Crop, draw, write and use effects, without a long time of learning."],
+      "description": ["Crop, draw, write and use effects. It is easy to learn."],
       "developer": "Jonathan Pobst",
       "license": "MIT",
       "website": "https://www.pinta-project.com",
@@ -783,9 +785,9 @@
     {
       "id": "prism",
       "name": "Prism Launcher",
-      "summary": "Minecraft with mods, well sorted",
+      "summary": "Minecraft with mods, clearly organized",
       "description": [
-        "Several installations side by side, each with its own version and mods. You need an account with Minecraft."
+        "Several installations side by side, each with its own version and mods. A Minecraft account is required."
       ],
       "developer": "Prism Launcher Contributors",
       "license": "GPL-3.0-only",
@@ -798,7 +800,7 @@
     {
       "id": "qbittorrent",
       "name": "qBittorrent",
-      "summary": "Loads and shares torrents, without ads",
+      "summary": "Downloads and shares torrents, without ads",
       "description": ["Search, order, limits for the speed, and control from another device."],
       "developer": "The qBittorrent Project",
       "license": "GPL-3.0-or-later AND OpenSSL",
@@ -827,7 +829,7 @@
       "name": "RetroArch",
       "summary": "Plays the games of old consoles",
       "description": [
-        "Many consoles in one app, with one menu and one way to set up the gamepad. You bring the games."
+        "Many consoles in one app, with one menu and one way to set up the gamepad. You provide the games."
       ],
       "developer": "libretro",
       "license": "GPL-3.0-or-later",
@@ -873,7 +875,7 @@
       "id": "scribus",
       "name": "Scribus",
       "summary": "Lays out magazines, posters and books",
-      "description": ["Pages with frames, columns and colors for the printing house."],
+      "description": ["Pages with frames, columns and colors for professional printing."],
       "developer": "Scribus developers",
       "license": "GPL-2.0-or-later",
       "website": "https://www.scribus.net/",
@@ -903,7 +905,7 @@
       "name": "Signal",
       "summary": "Private chats and calls",
       "description": [
-        "Everything is encrypted from one end to the other. You need Signal on your phone.",
+        "Everything is end-to-end encrypted. You need Signal on your phone.",
         "This package is made by volunteers, not by Signal itself."
       ],
       "developer": "Signal Foundation",
@@ -973,7 +975,7 @@
     {
       "id": "supertuxkart",
       "name": "SuperTuxKart",
-      "summary": "A colorful kart race for everybody",
+      "summary": "A colorful kart race for everyone",
       "description": ["Alone, on one screen with friends, or over the network."],
       "developer": "SuperTuxKart Team",
       "license": "GPL-3.0-or-later",
@@ -989,7 +991,7 @@
       "name": "Telegram",
       "summary": "Telegram on the desktop",
       "description": [
-        "Chats, groups, channels, calls and files up to 2 GB, in step with your phone."
+        "Chats, groups, channels, calls and files up to 2 GB, synchronized with your phone."
       ],
       "developer": "Telegram FZ-LLC",
       "license": "GPL-3.0",
@@ -1034,7 +1036,7 @@
       "name": "ucode",
       "summary": "Works like VS Code and needs less than half of its memory",
       "description": [
-        "It looks and works like VS Code, but is written in Rust instead of running in a browser. Git, a terminal, search, debugging and extensions are all there.",
+        "It looks and works like VS Code, but is written in Rust instead of running in a browser. Git, a terminal, search, debugging and extensions are all included.",
         "Arabic stands in code as in VS Code: signs stay in their place, and the cursor is on the letter that you see. Computers without a graphics card can use it too.",
         "Git, C, C++ and Python are ready to use in its terminal. Extensions come from Open VSX, not from Microsoft. It sends no usage data.",
         "It is RSCode by Artur Rok, changed for Universal OS. The makers of RSCode and Microsoft have no part in it. The list of changes is inside the app and in the source of Universal OS."
@@ -1081,8 +1083,8 @@
     {
       "id": "uos-cleaner",
       "name": "Cleaner",
-      "summary": "Finds what takes up space",
-      "description": ["Shows what can go without harm, and removes only what you choose."],
+      "summary": "Shows what uses the space",
+      "description": ["Shows what can be removed safely, and removes only what you choose."],
       "developer": "Universal OS",
       "license": "Universal OS Source-Available License 1.0",
       "website": "https://github.com/mostafa-abd/universal-os",
@@ -1132,7 +1134,7 @@
       "id": "uos-notes",
       "name": "Notes",
       "summary": "Quick notes that stay on this computer",
-      "description": ["Write something down and find it again. No account needed."],
+      "description": ["Write something down and find it again. No account is required."],
       "developer": "Universal OS",
       "license": "Universal OS Source-Available License 1.0",
       "website": "https://github.com/mostafa-abd/universal-os",
@@ -1146,8 +1148,8 @@
       "summary": "Documents, tables, slides and PDF",
       "description": [
         "Four programs that open and save the files of Word, Excel and PowerPoint, and read, sign and change PDF files. They need no account and no internet.",
-        "They are young. Before they save over a file with parts that they cannot keep, they tell you and offer to save a copy.",
-        "Office also shows your newest documents, and the web apps of Microsoft and Google for everything that is made together online."
+        "They are still new. Before they save over a file with parts that they cannot keep, they inform you and offer to save a copy.",
+        "Office also shows your newest documents, and the web apps of Microsoft and Google for working together online."
       ],
       "developer": "Universal OS, from the programs of the ArtCraft team",
       "license": "MIT OR Apache-2.0",
@@ -1174,7 +1176,7 @@
       "id": "uos-player",
       "name": "Player",
       "summary": "Films and music, with everything a player needs",
-      "description": ["Subtitles, speed, sound and pictures, for nearly every kind of file."],
+      "description": ["Subtitles, speed, sound and pictures, for nearly every type of file."],
       "developer": "Universal OS",
       "license": "Universal OS Source-Available License 1.0",
       "website": "https://github.com/mostafa-abd/universal-os",
@@ -1185,8 +1187,8 @@
     {
       "id": "uos-reminders",
       "name": "Reminders",
-      "summary": "Lists of what is to be done",
-      "description": ["Write it down, and tick it off when it is done."],
+      "summary": "Task lists",
+      "description": ["Write it down, and check it off when it is finished."],
       "developer": "Universal OS",
       "license": "Universal OS Source-Available License 1.0",
       "website": "https://github.com/mostafa-abd/universal-os",
@@ -1198,7 +1200,9 @@
       "id": "uos-weather",
       "name": "Weather",
       "summary": "The weather of the next days",
-      "description": ["For the city that you choose. It never looks for your place by itself."],
+      "description": [
+        "For the city that you choose. It never determines your location automatically."
+      ],
       "developer": "Universal OS",
       "license": "Universal OS Source-Available License 1.0",
       "website": "https://github.com/mostafa-abd/universal-os",
@@ -1211,8 +1215,8 @@
       "name": "VLC",
       "summary": "Plays nearly every video and music file",
       "description": [
-        "Films, music, discs, network streams and playlists of nearly every kind, without anything else to install.",
-        "It loads subtitles by itself, changes the speed, and turns files into other formats."
+        "Films, music, discs, network streams and playlists of nearly every type, without additional software.",
+        "It downloads subtitles automatically, changes the speed, and converts files into other formats."
       ],
       "developer": "VideoLAN et al.",
       "license": "GPL-2.0-or-later",
@@ -1244,7 +1248,7 @@
       "name": "VSCodium",
       "summary": "The same editor as VS Code, without tracking",
       "description": [
-        "Made from the open source of VS Code, without what sends data to Microsoft. Extensions come from Open VSX."
+        "Made from the open source of VS Code, without the parts that send data to Microsoft. Extensions come from Open VSX."
       ],
       "developer": "The VSCodium team",
       "license": "MIT",
@@ -1261,7 +1265,7 @@
       "summary": "WhatsApp, connected to your phone",
       "description": [
         "Your chats on the big screen. Scan the code once with the phone.",
-        "Calls do not work in the web version for everybody yet."
+        "Calls are not available to everyone in the web version yet."
       ],
       "developer": "WhatsApp",
       "license": "Proprietary",
@@ -1328,7 +1332,7 @@
       "name": "Zotero",
       "summary": "Collects sources, and writes the list of them",
       "description": [
-        "Keeps books, papers and websites with their details, and puts them into your text in the right style."
+        "Keeps books, papers and websites with their details, and adds them to your text in the right style."
       ],
       "developer": "Corporation for Digital Scholarship",
       "license": "AGPL-3.0",

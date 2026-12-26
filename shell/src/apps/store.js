@@ -127,13 +127,13 @@ function results() {
             ? problem(list, 'search')
             : list.length
               ? rows(once(list.map((app) => app.id)))
-              : '<p class="soft">Nothing with this name</p>',
+              : '<p class="soft">No app with this name was found</p>',
       ),
     ),
     section(storeOf.web.name, wants('web') ? someRows(once(findWebApps(query)).slice(0, 12)) : ''),
     section(system ? 'Cannot run here' : 'Samples', someRows(once(samples))),
   ];
-  return parts.join('') || '<p class="empty">Nothing with this name</p>';
+  return parts.join('') || '<p class="empty">No app with this name was found</p>';
 }
 const someRows = (ids) => (ids.length ? rows(ids) : '');
 
@@ -167,7 +167,7 @@ const titles = {
   discover: 'Discover',
   installed: 'Installed',
   updates: 'Updates',
-  favourites: 'Favourites',
+  favourites: 'Favorites',
   devices: 'Your Devices',
 };
 

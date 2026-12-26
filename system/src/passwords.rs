@@ -57,14 +57,14 @@ fn list() -> Value {
 
 fn show(kind: &str, id: &str) -> Answer<Value> {
     gate()?;
-    let gone = "This password is not there any more";
+    let gone = "This password no longer exists";
     let text = match kind {
         "network" => return links::secret(id).map(|found| found["password"].clone()),
-        "web" => brave::password(id, &secrets::browser_keys()?).ok_or("This password cannot be read. Look at it in Brave")?,
+        "web" => brave::password(id, &secrets::browser_keys()?).ok_or("This password cannot be read. You can view it in Brave")?,
         "app" => {
             let id: u64 = id.parse().map_err(|_| gone)?;
             let secret = secrets::with(|store| Ok(store.item(id, false).map(|item| item.secret.clone())))?.ok_or(gone)?;
-            String::from_utf8(secret).ok().filter(|text| !text.contains('\0')).ok_or("This is a key for the app, and no text")?
+            String::from_utf8(secret).ok().filter(|text| !text.contains('\0')).ok_or("This is a key for the app, not a text")?
         }
         "mail" => mail::password(id).ok_or(gone)?,
         "server" => servers::password(id.parse().map_err(|_| gone)?).ok_or(gone)?,

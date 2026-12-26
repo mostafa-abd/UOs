@@ -17,7 +17,7 @@ const FEATURES = {
   subs: 'Lowered',
   smcp: 'Small capitals',
   c2sc: 'Capitals as small capitals',
-  case: 'Signs that fit capitals',
+  case: 'Symbols that match capitals',
   titl: 'Letters for titles',
   swsh: 'Swashes',
   salt: 'Other letter forms',

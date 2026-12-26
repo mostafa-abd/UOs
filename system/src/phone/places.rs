@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 /// Disks have smaller numbers.
 pub const FIRST: u64 = 1_000_000;
 const SAFE: &str = "nosuid,nodev,noexec";
-const GONE: &str = "This phone is not there any more";
+const GONE: &str = "This phone is no longer available";
 
 #[derive(Clone, Debug, PartialEq)]
 enum Way {

@@ -74,7 +74,7 @@ fn spawn(mut command: Command, input: Option<&str>) -> Answer<Child> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| match error.kind() {
-            std::io::ErrorKind::NotFound => "The part of the system that locks folders is missing. An update of the system brings it".to_owned(),
+            std::io::ErrorKind::NotFound => "The part of the system that locks folders is missing. An update of the system adds it".to_owned(),
             _ => format!("The folder cannot be locked or opened: {error}"),
         })?;
     if let (Some(text), Some(mut pipe)) = (input, child.stdin.take()) {
@@ -90,7 +90,7 @@ fn last_line(child: &mut Child) -> String {
     if let Some(mut errors) = child.stderr.take() {
         let _ = errors.read_to_string(&mut text);
     }
-    text.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("It failed without a reason").trim().to_owned()
+    text.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("It failed for an unknown reason").trim().to_owned()
 }
 
 fn outcome(child: &mut Child) -> Result<(), Fail> {
@@ -190,7 +190,7 @@ pub fn mount(cipher: &Path, config: &Path, place: &Path, password: &str, how: Ho
         }
         if child.try_wait().map_err(|error| error.to_string())?.is_some() {
             outcome(&mut child)?;
-            return Err(Fail::Other("The folder closed right after it was opened".into()));
+            return Err(Fail::Other("The folder closed immediately after it was opened".into()));
         }
         if Instant::now() > end {
             let _ = child.kill();
@@ -215,7 +215,7 @@ impl View {
     }
 }
 
-pub const BUSY: &str = "Something still uses this folder";
+pub const BUSY: &str = "Something is still using this folder";
 
 /// `anyway` takes the folder away also from programs that use it. What they have open they can
 /// still write to the end.

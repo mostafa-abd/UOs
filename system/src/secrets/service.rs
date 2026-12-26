@@ -152,7 +152,7 @@ fn properties(bus: &Bus, message: &Message, is_brave: bool) -> Reply<()> {
         // Names can be changed, and nothing else.
         let (Some(id), "Label") = (id_of(path), text(1)) else { return Err((BAD, "This cannot be changed".into())) };
         store(|store| {
-            store.item(id, is_brave).ok_or("This is not there any more")?;
+            store.item(id, is_brave).ok_or("This no longer exists")?;
             store.update(id, |item| item.label = text(2).to_owned())
         })?;
         bus.answer(message, &[]);
@@ -264,7 +264,7 @@ fn try_answer(bus: &Bus, message: &Message, is_brave: bool) -> Reply<()> {
                 }
             }
         }
-        _ => return Err((UNKNOWN, "There is no such call".into())),
+        _ => return Err((UNKNOWN, "This call does not exist".into())),
     }
     Ok(())
 }

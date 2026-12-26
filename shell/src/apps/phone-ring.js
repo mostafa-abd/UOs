@@ -40,7 +40,7 @@ export function startRinging({ name }) {
   play();
   sound = { context, timer: setInterval(play, 1400), end: setTimeout(stop, LONGEST) };
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Here it is"><span class="way-icon">${symbol('ring')}</span><h2>Here it is</h2><p>“${esc(name)}” is looking for this computer.</p><div><button class="primary" ${on('phone:found')}>Found</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="The device is here"><span class="way-icon">${symbol('ring')}</span><h2>The device is here</h2><p>“${esc(name)}” is searching for this computer.</p><div><button class="primary" ${on('phone:found')}>Found</button></div></div>`,
     { dim: true },
   );
 }

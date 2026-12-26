@@ -130,7 +130,7 @@ fn start(path: &str, agreed: Option<&str>) -> Answer<()> {
         let mut list = List::read(&place());
         if !list.has(&full)? {
             if agreed != Some(state(&full)?.as_str()) {
-                return Err(if agreed.is_some() { "This file has just changed. Open it again" } else { "Nobody has agreed to open this program yet" }.into());
+                return Err(if agreed.is_some() { "This file was changed just now. Open it again" } else { "The opening of this program has not been approved yet" }.into());
             }
             let_run(&full)?;
             list.put(&full)?;
@@ -153,7 +153,7 @@ fn let_run(path: &Path) -> Answer<()> {
     if mode(path).map_err(why)? & 0o100 == 0 {
         let _ = fs::set_permissions(path, fs::Permissions::from_mode(mode(path).map_err(why)? & 0o777 | 0o100));
     }
-    if mode(path).map_err(why)? & 0o100 != 0 { Ok(()) } else { Err("No program can start from this disk. Copy it into your home folder first".into()) }
+    if mode(path).map_err(why)? & 0o100 != 0 { Ok(()) } else { Err("Programs cannot start from this disk. First copy it to your home folder".into()) }
 }
 
 pub fn call(name: &str, args: &[Value]) -> Answer<Value> {

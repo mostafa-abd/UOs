@@ -150,7 +150,7 @@ pub fn act(id: &str, action: &str) -> Answer<Value> {
         _ => {
             let entries = entries::all();
             let (_, all) = entry_of(&entries, id).ok_or("This app is not installed")?;
-            let one = all.into_iter().find(|one| one.id == action).ok_or("The app does not offer this any more")?;
+            let one = all.into_iter().find(|one| one.id == action).ok_or("The app no longer offers this")?;
             let args: Vec<&str> = one.line[1..].iter().map(String::as_str).collect();
             start(&one.line[0], &args)?;
         }

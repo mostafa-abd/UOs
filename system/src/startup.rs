@@ -67,7 +67,7 @@ fn files() -> Vec<(PathBuf, String)> {
 }
 
 fn file(name: &str) -> Answer<(PathBuf, String)> {
-    files().into_iter().find(|(path, _)| path.file_name().is_some_and(|own| own == name)).ok_or_else(|| "This is not there any more".into())
+    files().into_iter().find(|(path, _)| path.file_name().is_some_and(|own| own == name)).ok_or_else(|| "This no longer exists".into())
 }
 
 pub fn list() -> Value {

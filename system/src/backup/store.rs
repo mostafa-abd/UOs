@@ -60,19 +60,19 @@ fn plain_reason(text: &str, code: i32) -> String {
     let has = |words: &[&str]| words.iter().any(|word| text.contains(word));
     match code {
         _ if has(&["no space left on device"]) => "The backup disk is full".into(),
-        12 => "This password is not right".into(),
-        _ if has(&["wrong password", "no key found"]) => "This password is not right".into(),
-        _ if has(&["input/output error", "no such device", "transport endpoint"]) => "The backup disk does not answer. It is damaged, or it was pulled out".into(),
-        _ if has(&["read-only file system"]) => "This disk can only be read".into(),
-        10 => "There is no backup in this place any more".into(),
-        11 => "Another computer uses this backup right now".into(),
+        12 => "This password is not correct".into(),
+        _ if has(&["wrong password", "no key found"]) => "This password is not correct".into(),
+        _ if has(&["input/output error", "no such device", "transport endpoint"]) => "The backup disk does not respond. It is damaged, or it was disconnected".into(),
+        _ if has(&["read-only file system"]) => "This disk is read only".into(),
+        10 => "There is no longer a backup in this place".into(),
+        11 => "Another computer uses this backup at the moment".into(),
         _ => {
             let said = |line: &str| -> Option<String> {
                 let value: Value = serde_json::from_str(line).ok()?;
                 let message = value["message"].as_str().or(value["error"]["message"].as_str())?;
                 Some(message.trim_start_matches("Fatal: ").to_owned())
             };
-            let last = text.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("It failed without a reason");
+            let last = text.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("It failed for an unknown reason");
             said(last).unwrap_or_else(|| last.trim_start_matches("Fatal: ").to_owned())
         }
     }
@@ -170,7 +170,7 @@ impl Store {
         self.run(&["snapshots", "--no-lock", "--tag", &mark_of(time)], None, |list| {
             found = found.take().or_else(|| list[0]["id"].as_str().map(str::to_owned));
         })?;
-        found.ok_or("This version is not there any more".into())
+        found.ok_or("This version no longer exists".into())
     }
 
     /// Keeps `folder` as it is now. What stands in the file `without` is left out.
@@ -251,7 +251,7 @@ impl Store {
         }
         let _ = child.kill();
         let _ = child.wait();
-        Err("The backup disk does not answer".into())
+        Err("The backup disk does not respond".into())
     }
 }
 
@@ -294,11 +294,11 @@ mod tests {
     #[test]
     fn mistakes_have_words_for_people() {
         let wrong = r#"{"message_type":"exit_error","code":12,"message":"Fatal: wrong password or no key found"}"#;
-        assert_eq!(plain_reason(wrong, 12), "This password is not right");
+        assert_eq!(plain_reason(wrong, 12), "This password is not correct");
         assert_eq!(plain_reason("write /x: no space left on device\n", 1), "The backup disk is full");
         let other = "x\n{\"message_type\":\"exit_error\",\"code\":1,\"message\":\"Fatal: odd thing\"}\n";
         assert_eq!(plain_reason(other, 1), "odd thing");
-        assert_eq!(plain_reason("", 1), "It failed without a reason");
+        assert_eq!(plain_reason("", 1), "It failed for an unknown reason");
     }
 
     #[test]

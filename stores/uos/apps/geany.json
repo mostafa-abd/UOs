@@ -4,7 +4,7 @@
   "name": "Geany",
   "summary": "A small and quick code editor",
   "description": [
-    "Colors, projects, a list of functions and a key to compile and run. It is happy with a very weak computer."
+    "Colors, projects, a list of functions and a key to compile and run. It also runs well on a very weak computer."
   ],
   "developer": "Geany Team",
   "license": "GPL-2.0-or-later",

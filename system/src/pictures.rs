@@ -127,7 +127,7 @@ fn keep_first(full: &Path) -> Answer<()> {
         File::options().write(true).open(&copy)?.set_modified(full.metadata()?.modified()?)?;
         fs::write(drawer.join("path"), full.as_os_str().as_bytes())
     });
-    kept.inspect_err(|_| drop(fs::remove_dir_all(&drawer))).map_err(|error| format!("The first version could not be kept: {}", why(error)))
+    kept.inspect_err(|_| drop(fs::remove_dir_all(&drawer))).map_err(|error| format!("The original version could not be kept: {}", why(error)))
 }
 
 /// First versions of pictures that are gone are not needed any more. A picture on a disk that is
@@ -145,7 +145,7 @@ fn tidy() {
 
 fn revert(path: &str) -> Answer<Value> {
     let full = existing(path)?;
-    let first = first_version(&full).ok_or("The first version is not there any more")?;
+    let first = first_version(&full).ok_or("The original version no longer exists")?;
     replace(&full, &fs::read(&first).map_err(why)?)?;
     let _ = fs::remove_dir_all(drawer(&full));
     Ok(Value::Null)

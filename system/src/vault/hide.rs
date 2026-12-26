@@ -31,7 +31,7 @@ pub fn set(path: &str, hide: bool) -> Answer<Value> {
     let full = files::folder_at_home(path)?;
     let short = short(&full).ok_or("Your home folder cannot be hidden")?;
     if hide && OF_THE_SYSTEM.contains(&short.as_str()) {
-        return Err(format!("Apps save into “{short}”, so it can always be seen"));
+        return Err(format!("Apps save files in “{short}”, so it is always visible"));
     }
     if short.split('/').any(|part| part.starts_with('.')) {
         return Err("This folder belongs to the system".into());

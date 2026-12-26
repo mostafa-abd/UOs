@@ -132,7 +132,7 @@ fn new_id() -> Answer<String> {
     let mut random = [0u8; 12];
     let size = unsafe { libc::getrandom(random.as_mut_ptr().cast(), random.len(), 0) };
     if size != random.len() as isize {
-        return Err("The system has no random numbers".into());
+        return Err("Random numbers are not available on this system".into());
     }
     Ok(random.iter().map(|byte| format!("{byte:02x}")).collect())
 }
@@ -270,7 +270,7 @@ fn check(folder: &Path, needed: u64) -> Answer<()> {
     if free < needed + ROOM {
         let gigabytes = |bytes: u64| format!("{:.1} GB", bytes as f64 / 1e9);
         return Err(format!(
-            "There is not enough free space. A copy is made and checked before the old files are deleted. That needs {}, and {} are free",
+            "There is not enough free space. A copy is made and checked before the old files are deleted. This requires {}, and {} are free",
             gigabytes(needed + ROOM), gigabytes(free)
         ));
     }
@@ -339,7 +339,7 @@ fn finish(ground: &Ground, mut job: Job, result: Result<(), Fail>) -> Result<(),
             Err(reason)
         }
         Ok(()) => job.clean().map_err(|reason| {
-            Fail::Other(format!("It is done, but the old files could not be deleted yet: {reason}. This is tried again when the computer starts"))
+            Fail::Other(format!("It is done, but the old files could not be deleted yet: {reason}. Another attempt is made when the computer starts"))
         }),
     }
 }
@@ -400,7 +400,7 @@ fn swap(job: &mut Job, before: &str) -> Result<(), Fail> {
     let back = |from: io::Error| {
         let _ = set_mode(&folder, mode);
         match from.raw_os_error() {
-            Some(libc::EINVAL | libc::ENOSYS | libc::EOPNOTSUPP) => "The format of this disk cannot replace a folder in one step, so this is not done".into(),
+            Some(libc::EINVAL | libc::ENOSYS | libc::EOPNOTSUPP) => "The format of this disk does not allow replacing a folder in one step, so nothing was changed".into(),
             _ => why(from),
         }
     };
@@ -539,7 +539,7 @@ fn end(job: &mut Job) -> Answer<Option<Found>> {
         return Ok(None);
     }
     // Not sure, so nothing is deleted. What was hidden gets a name that can be seen.
-    let parent = job.folder.parent().ok_or("This folder is not there any more")?;
+    let parent = job.folder.parent().ok_or("This folder no longer exists")?;
     let name = job.folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let kept = free(parent, &format!("{name} (before)"));
     let mode = new_mode(&new);

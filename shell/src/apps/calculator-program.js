@@ -33,7 +33,7 @@ const labels = {
   '=': 'Equals',
   '<<': 'Move the bits to the left',
   '>>': 'Move the bits to the right',
-  mod: 'What is left after a division',
+  mod: 'Remainder of a division',
 };
 const baseNames = { hex: 'Hexadecimal', dec: 'Decimal', oct: 'Octal', bin: 'Binary' };
 const fromKeyboard = {
@@ -113,7 +113,7 @@ export function programBody() {
     return `<button class="${kind} ${key === '=' ? 'double' : ''}" ${on('calculator:key', key)} ${label} ${disabled}>${esc(key)}</button>`;
   });
   return `<div class="calc-shown"><small class="${problem ? 'problem' : ''}" role="status">${esc(small)}</small><output style="--size: ${size.toFixed(3)}">${shown}</output></div>
-    <div class="calc-bases" role="group" aria-label="Way of writing">${rows.join('')}</div>
+    <div class="calc-bases" role="group" aria-label="Notation">${rows.join('')}</div>
     ${bitBoard(now)}
     <div class="calc-width">${segmented(
       'calculator:bits',

@@ -48,7 +48,7 @@ const field = (label, name, value, more = '') =>
 
 const guestNote = () =>
   knownAccount()?.guest
-    ? '<p>You are a guest: the account is gone from this computer when you log out.</p>'
+    ? '<p>You are a guest: the account will be deleted from this computer when you sign out.</p>'
     : '';
 
 /* ---------- Which account ---------- */
@@ -84,7 +84,7 @@ function askServer() {
   const title = isCloud ? 'Nextcloud' : 'Calendars and contacts';
   const text = isCloud
     ? 'Create an app password in Nextcloud, in the settings under Security, and enter that one.'
-    : 'For servers that speak CalDAV and CardDAV.';
+    : 'For servers that support CalDAV and CardDAV.';
   dialog(
     'account-server',
     title,
@@ -97,7 +97,7 @@ function askServer() {
 /* ---------- The password ---------- */
 
 const server = (id, title, { host = '', port = '', starttls = false, user = '' } = {}) =>
-  `<h3>${title}</h3>${field('Server', `${id}-host`, host, 'maxlength="253"')}${field('Port', `${id}-port`, port, 'type="number" min="1" max="65535"')}<label>Encryption<select name="${id}-security"><option value="tls">From the start (TLS)</option><option value="starttls" ${starttls ? 'selected' : ''}>After hello (STARTTLS)</option></select></label>${field('User name', `${id}-user`, user, 'maxlength="254"')}`;
+  `<h3>${title}</h3>${field('Server', `${id}-host`, host, 'maxlength="253"')}${field('Port', `${id}-port`, port, 'type="number" min="1" max="65535"')}<label>Encryption<select name="${id}-security"><option value="tls">From the start (TLS)</option><option value="starttls" ${starttls ? 'selected' : ''}>After the greeting (STARTTLS)</option></select></label>${field('User name', `${id}-user`, user, 'maxlength="254"')}`;
 
 const link = (page, label) =>
   page ? `<button type="button" class="link" ${on('mail:go', page)}>${label}</button>` : '';
@@ -131,13 +131,13 @@ function askPassword(found) {
   const guess = found.kind === 'guess';
   const note = provider
     ? `<p>${provider.text}</p>${provider.limits ? `<p>${provider.limits}</p>` : ''}${link(provider.page, 'Create an app password')}`
-    : `<p>${guess ? 'The mail servers were not found. These are a guess, so compare them with what your provider says.' : esc(person.address)}</p>`;
+    : `<p>${guess ? 'The mail servers were not found. These are suggestions, so compare them with the information from your provider.' : esc(person.address)}</p>`;
   const places = `<h3>Calendars and contacts</h3>${field('Calendars (CalDAV)', 'calendar', found.calendar ?? '', 'maxlength="1000"')}${field('Contacts (CardDAV)', 'contacts', found.contacts ?? '', 'maxlength="1000"')}`;
   const hosts = goesTo(found);
   dialog(
     'mail-password',
     'Password of the account',
-    `<h2>${provider ? provider.name : 'Sign in'}</h2>${note}${field(provider ? 'App password' : 'Password', 'password', '', 'type="password" required maxlength="1000"')}<p>It goes only to <span dir="ltr">${esc(hosts.join(', '))}</span>.</p><details ${guess ? 'open' : ''}><summary>Servers</summary><p>Leave a server empty when you do not need it.</p>${server('imap', 'Incoming mail (IMAP)', found.imap)}${server('smtp', 'Outgoing mail (SMTP)', found.smtp)}${found.kind === 'google' ? '' : places}</details>`,
+    `<h2>${provider ? provider.name : 'Sign in'}</h2>${note}${field(provider ? 'App password' : 'Password', 'password', '', 'type="password" required maxlength="1000"')}<p>It is sent only to <span dir="ltr">${esc(hosts.join(', '))}</span>.</p><details ${guess ? 'open' : ''}><summary>Servers</summary><p>Leave a server empty if you do not need it.</p>${server('imap', 'Incoming mail (IMAP)', found.imap)}${server('smtp', 'Outgoing mail (SMTP)', found.smtp)}${found.kind === 'google' ? '' : places}</details>`,
     '<button class="primary">Sign In</button>',
   );
   $('.mail-dialog [name="password"]').focus();
@@ -159,7 +159,7 @@ function askWebsite(kind) {
 
 function showWaiting() {
   openLayer(
-    `<div class="dialog mail-dialog glass thick" data-waiting role="dialog" aria-label="Sign in"><h2>Sign in in your browser</h2><p>This goes on by itself when you are done there.</p><p class="problem" role="alert"></p><div><button type="button" ${on('accounts:leave')}>Cancel</button></div></div>`,
+    `<div class="dialog mail-dialog glass thick" data-waiting role="dialog" aria-label="Sign in"><h2>Sign in in your browser</h2><p>This continues automatically when you have finished there.</p><p class="problem" role="alert"></p><div><button type="button" ${on('accounts:leave')}>Cancel</button></div></div>`,
     { dim: true },
   );
 }
@@ -235,7 +235,7 @@ async function add(form, account) {
 }
 
 const wrongServer = (form) =>
-  void ($('.problem', form).textContent = 'The address of the server is not right.');
+  void ($('.problem', form).textContent = 'The address of the server is not correct.');
 
 function submitPassword(form) {
   const values = Object.fromEntries(new FormData(form));
@@ -310,7 +310,7 @@ async function use(id, what) {
     await change();
   } catch (error) {
     if (!isUnsent(error)) {
-      notify('settings', 'This was not changed', error.message);
+      notify('settings', 'The setting was not changed', error.message);
       return tellAccounts();
     }
     return askUnsent(async () => {
@@ -335,7 +335,7 @@ async function askNotes(id, way) {
   if (account.notes === way) return useNotes('', '');
   const address = `<span dir="ltr">${esc((way === 'cloud' && account.server) || account.address || id)}</span>`;
   openLayer(
-    `<div class="dialog mail-dialog glass thick" role="dialog" aria-label="Notes on other devices"><h2>Notes on your other devices?</h2><p>${noteWays[way](address)}</p><p>Changes go both ways. Locked notes, pictures and folders stay only on this computer.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('accounts:use-notes', `${way} ${id}`)}>Turn On</button></div></div>`,
+    `<div class="dialog mail-dialog glass thick" role="dialog" aria-label="Notes on other devices"><h2>Notes on your other devices?</h2><p>${noteWays[way](address)}</p><p>Changes are synchronized in both directions. Locked notes, pictures and folders stay only on this computer.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('accounts:use-notes', `${way} ${id}`)}>Turn On</button></div></div>`,
     { dim: true },
   );
 }
@@ -350,7 +350,7 @@ async function useNotes(id, way) {
         await change(true);
         tellAccounts();
       });
-    notify('settings', 'This was not changed', error.message);
+    notify('settings', 'The setting was not changed', error.message);
   }
   tellAccounts();
 }
@@ -359,7 +359,7 @@ let lose = () => {};
 function askUnsent(go) {
   lose = go;
   openLayer(
-    `<div class="dialog mail-dialog glass thick" role="alertdialog" aria-label="Changes were not sent"><h2>Some changes were not sent yet</h2><p>They are only on this computer, because the server did not take them. Without them they are lost.</p><div><button ${on('layer:close')}>Cancel</button><button class="danger" ${on('accounts:lose')}>Go On Without Them</button></div></div>`,
+    `<div class="dialog mail-dialog glass thick" role="alertdialog" aria-label="Changes were not sent"><h2>Some changes were not sent yet</h2><p>They are only on this computer, because the server did not accept them. If you continue, they will be lost.</p><div><button ${on('layer:close')}>Cancel</button><button class="danger" ${on('accounts:lose')}>Continue Without Them</button></div></div>`,
     { dim: true },
   );
 }
@@ -371,7 +371,7 @@ async function askRemove(id) {
   const mail = account.can.includes('mail') ? ' The mail stays on the server.' : '';
   const names = { calendar: 'calendars', contacts: 'contacts' };
   const what = parts.map((part) => names[part]).join(' and ');
-  const text = `Its password and settings are deleted here.${mail}`;
+  const text = `Its password and settings will be deleted here.${mail}`;
   const buttons = parts.length
     ? `<button ${on('accounts:remove', account.id)}>Delete</button><button class="primary" ${on('accounts:remove-keep', account.id)}>Keep a Copy</button>`
     : `<button class="primary" ${on('accounts:remove', account.id)}>Remove</button>`;
@@ -435,17 +435,21 @@ function onNews({ signed, conflict, title, deleted }) {
   if (signed) signedIn(signed);
   if (!conflict) return;
   if (deleted)
-    notify(apps[conflict], `“${title}” was not deleted`, 'Somebody else changed it in between.');
+    notify(
+      apps[conflict],
+      `“${title}” was not deleted`,
+      'This item was changed by another person in the meantime.',
+    );
   else
     notify(
       apps[conflict],
       `“${title}” was changed in two places`,
-      'Both are kept. Delete the one that you do not need.',
+      'Both versions were kept. Delete the one that you do not need.',
     );
 }
 
 export function initOnlineAccounts() {
-  const fail = ({ message }) => notify('settings', 'This did not work', message);
+  const fail = ({ message }) => notify('settings', 'The action failed', message);
   onOnline(onNews);
   registerActions({
     'accounts:add': askKind,

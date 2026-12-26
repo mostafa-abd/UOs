@@ -73,8 +73,8 @@ impl Hub {
         let files = if about["files"].as_array().is_some_and(|files| !files.is_empty()) { outgoing(about)? } else { Vec::new() };
         self.close_page();
         let open = || {
-            let network = best(self.own_networks()).ok_or("First say that the network you are in is your own")?;
-            let door = TcpListener::bind((Ipv4Addr::UNSPECIFIED, PORT)).map_err(|_| "Another program on this computer uses the place of this page")?;
+            let network = best(self.own_networks()).ok_or("First confirm that the current network is your own")?;
+            let door = TcpListener::bind((Ipv4Addr::UNSPECIFIED, PORT)).map_err(|_| "Another program on this computer is using the port of this page")?;
             Ok((network, door))
         };
         let (network, door) = open().inspect_err(|_: &String| self.drop_files(&files))?;
@@ -182,7 +182,7 @@ impl Hub {
         let moved = self.begin_move("a browser", if name.is_empty() { "File" } else { &name }, false, Some(size));
         let (file, path, mut to) = self.new_file()?;
         let done = copy(self, &moved, &mut http.body(head, false), &mut to, size);
-        let result = done.and_then(|done| if done == size { Ok(()) } else { Err("Only a part of it arrived".into()) });
+        let result = done.and_then(|done| if done == size { Ok(()) } else { Err("Only a part of it was delivered".into()) });
         if let Err(reason) = &result {
             let _ = std::fs::remove_file(path);
             moved.end(&Err(reason.clone()));

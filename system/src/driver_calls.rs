@@ -81,7 +81,7 @@ pub fn firmware(device: &str) -> Answer<Value> {
 
 fn to_keeper(request: Value) -> Answer<Value> {
     if !is_installed() {
-        return Err("Install Universal OS first. Started from a stick, it forgets everything it installs".into());
+        return Err("First install Universal OS. When started from a USB stick, it does not keep anything it installs".into());
     }
     ask(KEEPER, &request, |_| ())
 }

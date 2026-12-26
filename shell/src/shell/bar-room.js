@@ -68,7 +68,7 @@ export function initBarRoom() {
         element,
         () => `<div class="bar-signs" data-closes>${signs().map(row).join('')}</div>`,
         {
-          label: 'More signs',
+          label: 'More icons',
         },
       ),
   });

@@ -3,7 +3,7 @@
   "id": "kiwix",
   "name": "Kiwix",
   "summary": "Wikipedia without the internet",
-  "description": ["Load whole libraries once, and read them everywhere."],
+  "description": ["Download whole libraries once, and read them everywhere."],
   "developer": "The Kiwix Foundation",
   "license": "GPL-3.0-or-later",
   "website": "https://www.kiwix.org/",

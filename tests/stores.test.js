@@ -206,7 +206,7 @@ test('web versions and similar apps are only offered for the right maker', async
   answer({ flathub: { hits: [linuxApp({ app_id: 'org.kde.kdenlive', name: 'Kdenlive' })] } });
   const word = { name: 'Microsoft Word', maker: 'Microsoft Corporation', site: null };
   assert.equal((await otherVersions(onPhone(word)))[0].way, 'web');
-  assert.deepEqual(await otherVersions(onPhone({ ...word, maker: 'Nobody' })), []);
+  assert.deepEqual(await otherVersions(onPhone({ ...word, maker: 'No one' })), []);
   const film = { way: 'mac', name: 'Final Cut Pro: Create Video', maker: 'Apple' };
   assert.equal((await otherVersions(onPhone(film)))[0].similar, true);
   assert.deepEqual(await otherVersions(onPhone({ ...film, maker: 'Pineapple' })), []);

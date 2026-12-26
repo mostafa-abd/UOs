@@ -108,7 +108,7 @@ function headOf(item) {
       ? round('look:share', 'Share', 'share', 2, 'aria-haspopup="menu"')
       : '',
   ].join('');
-  return `${round('look:close', 'Close', 'close', 2.4)}${round('look:wide', isWide ? 'Leave full screen' : 'Full screen', isWide ? 'min' : 'max')}<b dir="auto">${esc(title)}</b>${steps}${tools}${text ? `<button class="text-button" ${on('look:open')}>${esc(text)}</button>` : ''}`;
+  return `${round('look:close', 'Close', 'close', 2.4)}${round('look:wide', isWide ? 'Leave full screen' : 'Full screen', isWide ? 'min' : 'max')}<b dir="auto" data-ours>${esc(title)}</b>${steps}${tools}${text ? `<button class="text-button" ${on('look:open')}>${esc(text)}</button>` : ''}`;
 }
 
 /** What is seen: one file, or all of them on the sheet. */
@@ -309,7 +309,7 @@ export function quickLookKey(event) {
 export function initQuickLook() {
   onFoldersChange(update);
   onFolderSize(update);
-  registerActions({
+  const actions = {
     'look:close': closeQuickLook,
     'look:wide': widen,
     'look:back': () => step(-1),
@@ -332,7 +332,13 @@ export function initQuickLook() {
       closeQuickLook();
       runAction('files:open', ref);
     },
-  });
+  };
+  // While the panel goes away, its buttons can still be pressed.
+  registerActions(
+    Object.fromEntries(
+      Object.entries(actions).map(([name, act]) => [name, (...given) => current && act(...given)]),
+    ),
+  );
   const panel = $('#quick-look');
   // These events do not rise, so they are caught on their way down.
   panel.addEventListener(

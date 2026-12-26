@@ -108,7 +108,7 @@ const settingRow = (tag) =>
 export const tagSettings = () =>
   heading('Tags') +
   group(...allTags().map(settingRow), row('', button('tags:new', '', 'New Tag…'))) +
-  '<p class="setting-note">The switch shows a tag in the sidebar of Files. A new name or color counts for all files that have the tag.</p>';
+  '<p class="setting-note">The switch shows a tag in the sidebar of Files. A new name or color applies to all files that have the tag.</p>';
 
 /* ---------- The dialog ---------- */
 
@@ -150,7 +150,7 @@ function askRemove(id) {
   const tag = tagOf(id);
   if (!tag) return;
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Delete the tag"><h2>Delete the tag “${esc(tag.name)}”?</h2><p>It is taken off all files that have it. The files themselves stay.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('tags:remove', id)}>Delete</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Delete the tag"><h2>Delete the tag “${esc(tag.name)}”?</h2><p>It will be removed from all files that have it. The files themselves stay.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('tags:remove', id)}>Delete</button></div></div>`,
     { dim: true },
   );
 }
@@ -166,7 +166,7 @@ function sayApart(path) {
   notify(
     'files',
     `“${disk.name}” cannot hold tags`,
-    'This computer remembers them for you. Other computers do not show them.',
+    'This computer stores them for you. Other computers do not show them.',
   );
 }
 

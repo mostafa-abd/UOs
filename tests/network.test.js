@@ -17,7 +17,7 @@ test('a speed is said as people say it, with what it is good for', () => {
     speedWords({ down: 94, up: 24, delay: 23 }),
     'Enough for films in 4K, video calls and games with others.',
   );
-  assert.equal(speedWords({ down: 2, up: 0.3, delay: 300 }), 'Enough for films in small.');
+  assert.equal(speedWords({ down: 2, up: 0.3, delay: 300 }), 'Enough for films in low resolution.');
   assert.equal(
     speedWords({ down: 0.2, up: 0.1, delay: 900 }),
     'Enough for messages and simple pages.',

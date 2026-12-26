@@ -48,7 +48,7 @@ const state = {
 const draw = () => renderWindow(APP);
 let timer = null;
 
-const offline = 'Words and translations only work in the installed system.';
+const offline = 'Words and translations are only available in the installed system.';
 
 /* ---------- Words ---------- */
 
@@ -149,9 +149,9 @@ function onlinePart() {
   const { word, here, meanings, problem } = state;
   if (problem)
     return `<p class="empty">${esc(problem)}</p><p class="empty"><button class="text-button" ${on('dictionary:open', word)}>Try Again</button></p>`;
-  if (meanings === null) return '<p class="empty">Looking…</p>';
+  if (meanings === null) return '<p class="empty">Searching…</p>';
   if (meanings === '')
-    return `${here ? '' : '<p class="empty">This computer does not know the word.</p>'}<p class="empty"><button class="text-button" ${on('dictionary:open', word)}>Ask Wiktionary</button></p>`;
+    return `${here ? '' : '<p class="empty">This word is not in the dictionary.</p>'}<p class="empty"><button class="text-button" ${on('dictionary:open', word)}>Ask Wiktionary</button></p>`;
   if (!meanings.length) return '<p class="empty">Wiktionary has no page for this word.</p>';
   const page = `https://en.wiktionary.org/wiki/${encodeURIComponent(word.replaceAll(' ', '_'))}`;
   return `${meanings
@@ -164,7 +164,7 @@ function onlinePart() {
 function wordPage() {
   const { word, here } = state;
   if (!word)
-    return '<div class="word-none"><p>Type a word on the left. The meanings are in English, also for words of other languages.</p></div>';
+    return '<div class="word-none"><p>Type a word on the left. The meanings are in English, including for words of other languages.</p></div>';
   return `<article class="word"><h1 dir="auto">${esc(word)}</h1>${here ? herePart(here) : ''}${onlinePart()}</article>`;
 }
 
@@ -215,7 +215,7 @@ function translatePage() {
   const result = failed
     ? `<p class="translate-problem">${esc(failed)}</p>`
     : `<p class="${busy ? 'busy' : ''}" dir="${isRightToLeft(to) ? 'rtl' : 'ltr'}" lang="${to}">${esc(answer) || (busy ? 'Translating…' : '')}</p>`;
-  return `<div class="translate-pair"><div class="translate-side"><header>${chooser(0, from, 'Language of the text')}</header><textarea id="translate-text" aria-label="Text" placeholder="Type or paste a text" maxlength="${MOST_LETTERS}" dir="auto"></textarea><footer><small id="translate-count"></small><span class="grow"></span><button class="text-button primary" ${on('dictionary:translate')} ${busy ? 'disabled' : ''}>Translate</button></footer></div><button class="translate-swap" ${on('dictionary:swap')} aria-label="Swap the languages" title="Swap the languages">${symbol('swap', 2)}</button><div class="translate-side"><header>${chooser(1, to, 'Language of the translation')}</header><div class="translate-answer" data-scroll="translate">${result}</div><footer><span class="grow"></span><button class="text-button" ${on('dictionary:copy')} ${answer && !failed ? '' : 'disabled'}>Copy</button></footer></div></div><p class="translate-note">A machine at MyMemory translates, and it makes mistakes. The text is sent there when you press Translate, so do not use it for secrets. It is free for about 5,000 letters a day.</p>`;
+  return `<div class="translate-pair"><div class="translate-side"><header>${chooser(0, from, 'Language of the text')}</header><textarea id="translate-text" aria-label="Text" placeholder="Type or paste a text" maxlength="${MOST_LETTERS}" dir="auto"></textarea><footer><small id="translate-count"></small><span class="grow"></span><button class="text-button primary" ${on('dictionary:translate')} ${busy ? 'disabled' : ''}>Translate</button></footer></div><button class="translate-swap" ${on('dictionary:swap')} aria-label="Swap the languages" title="Swap the languages">${symbol('swap', 2)}</button><div class="translate-side"><header>${chooser(1, to, 'Language of the translation')}</header><div class="translate-answer" data-scroll="translate">${result}</div><footer><span class="grow"></span><button class="text-button" ${on('dictionary:copy')} ${answer && !failed ? '' : 'disabled'}>Copy</button></footer></div></div><p class="translate-note">The text is translated by MyMemory automatically and can contain mistakes. It is sent there when you press Translate, so do not use it for confidential texts. It is free for about 5,000 letters a day.</p>`;
 }
 
 const count = () => {

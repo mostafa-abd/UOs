@@ -84,11 +84,11 @@ function disksPart() {
             row(
               'No disk is connected',
               '',
-              'A USB disk or a large USB stick will do, and so will a shared folder in Files › Network',
+              'A USB disk, a large USB stick or a shared folder in Files › Network is suitable',
             ),
           ]),
     ) +
-    '<p class="setting-note">Best is a disk with more room than your files need, so that it can keep how they were on many days.</p>'
+    '<p class="setting-note">A disk with more space than your files need is best, so that it can keep earlier versions from many days.</p>'
   );
 }
 
@@ -101,14 +101,14 @@ function choicesPart() {
         'How often',
         often,
         backup.every,
-        'While the disk is connected, in a quiet moment, and not with a low battery',
+        'While the disk is connected, when the computer is idle, and not with a low battery',
       ),
       row(
         backup.locked ? 'Protected with a password' : 'Without a password',
         button('backup:leave', '', 'Stop Using This Disk…'),
         backup.locked
-          ? 'Nobody can read it without the password, also not you'
-          : 'Whoever has the disk can read it',
+          ? 'No one can read it without the password, including you'
+          : 'Anyone who has the disk can read it',
       ),
     ) +
     heading('Left out') +
@@ -116,7 +116,7 @@ function choicesPart() {
       ...folders.map((path) =>
         row(
           `<span dir="auto">${esc(nameOf(path))}</span>`,
-          `<button class="round-button" ${on('backup:include', path)} title="Back it up again" aria-label="Back up ${esc(nameOf(path))} again">${symbol('close', 2)}</button>`,
+          `<button class="round-button" ${on('backup:include', path)} title="Back up again" aria-label="Back up ${esc(nameOf(path))} again">${symbol('close', 2)}</button>`,
           esc(path),
         ),
       ),
@@ -140,27 +140,27 @@ function pastPart() {
     heading('Earlier versions') +
     group(
       switchRow(
-        'Keep how files were',
+        'Keep earlier versions of files',
         past.on,
         on('backup:past'),
-        'Once an hour, on this computer. It takes only the room of what has changed',
+        'Once an hour, on this computer. It takes only the space of what has changed',
       ),
       row(
         count ? `${count} version${count === 1 ? '' : 's'}` : 'No version yet',
         buttons(
-          button('backup:keep', '', 'Keep One Now'),
+          button('backup:keep', '', 'Keep a Version Now'),
           button('past:show', 'folder=', 'Go Back in Time…', !count),
         ),
         'All hours of the last day, and a month of days',
       ),
-      row('Delete all of them', button('backup:forget', '', 'Delete…', !count)),
+      row('Delete All', button('backup:forget', '', 'Delete…', !count)),
     ) +
-    '<p class="setting-note">They help when a file was changed or deleted. Only a backup on another disk helps when the disk breaks or the computer is gone.</p>'
+    '<p class="setting-note">They help when a file was changed or deleted. Only a backup on another disk helps if the disk fails or the computer is lost.</p>'
   );
 }
 
 export function backupPane() {
-  const head = intro('backup', 'Copies of your files, for the day when you need them.');
+  const head = intro('backup', 'Copies of your files, in case you need them.');
   if (!installed)
     return (
       head +
@@ -169,7 +169,7 @@ export function backupPane() {
           'After installing',
           '',
           system
-            ? 'A live system forgets everything when it is turned off. Once it is installed on a disk, it can make backups.'
+            ? 'A live system deletes everything when it is turned off. Once it is installed on a disk, it can make backups.'
             : 'An installed system makes backups.',
         ),
       )
@@ -188,7 +188,7 @@ export function backupPane() {
 /* ---------- Beginning ---------- */
 
 const NOTE =
-  'The first time takes a while. You can go on working, and what is on the disk stays. With a password, nobody can read the backup without it. Keep the password at another place, because nobody can help when it is lost.';
+  'The first backup takes some time. You can continue working, and existing files on the disk stay. With a password, no one can read the backup without it. Keep the password in another place, because no one can help if it is lost.';
 
 async function use(id) {
   const disk = goodDisks(listDisks()).find((one) => String(one.id) === id);
@@ -202,15 +202,15 @@ async function use(id) {
   let folder = '';
   if (found.length) {
     folder = await ask(
-      `There is a backup on “${disk.name}” already`,
-      'You can go on with it, or begin a new one beside it.',
+      `“${disk.name}” already contains a backup`,
+      'You can continue with it, or begin a new one beside it.',
       [
         ['', 'Cancel'],
-        ['new', 'Begin a New One'],
+        ['new', 'Begin a New Backup'],
         ...found
           .slice(0, 3)
           .reverse()
-          .map((one) => [esc(one.folder), `Go On With ${esc(nameOfBackup(one))}`]),
+          .map((one) => [esc(one.folder), `Continue With ${esc(nameOfBackup(one))}`]),
       ],
     );
     if (!folder) return;
@@ -223,8 +223,8 @@ async function use(id) {
     fields: old
       ? secret('backup-password', 'Password')
       : (
-          secret('backup-password', 'Password, if you want one') +
-          secret('backup-again', 'The password again')
+          secret('backup-password', 'Password (optional)') +
+          secret('backup-again', 'Repeat the password')
         ).replaceAll(' required', ''),
     go: old ? 'Go On' : 'Back Up',
     data: `data-disk="${esc(id)}" data-folder="${esc(old?.folder ?? '')}"`,
@@ -240,7 +240,7 @@ async function submitStart(form) {
   const { disk, folder } = form.dataset;
   const wrong = folder ? '' : problemWithPassword(password, again);
   if (wrong) return refuse(form, wrong);
-  if (await send(form, 'One moment…', () => call('backup.start', disk, folder, password)))
+  if (await send(form, 'Please wait…', () => call('backup.start', disk, folder, password)))
     loadBackup();
 }
 
@@ -255,27 +255,27 @@ async function exclude() {
   const path = await chooseFolder('', 'Leave Out');
   if (!path) return;
   if (path.startsWith('/'))
-    return notify('settings', 'Backup', 'Other disks are not in the backup anyway.');
+    return notify('settings', 'Backup', 'Other disks are not included in the backup.');
   if (!backup.leave.includes(path))
-    change('This was not changed', 'backup.set', 'leave', [...backup.leave, path]);
+    change('The setting was not changed', 'backup.set', 'leave', [...backup.leave, path]);
 }
 
 async function leave() {
   const sure = await ask(
     `Stop using “${backup.name}”?`,
-    'No more backups are made. What is on the disk stays there, and you can go on with it later.',
+    'No more backups are made. The backups on the disk stay there, and you can continue with them later.',
     [
       ['', 'Cancel'],
-      ['yes', 'Stop Using It'],
+      ['yes', 'Stop Using Disk'],
     ],
   );
-  if (sure) change('This was not changed', 'backup.leave');
+  if (sure) change('The setting was not changed', 'backup.leave');
 }
 
 const askForget = () =>
   openForm('past-forget', {
     title: 'Delete all earlier versions?',
-    text: 'Your files stay as they are now, but you cannot go back to how they were. A backup on another disk is not changed. Enter your password.',
+    text: 'Your files stay as they are now, but you cannot go back to earlier versions. A backup on another disk is not changed. Enter your password.',
     fields: secret('past-password', 'Password'),
     go: 'Delete',
   });
@@ -297,13 +297,13 @@ export function initBackupPane() {
     'backup:exclude': exclude,
     'backup:include': (path) =>
       change(
-        'This was not changed',
+        'The setting was not changed',
         'backup.set',
         'leave',
         backup.leave.filter((one) => one !== path),
       ),
     'backup:leave': leave,
-    'backup:past': () => change('This was not changed', 'past.set', !past.on),
+    'backup:past': () => change('The setting was not changed', 'past.set', !past.on),
     'backup:keep': () => change('No version was kept', 'past.keep'),
     'backup:forget': askForget,
   });
@@ -321,7 +321,7 @@ export function initBackupPane() {
   });
   document.addEventListener('change', ({ target }) => {
     if ('backupEvery' in target.dataset)
-      change('This was not changed', 'backup.set', 'every', target.value);
+      change('The setting was not changed', 'backup.set', 'every', target.value);
   });
 }
 

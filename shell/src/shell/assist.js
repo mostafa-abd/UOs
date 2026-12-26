@@ -102,7 +102,7 @@ const TOLD = new Set([
 function showKeyboard() {
   if (!system) {
     if (prefs.screenKeyboard)
-      notify('settings', 'Not in a browser', 'The keyboard appears on Universal OS itself.');
+      notify('settings', 'Not in a browser', 'The keyboard is only available on Universal OS.');
     return;
   }
   call('access.keyboard', prefs.screenKeyboard, isDark()).catch(({ message }) => {
@@ -117,7 +117,7 @@ function rest(kind = 'left') {
   next = kind;
   if (!system) return;
   call('access.dwell', prefs.dwellClick ? prefs.dwellTime : null, next).catch(({ message }) =>
-    notify('settings', 'The pointer does not click by itself', message),
+    notify('settings', 'The pointer does not click automatically', message),
   );
 }
 
@@ -129,7 +129,7 @@ const zoom = () =>
     : notify(
         'settings',
         'Not in a browser',
-        'The whole screen is enlarged on Universal OS itself.',
+        'The whole screen can only be enlarged on Universal OS.',
       );
 
 /* ---------- The short list ---------- */
@@ -189,7 +189,7 @@ const RESTS = [
   ['left', 'Click'],
   ['double', 'Click twice'],
   ['right', 'Right click'],
-  ['drag', 'Hold, then let go'],
+  ['drag', 'Hold, then release'],
 ];
 
 function menu(_, button) {

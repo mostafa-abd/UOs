@@ -1,5 +1,6 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { onSystem, screenIsLocked, system } from '../core/system.js';
 import { avatar, symbol } from '../art/icons.js';
@@ -411,7 +412,7 @@ function moveTo(role, uid = state.uid) {
 
 const askErase = (uid) =>
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Delete the message"><h2>Delete this message forever?</h2><p>It is deleted on the server too. You cannot undo this.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('mail:erase', uid)}>Delete</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Delete the message"><h2>Delete this message forever?</h2><p>It will also be deleted on the server. This cannot be undone.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('mail:erase', uid)}>Delete</button></div></div>`,
     { dim: true },
   );
 
@@ -433,7 +434,7 @@ export async function composeTo(link) {
 /** A new letter with files of the computer: [{ path, name, size }]. */
 async function composeWith(files) {
   if (files.reduce((sum, { size }) => sum + size, 0) > MOST_BYTES)
-    return notify('mail', 'The files are too large', 'All files together can have 25 MB.');
+    return notify('mail', 'The files are too large', 'All files together can be up to 25 MB.');
   openWindow('mail');
   if (!shared.accounts) await (starting ??= loadAccounts());
   write(newDraft({ files }));
@@ -596,11 +597,11 @@ function accountGroup({ id, address }) {
 /** In Sent and Drafts it matters who gets a letter. */
 const personOf = (one) =>
   ['sent', 'drafts'].includes(roleHere()) && one.to?.length
-    ? `To: ${one.to.map(nameOf).join(', ')}`
+    ? `${t('To:')} ${one.to.map(nameOf).join(', ')}`
     : nameOf(one.from);
 
 const row = (one) =>
-  `<button class="mail-row" data-key="${one.uid}" ${on('mail:open', one.uid)} ${one.uid === state.uid ? 'aria-current="page"' : ''}><i class="${one.read ? '' : 'unread'}"></i><span><b dir="auto">${esc(personOf(one))}</b><time>${shortTime(one.time)}</time><em dir="auto">${esc(one.subject || 'No subject')}</em>${one.flagged || one.files ? `<u>${one.files ? symbol('attach', 2) : ''}${one.flagged ? symbol('flag', 2) : ''}</u>` : ''}<small dir="auto">${esc(one.preview ?? '')}</small></span></button>`;
+  `<button class="mail-row" data-key="${one.uid}" ${on('mail:open', one.uid)} ${one.uid === state.uid ? 'aria-current="page"' : ''}><i class="${one.read ? '' : 'unread'}"></i><span><b dir="auto">${esc(personOf(one))}</b><time>${shortTime(one.time)}</time><em dir="auto">${esc(one.subject || t('No subject'))}</em>${one.flagged || one.files ? `<u>${one.files ? symbol('attach', 2) : ''}${one.flagged ? symbol('flag', 2) : ''}</u>` : ''}<small dir="auto">${esc(one.preview ?? '')}</small></span></button>`;
 
 function middle() {
   const { place, items, count, search, find, loading, more } = state;
@@ -636,13 +637,13 @@ function notes({ html }, { formatted, pictures, made }) {
   const show = formatted ? 'Show as Text' : 'Show Formatted';
   const load =
     formatted && made.remote && !pictures
-      ? `<button class="text-button" ${on('mail:pictures')} title="The sender can see then that you read this message, and from where.">Load Pictures</button>`
+      ? `<button class="text-button" ${on('mail:pictures')} title="The sender can then see that you read this message, and from where.">Load Pictures</button>`
       : '';
   const text =
     load !== ''
-      ? 'Pictures from the internet are not loaded, because they tell the sender that you read this.'
+      ? 'Pictures from the internet are not loaded, because they inform the sender that you have read this message.'
       : formatted
-        ? 'This is how the sender made the message.'
+        ? 'The message is shown as the sender designed it.'
         : 'Only the text of this message is shown.';
   return `<div class="mail-note"><p>${text}</p>${load}<button class="text-button" ${on('mail:format')}>${show}</button></div>`;
 }
@@ -659,13 +660,13 @@ function letterBody(view = state.view.made ? state.view : {}) {
   const { from, to, cc, subject, time, text } = letter;
   const people = (label, list) =>
     list.length
-      ? `<small dir="auto" title="${esc(list.map(({ address }) => address).join(', '))}">${label}: ${esc(list.map(nameOf).join(', '))}</small>`
+      ? `<small dir="auto" title="${esc(list.map(({ address }) => address).join(', '))}">${t(`${label}:`)} ${esc(list.map(nameOf).join(', '))}</small>`
       : '';
   // Pictures that the formatted letter shows are no files for the reader.
   const files = letter.files.filter(({ id }) => !(id && view.made?.wanted.includes(id)));
   const name = nameOf(from);
   const address = from.name && from.address ? `<small>${esc(from.address)}</small>` : '';
-  return `<article class="letter ${view.formatted ? 'formatted' : ''}"><header data-from="${esc(JSON.stringify(from))}">${avatar(esc(initialsOf(name)), hueOf(from.address || name))}<div><b dir="auto">${esc(name)} ${address}</b><span dir="auto">${esc(subject || 'No subject')}</span>${people('To', to)}${people('Cc', cc)}</div><time title="${esc(longTime(time))}">${shortTime(time)}</time></header>${state.invite ? inviteCard(state.invite) : ''}${notes(letter, view)}${files.length ? `<div class="mail-files">${files.map(fileButton).join('')}</div>` : ''}${view.formatted ? '<div class="letter-frame"></div>' : `<p dir="auto">${textWithLinks(text)}</p>`}</article>`;
+  return `<article class="letter ${view.formatted ? 'formatted' : ''}"><header data-from="${esc(JSON.stringify(from))}">${avatar(esc(initialsOf(name)), hueOf(from.address || name))}<div><b dir="auto">${esc(name)} ${address}</b><span dir="auto">${esc(subject || t('No subject'))}</span>${people('To', to)}${people('Cc', cc)}</div><time title="${esc(longTime(time))}">${shortTime(time)}</time></header>${state.invite ? inviteCard(state.invite) : ''}${notes(letter, view)}${files.length ? `<div class="mail-files">${files.map(fileButton).join('')}</div>` : ''}${view.formatted ? '<div class="letter-frame"></div>' : `<p dir="auto">${textWithLinks(text)}</p>`}</article>`;
 }
 
 function letterTools() {

@@ -13,7 +13,7 @@ export const helps = [
     'reader',
     true,
     'Screen reader',
-    'Says what is on the screen. Needs the internet once',
+    'Reads aloud what is on the screen. Requires the internet once',
   ],
   [
     'keyboard',
@@ -24,7 +24,7 @@ export const helps = [
   ],
   ['sticky', 'stickyKeys', true, 'Sticky keys', 'Press the keys of a shortcut one after another'],
   ['still', 'reduceMotion', true, 'Less motion', ''],
-  ['mono', 'monoSound', true, 'Mono sound', 'Both ears hear everything'],
+  ['mono', 'monoSound', true, 'Mono sound', 'Both ears hear all sounds'],
 ];
 
 /** Those that are on, by the names of the installer. */

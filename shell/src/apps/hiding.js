@@ -21,7 +21,8 @@ import { renderWindow } from '../shell/windows.js';
 import { button, group, heading, row } from './settings-rows.js';
 
 const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1);
-const HOW = 'Privacy & Security in System Settings shows it again. Only a password protects it.';
+const HOW =
+  'You can show it again in System Settings, under Privacy & Security. Only a password protects it.';
 
 /* ---------- Menus ---------- */
 

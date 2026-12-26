@@ -51,10 +51,10 @@ test('disks are described in plain words', () => {
   assert.equal(healthLine(null), '');
   assert.equal(
     healthLine({ state: 'good', used: 4, hours: 12000, warm: 31 }),
-    'Healthy · 96% of its life is left · on for 12,000 hours · 31 °C',
+    'Healthy · 96% of its expected life is left · on for 12,000 hours · 31 °C',
   );
   assert.match(healthLine({ state: 'bad' }), /^This disk is failing/);
-  assert.match(checkText({ state: 'finished', errors: 0, lost: 0, when: 'Mon' }), /fine \(Mon\)/);
+  assert.match(checkText({ state: 'finished', errors: 0, lost: 0, when: 'Mon' }), /found \(Mon\)/);
   assert.match(checkText({ state: 'finished', errors: 2, lost: 0, when: 'Mon' }), /repaired/);
-  assert.match(checkText(null), /not done yet/);
+  assert.match(checkText(null), /not been done yet/);
 });

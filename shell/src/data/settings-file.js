@@ -54,7 +54,7 @@ export function readSettingsFile(text) {
     const good = Object.entries(data).filter(([, value]) => isPlain(value));
     parts[part] = { format: file.format, data: Object.fromEntries(good) };
   }
-  if (!parts.settings) throw new Error('There are no settings in this file.');
+  if (!parts.settings) throw new Error('This file does not contain settings.');
   const picture = String(file.wallpaper ?? '');
   const isPicture = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(picture);
   return { parts, wallpaper: isPicture ? picture : null };

@@ -70,14 +70,14 @@ function dnsRows() {
 
 const proxyText = () =>
   !proxy || proxy.mode === 'off'
-    ? 'None. Only some schools and companies need one'
+    ? 'None. Only some schools and companies require one'
     : proxy.mode === 'script'
       ? proxy.script
       : `${proxy.host}:${proxy.port}`;
 
 const firewallText = {
-  on: 'On. Nobody from the internet can connect',
-  strict: 'On, and closed for all other devices',
+  on: 'On. No one from the internet can connect',
+  strict: 'On, and closed to all other devices',
   off: 'Off',
 };
 
@@ -97,7 +97,7 @@ export function networkPane() {
             'Airplane Mode',
             isFlying(),
             on('airplane:toggle'),
-            'Turns off Wi-Fi, Bluetooth and mobile internet, and brings back what was on before',
+            'Turns off Wi-Fi, Bluetooth and mobile internet, and restores what was on before',
           ),
         )
       : '') +
@@ -110,7 +110,7 @@ export function networkPane() {
       row(
         'No internet?',
         open('network-check', 'Check…'),
-        'Finds what is wrong, repairs it, and measures the speed',
+        'Finds problems, repairs them, and measures the speed',
       ),
     ) +
     (all
@@ -123,9 +123,14 @@ export function networkPane() {
             button('net:name', '', 'Change…'),
             `${esc(all.name.shown)}. Others see it only when you share something`,
           ),
-          partRow('mobile', 'Mobile internet', 'With a SIM card in the computer or in a stick', {
-            onlyGet: true,
-          }),
+          partRow(
+            'mobile',
+            'Mobile internet',
+            'With a SIM card in the computer or in a USB modem',
+            {
+              onlyGet: true,
+            },
+          ),
           ...(all.extras.parts.find(({ id }) => id === 'mobile')?.there
             ? [row('SIM card', button('net:mobile', '', 'Set up…'), 'With the PIN of the card')]
             : []),
@@ -163,12 +168,12 @@ const forms = {
   proxy: {
     open: () => ({
       title: 'Proxy',
-      text: 'The people who run the network tell you what belongs here. Leave all of it empty for none.',
+      text: 'The people who manage the network can tell you what to enter here. Leave all fields empty for no proxy.',
       fields:
         field('net-host', 'Server', proxy?.host) +
         field('net-port', 'Port', proxy?.port, 'inputmode="numeric"') +
         `<label><input type="checkbox" id="net-socks" ${proxy?.kind === 'socks' ? 'checked' : ''}> It is a SOCKS proxy</label>` +
-        field('net-except', 'Without it for', proxy?.except) +
+        field('net-except', 'No proxy for', proxy?.except) +
         field('net-script', 'Or the address of a script', proxy?.script),
       go: 'Save',
     }),
@@ -191,7 +196,7 @@ const forms = {
   mobile: {
     open: () => ({
       title: 'Mobile internet',
-      text: 'The access point is only needed when it does not work without one. Your phone company knows it.',
+      text: 'The access point is only needed if the connection does not work without one. Your phone company can provide it.',
       fields:
         field('net-pin', 'PIN of the card', '', 'type="password" inputmode="numeric"') +
         field('net-point', 'Access point (APN)') +
@@ -213,7 +218,7 @@ const openNetworkForm = (what) =>
   openForm('network', { ...forms[what].open(), data: `data-what="${what}"` });
 
 async function submit(form) {
-  if (!(await send(form, 'One moment…', forms[form.dataset.what].send))) return;
+  if (!(await send(form, 'Please wait…', forms[form.dataset.what].send))) return;
   if (form.dataset.what === 'proxy') loadProxy();
   loadComputer();
   loadConnections();

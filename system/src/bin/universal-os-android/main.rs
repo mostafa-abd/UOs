@@ -19,6 +19,9 @@
 #[allow(dead_code)]
 #[path = "../../android_facts.rs"]
 mod android_facts;
+#[allow(dead_code)]
+#[path = "../../folder.rs"]
+mod folder;
 mod frames;
 mod icons;
 mod inside;
@@ -51,7 +54,7 @@ fn answer(request: &Value, caller: &mut Caller) -> Answer<Value> {
         "icons" => return icons::copy().map(done),
         _ => {}
     }
-    let Ok(_one) = CHANGES.try_lock() else { return Err("Android is busy with something else. Try again in a moment".into()) };
+    let Ok(_one) = CHANGES.try_lock() else { return Err("Android is currently busy. Try again in a moment".into()) };
     match ask {
         "setup" => setup::setup(request["google"] == true, |step| {
             caller.tell(step);

@@ -44,7 +44,7 @@ export const withLastTabs = (id) => id === 'terminal' && again.add(id);
  * of its service, such as the one that shares something.
  */
 export async function openApp(id, address = '') {
-  if (!system) throw new Error('Apps only start on Universal OS');
+  if (!system) throw new Error('Apps can only start on Universal OS');
   await beforeOpening(id);
   if (again.delete(id)) return call('terminal.again');
   if (programs.includes(id)) return call('apps.launch', id);
@@ -57,11 +57,11 @@ export async function openApp(id, address = '') {
     const answer = await call('wine.launch', id);
     if (!answer?.running) return answer;
     // It has no window, but two copies in one space would damage its settings.
-    throw Object.assign(new Error('It is still working without a window'), { running: true });
+    throw Object.assign(new Error('It is still running without a window'), { running: true });
   }
   if (androidId(id)) return call('android.launch', androidId(id));
   const name = flathubId(id);
-  if (!name) throw new Error('Apps of this system cannot start in this version yet');
+  if (!name) throw new Error('Apps from this system cannot start in this version yet');
   return call('apps.launch', name);
 }
 
@@ -98,11 +98,11 @@ export async function syncApps() {
 /** Web apps are windows of the browser, and Android apps live in one Android. */
 export const endsMore = (id) =>
   id === 'browser' || isWebApp(id)
-    ? 'Brave and all web apps quit together.'
+    ? 'Brave and all web apps will quit together.'
     : id === ANDROID_WINDOW || androidId(id)
-      ? 'All Android apps quit together.'
+      ? 'All Android apps will quit together.'
       : id === 'player'
-        ? 'The songs of Music stop too.'
+        ? 'The songs in Music will also stop.'
         : '';
 
 /** The programs of Office that run. Only when none could be ended, that is worth a word. */
@@ -152,7 +152,7 @@ export async function installApp(id, onProgress) {
   }
   if (windowsId(id)) return getWindowsProgram(windowsId(id), '', onProgress);
   const name = flathubId(id);
-  if (!name) throw new Error('Apps of this system cannot be installed in this version yet');
+  if (!name) throw new Error('Apps from this system cannot be installed in this version yet');
   await follow(name, onProgress, () => getLinuxApp(id, name));
   await syncApps();
 }

@@ -5,7 +5,7 @@
 import { call, system } from '../core/system.js';
 
 /** What the list of a closed folder answers instead of files. */
-export const CLOSED = 'This folder is locked. Unlock it with its password first';
+export const CLOSED = 'This folder is locked. First unlock it with its password';
 
 /** When an open folder closes by itself. Every one also closes when the session ends. */
 export const stays = [
@@ -50,7 +50,7 @@ export function setWork(work) {
 
 /** What is wrong with a new password for a folder, or an empty text. The bridge checks it too. */
 export function problemWithNew(password, again) {
-  if ([...password].length < 8) return 'The password needs at least 8 letters.';
+  if ([...password].length < 8) return 'The password needs at least 8 characters.';
   if (password !== again) return 'The two passwords are not the same.';
   return '';
 }

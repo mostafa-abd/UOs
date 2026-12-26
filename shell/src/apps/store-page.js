@@ -113,12 +113,12 @@ function rights(app, page, entry) {
         : null;
   const way = wayOf(app);
   const own = {
-    wine: ['It runs in a space of its own, with a drive C of its own, and cannot see your files'],
+    wine: ['It runs in a space of its own, with its own drive C, and cannot see your files'],
     container: [
       'It runs in the Android space and cannot see your files. Android asks you before it uses more',
     ],
     web: [
-      'It can do what a website can. The Browser asks you before it uses the camera or your place',
+      'It has the same abilities as a website. The Browser asks you before it uses the camera or your location',
     ],
   }[way];
   const lines = list
@@ -142,7 +142,7 @@ function information(id, app, { page, program }, entry) {
     winget: 'winget, the list of Microsoft with open entries',
     apple: 'App Store',
     android: 'Google Play',
-    web: 'The website of its maker',
+    web: 'The website of its developer',
   }[app.store];
   const link = (url) =>
     /^https:\/\//.test(url ?? '')
@@ -189,7 +189,10 @@ function information(id, app, { page, program }, entry) {
 function versions(id, app, { others, page }) {
   if (!system || (app.source !== 'apple' && canStart(app))) return '';
   if (others?.loading)
-    return section('On this computer', '<p class="soft">Looking for a version that runs here…</p>');
+    return section(
+      'On this computer',
+      '<p class="soft">Searching for a version that runs here…</p>',
+    );
   // One message is enough when nothing could be loaded.
   if (others?.error) return page?.error ? '' : problem(others.error, `versions ${id}`);
   const list = (others?.value ?? []).filter((other) => rate(other).level !== 'no');
@@ -202,8 +205,8 @@ function versions(id, app, { others, page }) {
     );
   const device = { iphone: 'an iPhone or iPad', mac: 'a Mac' }[wayOf(app)];
   const text = device
-    ? `This app has no version for this computer that we could find. It runs only on ${device}.`
-    : 'This app is a package that only Windows itself can open, and we found no other version of it.';
+    ? `No version of this app for this computer was found. It runs only on ${device}.`
+    : 'This app is a package that only Windows itself can open, and no other version of it was found.';
   return section('On this computer', `<p class="soft">${text}</p>`);
 }
 
@@ -226,7 +229,7 @@ export function renderPage(id) {
     entry?.limits,
     entry?.insteadOf && !own ? entry.insteadOf.why : '',
   ].filter(Boolean);
-  const head = `<header class="app-head">${iconFor(id)}<div><h2>${esc(appName(id))}</h2><p class="maker">${esc(maker ?? '')}${about?.verified ? `<span title="Flathub has checked that it comes from its developer">${symbol('check', 2.4)}</span>` : ''}</p><p>${esc(summary)}</p>${rating(state)}</div><span class="app-buttons">${own ? '' : heart(id)}${getButton(id)}</span></header>`;
+  const head = `<header class="app-head">${iconFor(id)}<div><h2>${esc(appName(id))}</h2><p class="maker">${esc(maker ?? '')}${about?.verified ? `<span title="Flathub has verified that it comes from its developer">${symbol('check', 2.4)}</span>` : ''}</p><p>${esc(summary)}</p>${rating(state)}</div><span class="app-buttons">${own ? '' : heart(id)}${getButton(id)}</span></header>`;
   const known = own ? '' : facts(id, app, asked);
   const strip = known && `<div class="facts">${known}</div>`;
   const failed = page?.error && !entry ? problem(page.error, `page ${id}`) : '';

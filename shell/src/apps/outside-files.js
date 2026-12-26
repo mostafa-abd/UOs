@@ -117,7 +117,7 @@ export function initOutsideFiles({ put, change, place: toDesktop, enter }) {
       refs.push(...(await land({ known: [], ...others }, 'downloads')));
     const list = refs.filter(Boolean).map(findItem).filter(Boolean);
     if (list.length && zone.fits(list)) return zone.give(list);
-    notify('files', 'Not added', 'This app cannot take what was dropped.');
+    notify('files', 'Not added', 'This app cannot accept the dropped item.');
   }
 
   const make = async (folder, text) =>

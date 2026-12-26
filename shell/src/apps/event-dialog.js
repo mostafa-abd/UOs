@@ -115,7 +115,7 @@ function draw(event, { isNew, isGuest, isPart, isFixed }) {
     ['monthly', repeats.monthly],
     ['yearly', repeats.yearly],
     ['custom', 'Custom…'],
-    ...(event.rule ? [['rule', 'As it was planned']] : []),
+    ...(event.rule ? [['rule', 'As originally planned']] : []),
   ];
   const last = event.last ?? event.date;
   const until = event.until ?? addDays(event.date, 90);
@@ -132,7 +132,7 @@ function draw(event, { isNew, isGuest, isPart, isFixed }) {
           [
             ['never', 'Never'],
             ['date', 'On a Day'],
-            ['count', 'After Some Times'],
+            ['count', 'After a Number of Times'],
           ],
           ends,
           'aria-label="End Repeat"',
@@ -234,7 +234,7 @@ function read(form) {
   const { date, last, start, end, allDay, calendar } = form.elements;
   const isDay = allDay.checked;
   if (!date.value || !last.value || (!isDay && (!start.value || !end.value)))
-    return 'Fill in the day and the time.';
+    return 'Enter the day and the time.';
   const [from, to] = isDay ? [0, 0] : [fromClock(start.value), fromClock(end.value)];
   const days = numberOfDay(last.value) - numberOfDay(date.value);
   if (days < 0) return 'It ends before it starts.';

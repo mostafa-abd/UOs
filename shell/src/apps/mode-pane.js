@@ -12,15 +12,19 @@ import { computer, loadComputer } from './warden.js';
 /** What really changes, in the order of the list. */
 const changes = {
   developer: () => [
-    row('Terminal', '<span class="value short">In the Dock</span>', 'It stays there while closed'),
+    row(
+      'Terminal',
+      '<span class="value short">In the Dock</span>',
+      'Keeps it on while the lid is closed',
+    ),
   ],
   gamer: () => [
     row(
       'Speed',
       `<span class="value short">${computer()?.energy.can === false ? 'Not needed' : 'Fastest'}</span>`,
       computer()?.energy.can === false
-        ? 'This computer decides by itself how fast it is'
-        : 'It can get warmer and louder. Another mode sets it back to balanced',
+        ? 'This computer controls its speed itself'
+        : 'The computer can become warmer and louder. Another mode returns it to balanced',
     ),
     row(
       'Graphics',
@@ -43,10 +47,10 @@ export function modePane() {
   return (
     intro(
       'mode',
-      'What you mostly do with this computer. It suggests apps and sets a few things.',
+      'What you mainly use this computer for. It suggests apps and adjusts some settings.',
     ) +
     group(...choices) +
-    (what.length ? heading('What it sets') + group(...what) : '') +
+    (what.length ? heading('Settings it applies') + group(...what) : '') +
     (apps.length ? heading('Suggested apps') + group(...apps) : '')
   );
 }

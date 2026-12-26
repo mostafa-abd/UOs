@@ -125,7 +125,7 @@ fn tag_end(text: &str) -> Option<usize> {
 }
 
 pub fn parse(text: &str) -> Answer<Node> {
-    let bad = || "The server sent something that was not understood".to_owned();
+    let bad = || "The answer of the server was not understood".to_owned();
     let node = |space, name: &str| Node { space, name: name.to_owned(), text: String::new(), label: String::new(), children: Vec::new() };
     let mut open = vec![node(Space::Other, "")];
     // The short names, and how deep the element is that brought them.

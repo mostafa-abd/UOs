@@ -170,7 +170,7 @@ export const tiles = {
   },
   copies: {
     name: 'Clipboard',
-    draw: () => round('controls:leave', 'insert:copies', 'What was copied', 'copy'),
+    draw: () => round('controls:leave', 'insert:copies', 'Copied items', 'copy'),
   },
   sleep: { name: 'Sleep', draw: () => round('controls:leave', 'power:sleep', 'Sleep', 'moon') },
   off: {

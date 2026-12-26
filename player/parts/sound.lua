@@ -166,7 +166,7 @@ local function listen()
   stood, hangs = 0, true
   engine.set('ao', 'null')
   mp.commandv('ao-reload')
-  app.say('The sound card does not answer. This plays without sound.', { symbol = 'info', seconds = 6 })
+  app.say('The sound card does not respond. This plays without sound.', { symbol = 'info', seconds = 6 })
 end
 
 --- Tries the sound again.

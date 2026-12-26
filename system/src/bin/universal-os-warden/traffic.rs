@@ -187,7 +187,7 @@ pub fn follow(caller: &mut Caller) -> Answer<Value> {
     }
     // One for each person is enough, and nobody can fill the kernel with more.
     if !WATCHING.lock().unwrap().insert(caller.uid) {
-        return Err("This is counted already".into());
+        return Err("This is already being counted".into());
     }
     let _place = Place(caller.uid);
     let root = Path::new(GROUPS);

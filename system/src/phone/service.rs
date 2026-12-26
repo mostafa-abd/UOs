@@ -56,7 +56,7 @@ pub fn answer(hub: &Arc<Hub>, ask: &str, about: &Value) -> Answer<Value> {
         }
         "phone.address" => {
             let address = Some(text("address")).filter(|address| address.starts_with("https://") || address.starts_with("http://"));
-            hub.send(device, "files", "share.request", json!({ "url": address.ok_or("This is not a page of the web")? }))
+            hub.send(device, "files", "share.request", json!({ "url": address.ok_or("This is not a web page")? }))
         }
         "phone.send" => hub.send_files(device, transfer::outgoing(about)?),
         "phone.near" => hub.send_nearby(device, about),

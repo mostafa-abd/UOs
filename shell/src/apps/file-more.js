@@ -93,7 +93,7 @@ async function copyPaths(paths) {
     if (system) await call('files.copyPaths', paths);
     else await navigator.clipboard.writeText(paths.map(writtenPath).join('\n'));
     const what = paths.length > 1 ? `${paths.length} paths were` : 'The path was';
-    notify('files', 'Copied', `${what} copied. Paste it anywhere.`);
+    notify('files', 'Copied', `${what} copied. You can paste it anywhere.`);
   } catch ({ message }) {
     notify('files', 'The path was not copied', message);
   }

@@ -20,11 +20,11 @@ async function askWho(path) {
     const place = document.getElementById(id);
     if (place) place.innerHTML = text;
   });
-  return `<span id="${id}" role="status">Checking who made it…</span>`;
+  return `<span id="${id}" role="status">Checking its developer…</span>`;
 }
 
 const lookUp = (path) =>
-  `<button type="button" class="link" ${on('safety:ask', path)}>Look it up…</button>`;
+  `<button type="button" class="link" ${on('safety:ask', path)}>Check it online…</button>`;
 
 /** Markup for the dialog that asks before such a program is opened the first time. */
 export async function askWhereFrom(path) {
@@ -32,14 +32,14 @@ export async function askWhereFrom(path) {
     call('safety.origin', path).catch(() => null),
     askWho(path),
   ]);
-  const origin = from ? `<span>It came from <b>${esc(from)}</b>.</span>` : '';
-  return `${origin} ${who} <span>Only go on if you trust its maker.</span> ${lookUp(path)}`;
+  const origin = from ? `<span>It was downloaded from <b>${esc(from)}</b>.</span>` : '';
+  return `${origin} ${who} <span>Only continue if you trust its developer.</span> ${lookUp(path)}`;
 }
 
 /** The same for a program for Linux, with the day on which it came. */
 export async function askAboutProgram(path, { from, day }) {
   const origin = from
-    ? `<span>It came from <b>${esc(from)}</b> on ${esc(day)}.</span>`
-    : `<span>Nobody knows where it came from. It is here since ${esc(day)}.</span>`;
-  return `${origin} ${await askWho(path)}</p><p>It can see and change all your files, and it can use the internet. Only go on if you trust its maker. ${lookUp(path)}`;
+    ? `<span>It was downloaded from <b>${esc(from)}</b> on ${esc(day)}.</span>`
+    : `<span>Its origin is unknown. It has been here since ${esc(day)}.</span>`;
+  return `${origin} ${await askWho(path)}</p><p>It can see and change all your files, and it can use the internet. Only continue if you trust its developer. ${lookUp(path)}`;
 }

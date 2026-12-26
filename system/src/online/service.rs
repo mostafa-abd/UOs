@@ -311,7 +311,7 @@ impl Online {
         }
         if works.is_empty() {
             let first = ["mail", "calendar", "contacts"].iter().find_map(|what| problems.get(*what)?.as_str());
-            return Err(first.unwrap_or("Nothing was found that this account can be used for").to_owned());
+            return Err(first.unwrap_or("No service was found for this account").to_owned());
         }
         // What does not work is not offered, but what worked before and has only a bad day stays.
         if !works.contains(&"mail") {
@@ -533,7 +533,7 @@ impl Online {
         for title in done.conflicts {
             self.tell(json!({ "conflict": notes::WHAT, "account": account.id, "title": title, "deleted": true }));
         }
-        done.refused.map_or(Ok(()), |reason| Err(format!("Some notes were not taken: {reason}")))
+        done.refused.map_or(Ok(()), |reason| Err(format!("Some notes were not accepted: {reason}")))
     }
 
     fn bring(&self, client: &mut Client, account: &Account, what: What) -> Answer<()> {
@@ -587,7 +587,7 @@ impl Online {
         for name in store::names(&account.id).into_iter().filter(|name| !there.contains(name)) {
             let Some(book) = store::load(&account.id, &name).filter(|book| book.0["what"] == what.name()) else { continue };
             if book.waiting() > 0 {
-                trouble = Some(format!("“{}” is not on the server any more, and it has changes that were not sent", text(&book.0, "name")));
+                trouble = Some(format!("“{}” is no longer on the server, and it has changes that were not sent", text(&book.0, "name")));
                 continue;
             }
             store::forget(&account.id, &name);
@@ -603,7 +603,7 @@ impl Online {
     fn bring_one(&self, client: &mut Client, account: &Account, what: What, one: &Collection, name: &str) -> Answer<()> {
         let id = &account.id;
         let refused = self.send(client, account, what, one, name, "put")?;
-        let mut book = store::load(id, name).ok_or("This is not here any more")?;
+        let mut book = store::load(id, name).ok_or("This no longer exists here")?;
         let (token, ctag) = (book.0["token"].as_str().map(str::to_owned), book.0["ctag"].as_str().map(str::to_owned));
         let is_first = book.0["whole"] != true;
         // After writing, some things have to be read again, because the server changed them.
@@ -712,7 +712,7 @@ impl Online {
 }
 
 fn not_taken(one: &Collection, reason: &str) -> String {
-    format!("“{}” does not take a change: {reason}", one.name)
+    format!("“{}” does not accept a change: {reason}", one.name)
 }
 
 /// Writes down what came of sending an item. It can have been changed again since then.

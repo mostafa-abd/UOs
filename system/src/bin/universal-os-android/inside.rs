@@ -1,7 +1,8 @@
 //! Three fixed commands inside Android. Its answers are not trusted: only known words, names of
 //! packages and digits of them are used.
 
-use crate::android_facts::{good_package, Folder, WAITING, WAITING_FILE};
+use crate::android_facts::{good_package, WAITING, WAITING_FILE};
+use crate::folder::Folder;
 use crate::run::{run, Answer};
 use crate::session::{self, DATA};
 use crate::socket::USER_ID;
@@ -25,18 +26,18 @@ fn result_of(output: &str) -> Answer<()> {
     }
     // "Failure [INSTALL_FAILED_NO_MATCHING_ABIS: Failed to extract native libraries, res=-113]"
     let reasons = [
-        ("NO_MATCHING_ABIS", "This app was made only for the processors of phones (ARM). Look for a version for x86 or x86_64"),
-        ("OLDER_SDK", "This app needs a newer Android than this one"),
-        ("DEPRECATED_SDK", "This app is too old for this Android"),
-        ("UPDATE_INCOMPATIBLE", "An app with this name by another maker is already here. Remove it first"),
-        ("SIGNATURES", "An app with this name by another maker is already here. Remove it first"),
-        ("VERSION_DOWNGRADE", "A newer version of this app is already here"),
-        ("MISSING_SPLIT", "This file is only one part of an app. Look for a file with the whole app"),
+        ("NO_MATCHING_ABIS", "This app was made only for the processors of phones (ARM). Search for a version for x86 or x86_64"),
+        ("OLDER_SDK", "This app requires a newer version of Android"),
+        ("DEPRECATED_SDK", "This app is too old for this version of Android"),
+        ("UPDATE_INCOMPATIBLE", "An app with this name by another developer is already installed. First remove it"),
+        ("SIGNATURES", "An app with this name by another developer is already installed. First remove it"),
+        ("VERSION_DOWNGRADE", "A newer version of this app is already installed"),
+        ("MISSING_SPLIT", "This file is only one part of an app. Search for a file with the whole app"),
         ("INSUFFICIENT_STORAGE", "There is not enough free space"),
-        ("NO_CERTIFICATES", "The maker did not sign this app, so Android refuses it"),
+        ("NO_CERTIFICATES", "The developer did not sign this app, so Android does not accept it"),
         ("INSTALL_PARSE_FAILED", "This is not an Android app, or the file is damaged"),
         ("INVALID_APK", "This is not an Android app, or the file is damaged"),
-        ("MISSING_SHARED_LIBRARY", "This app needs a part that this Android does not have"),
+        ("MISSING_SHARED_LIBRARY", "This app requires a part that this Android does not have"),
     ];
     let known = reasons.iter().find(|(sign, _)| output.contains(sign));
     Err(known.map_or("Android did not install this app", |(_, reason)| reason).into())
@@ -51,7 +52,7 @@ fn put_in_place(home: &Path, data: &Path, user: u32) -> Answer<(Folder, PathBuf)
     if about.uid() != user {
         return Err("The app could not be read".into());
     }
-    let lost = "Android did not keep a place for the app";
+    let lost = "Android did not provide a place for the app";
     let folder = Folder::open(data, ".").ok_or(lost)?;
     let _ = fs::create_dir(folder.path(PLACE));
     let folder = Folder::open(data, PLACE).ok_or(lost)?;
@@ -91,7 +92,7 @@ pub fn install() -> Answer<Option<String>> {
 fn number_in(output: &str) -> Answer<String> {
     let good = |line: &&str| (10..=20).contains(&line.len()) && line.bytes().all(|letter| letter.is_ascii_digit());
     let number = output.lines().map(str::trim).find(good);
-    number.map(str::to_owned).ok_or_else(|| "Google has not given this Android a number yet. Wait a minute and try again".into())
+    number.map(str::to_owned).ok_or_else(|| "Google has not assigned a number to this Android yet. Wait a minute and try again".into())
 }
 
 /// The command is the one that Waydroid documents for this.
@@ -109,7 +110,7 @@ mod tests {
         assert_eq!(result_of("Success\n"), Ok(()));
         let failure = |sign: &str| result_of(&format!("Failure [{sign}: some words]\n")).unwrap_err();
         assert!(failure("INSTALL_FAILED_NO_MATCHING_ABIS").contains("ARM"));
-        assert!(failure("INSTALL_FAILED_OLDER_SDK").contains("newer Android"));
+        assert!(failure("INSTALL_FAILED_OLDER_SDK").contains("newer version of Android"));
         assert!(failure("INSTALL_PARSE_FAILED_NO_CERTIFICATES").contains("sign"));
         assert!(failure("INSTALL_PARSE_FAILED_NOT_APK").contains("damaged"));
         assert_eq!(failure("<b>Success</b>"), "Android did not install this app");

@@ -7,6 +7,7 @@
 //! shows them (system/src/past.rs). The folder is part of the home folders, so an update and
 //! going back to an older system leave it alone.
 
+use crate::people::Person;
 use crate::run::{run, Answer};
 use crate::{account, safe, update};
 use serde_json::{json, Value};
@@ -111,7 +112,7 @@ pub fn keep() -> Answer<()> {
     make_room();
     let (free, size) = room();
     if free < least(size) / 4 {
-        return Err("There is too little room on the disk".into());
+        return Err("There is not enough space on the disk".into());
     }
     let new = place(now());
     if !new.exists() {
@@ -146,8 +147,8 @@ pub fn set(on: bool) -> Answer<()> {
 
 /// Deletes all of them. A program that wants to harm somebody would do that first, so it needs the
 /// password.
-pub fn forget_all(user: &str, password: &str) -> Answer<()> {
-    account::verify(user, password)?;
+pub fn forget_all(asker: &Person, password: &str) -> Answer<()> {
+    account::verify(asker, password)?;
     forget_all_now()
 }
 

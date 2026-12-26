@@ -160,7 +160,7 @@ function drawPanel() {
   );
   patch(
     $('#monitor'),
-    `${shown().map(part).join('')}<section data-key="programs"><h3>${symbol('applications', 2)}Using the most</h3><ul>${rows.join('') || '<li data-key="wait">Looking…</li>'}</ul></section><footer data-key="end"><button class="text-button" ${on('monitor:settings')}>Settings…</button><button class="text-button" ${on('monitor:activity')}>Open Activity</button></footer>`,
+    `${shown().map(part).join('')}<section data-key="programs"><h3>${symbol('applications', 2)}Using the most</h3><ul>${rows.join('') || '<li data-key="wait">Searching…</li>'}</ul></section><footer data-key="end"><button class="text-button" ${on('monitor:settings')}>Settings…</button><button class="text-button" ${on('monitor:activity')}>Open Activity</button></footer>`,
   );
 }
 

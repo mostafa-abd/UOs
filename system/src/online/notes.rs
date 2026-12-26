@@ -296,12 +296,12 @@ impl Shelf for Letters {
                 return Ok(Sent::Done { there: found.there, mark: found.mark });
             }
         }
-        let folder = self.folder.clone().ok_or("The folder for notes is not there")?;
+        let folder = self.folder.clone().ok_or("The folder for notes does not exist")?;
         let last = self.there.iter().map(|(_, uid)| *uid).max().unwrap_or(0);
         let message = self.message(name, note)?;
         self.line.add(&folder, "\\Seen", &message)?;
         self.look(last + 1)?;
-        let new = self.newest(name).filter(|uid| Some(*uid) != old).ok_or("The mail server did not keep the note")?;
+        let new = self.newest(name).filter(|uid| Some(*uid) != old).ok_or("The mail server did not save the note")?;
         // The old one goes only when the new one is there.
         if let Some(old) = old {
             self.take_away(old, false)?;
@@ -352,9 +352,9 @@ impl Cloud {
     }
 
     fn found(value: &Value) -> Answer<Found> {
-        let id = value["id"].as_u64().ok_or("The server was not understood")?;
+        let id = value["id"].as_u64().ok_or("The answer of the server was not understood")?;
         let mark = value["etag"].as_str().filter(|mark| !mark.is_empty() && mark.len() < 200 && !mark.contains(['"', ',', '\r', '\n']));
-        let mark = mark.ok_or("The app Notes on this Nextcloud is too old. It has to be 4.1 or newer")?;
+        let mark = mark.ok_or("The app Notes on this Nextcloud is too old. Version 4.1 or newer is required")?;
         Ok(Found { name: None, there: id.to_string(), mark: mark.to_owned() })
     }
 
@@ -366,7 +366,7 @@ impl Cloud {
     }
 
     fn json(reply: &Reply) -> Answer<Value> {
-        serde_json::from_slice(&reply.body).map_err(|_| "The server was not understood".to_owned())
+        serde_json::from_slice(&reply.body).map_err(|_| "The answer of the server was not understood".to_owned())
     }
 
     fn get(&mut self, id: &str) -> Answer<Option<(Found, Note)>> {
@@ -387,11 +387,11 @@ impl Cloud {
         let url = self.url("?exclude=content")?;
         let reply = self.client.ask("GET", &url, &[JSON], "")?;
         match reply.status {
-            404 | 405 => Err("The app Notes is not there on this Nextcloud. Whoever runs it can add it".into()),
+            404 | 405 => Err("The app Notes is not installed on this Nextcloud. Its administrator can add it".into()),
             _ if !reply.is_good() => Err(reply.trouble()),
             _ => match Cloud::json(&reply)? {
                 Value::Array(list) => Ok(list),
-                _ => Err("The server was not understood".into()),
+                _ => Err("The answer of the server was not understood".into()),
             },
         }
     }
@@ -544,7 +544,7 @@ pub fn put(account: &str, about: &Value) -> Answer<()> {
         let items = items(book);
         let old = items.get(own).cloned().unwrap_or(json!({}));
         if old["more"] == true {
-            return Err("This note has something that would be lost".into());
+            return Err("This note contains something that would be lost".into());
         }
         let turn = old["turn"].as_u64().unwrap_or(0) + 1;
         let time = |key: &str| about[key].as_u64().filter(|time| *time < 1 << 40).unwrap_or_else(now);
@@ -669,7 +669,7 @@ fn bring(shelf: &mut dyn Shelf, id: &str, done: &mut Done) -> Answer<()> {
 }
 
 fn send(shelf: &mut dyn Shelf, id: &str, done: &mut Done) -> Answer<()> {
-    let mut book = store::load(id, &name()).ok_or("This is not here any more")?;
+    let mut book = store::load(id, &name()).ok_or("This no longer exists here")?;
     let waiting: Vec<(String, Value)> = items(&mut book).iter().filter(|(_, item)| item["change"].is_string()).map(|(name, item)| (name.clone(), item.clone())).collect();
     drop(book);
     for (own, item) in waiting {

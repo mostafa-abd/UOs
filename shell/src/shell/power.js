@@ -143,7 +143,7 @@ function closing() {
   if (!system) return 'All windows will close.';
   const text = 'All apps will close. Save your work first.';
   return knownFacts()?.live
-    ? `${text} This live system also forgets all files, apps and settings.`
+    ? `${text} This live system also deletes all files, apps and settings.`
     : text;
 }
 

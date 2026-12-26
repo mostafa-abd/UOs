@@ -36,7 +36,7 @@ export function initFileRows({ canRename, giveName }) {
     const name = await askName({
       art: smallPicture(item),
       title: `Rename “${title}”`,
-      text: 'The item gets this name everywhere.',
+      text: 'The item will have this name everywhere.',
       value: title,
       longest: 200,
     });
@@ -48,7 +48,7 @@ export function initFileRows({ canRename, giveName }) {
       const at = value.indexOf('=');
       const path = value.slice(at + 1);
       const ref = await findByPath(path);
-      if (!ref) return notify('files', path.split('/').at(-1), 'It is not there any more.');
+      if (!ref) return notify('files', path.split('/').at(-1), 'It no longer exists.');
       const what = value.slice(0, at);
       const { target } = findItem(ref);
       if (what === 'rename') rename(ref);

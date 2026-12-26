@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-pub const CLOSED: &str = "This app is locked. Unlock it with its password first";
+pub const CLOSED: &str = "This app is locked. First unlock it with its password";
 const NONE: &str = "There is no password for apps yet";
 const DAMAGED: &str = "The file with the password for apps is damaged";
 /// So long an app has to appear after it was unlocked, before its data is closed again.
@@ -105,7 +105,7 @@ fn good(id: &str) -> Answer<&str> {
     }
     // They are the way to everything else, and to the place where a password is taken away.
     if ["files", "settings", "apps", "about", "setup"].contains(&id) {
-        return Err("This app stays open. Lock a folder instead".into());
+        return Err("This app cannot be locked. Lock a folder instead".into());
     }
     Ok(id)
 }
@@ -214,7 +214,7 @@ fn start(about: &Value) -> Answer<()> {
     let _one = WRITING.lock().unwrap();
     // Another secret would close the data of the apps for ever.
     if read().is_some() {
-        return Err("There is a password for apps already".into());
+        return Err("There is already a password for apps".into());
     }
     if places().iter().any(|place| place.exists()) {
         return Err(DAMAGED.into());
@@ -241,7 +241,7 @@ fn add(id: &str, about: &Value) -> Answer<()> {
     let data = data_of(id).filter(|_| about["encrypt"] == true);
     if let Some((name, folder)) = &data {
         if runs(name) {
-            return Err("Quit the app first. Its data cannot be encrypted while it runs".into());
+            return Err("First quit the app. Its data cannot be encrypted while it runs".into());
         }
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(folder).map_err(why)?;
     }
@@ -269,7 +269,7 @@ fn remove(id: &str, about: &Value) -> Answer<()> {
     let safe = enter(about)?;
     if let Some((name, folder)) = data_of(id).filter(|(_, folder)| vault::state(folder).is_some()) {
         if runs(&name) {
-            return Err("Quit the app first. Its data cannot be changed while it runs".into());
+            return Err("First quit the app. Its data cannot be changed while it runs".into());
         }
         vault::free_data(&folder, &safe.password())?;
     }
@@ -317,7 +317,7 @@ fn new_key(about: &Value) -> Answer<()> {
     let ids = read().map(|file| locked_apps(&file)).unwrap_or_default();
     for (name, folder) in ids.iter().filter_map(|id| data_of(id)) {
         if vault::state(&folder) == Some("open") && (runs(&name) || vault::close_data(&folder).is_err()) {
-            return Err("Quit the locked apps first".into());
+            return Err("First quit the locked apps".into());
         }
         if vault::state(&folder).is_some() {
             vault::new_data_key(&folder, &safe.password(), new.passphrase())?;

@@ -110,7 +110,7 @@ fn curl(more: &[&str], address: &str, body: Option<&str>, seconds: u64) -> Answe
     }
     args.extend(more);
     args.extend(["--", address]);
-    let text = run_with("curl", &args, body, seconds + 5).map_err(|_| "The scanner does not answer. Is it on, and in the same network?")?;
+    let text = run_with("curl", &args, body, seconds + 5).map_err(|_| "The scanner does not respond. Is it on, and in the same network?")?;
     let (body, last) = text.rsplit_once('\n').unwrap_or_default();
     let (code, location) = last.split_once(' ').unwrap_or((last, ""));
     Ok((code.parse().unwrap_or(0), if code == "201" { location.trim() } else { body }.to_owned()))
@@ -191,7 +191,7 @@ pub fn scan(base: &str, job: &Job, folder: &Path, stopped: impl Fn() -> bool, mu
         (code, location) = begin()?;
     }
     let place = match code {
-        201 => place_of(base, &location).ok_or("The scanner gave an answer that is not understood")?,
+        201 => place_of(base, &location).ok_or("The answer of the scanner was not understood")?,
         409 => return Ok("sane_start: Document feeder out of documents".into()),
         503 => return Err("The scanner is busy. Try again in a moment".into()),
         _ => return Err(format!("The scanner did not start ({code})")),

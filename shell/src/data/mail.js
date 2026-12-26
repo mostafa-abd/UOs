@@ -30,40 +30,40 @@ export const providers = {
   google: {
     name: 'Google',
     servers: true,
-    text: 'Google does not take your usual password here. Turn on 2-Step Verification, create an app password, and enter that one.',
+    text: 'Google does not accept your usual password here. Turn on 2-Step Verification, create an app password, and enter that one.',
     limits:
-      'Only Mail works this way. Google lets only registered apps into its calendars and contacts, and Universal OS is not registered yet.',
+      'Only Mail works this way. Google only allows registered apps to access its calendars and contacts, and Universal OS is not registered yet.',
     page: 'https://myaccount.google.com/apppasswords',
   },
   apple: {
     name: 'iCloud',
     servers: true,
-    text: 'Apple does not take your usual password here. Create an app-specific password in your Apple Account, and enter that one.',
+    text: 'Apple does not accept your usual password here. Create an app-specific password in your Apple Account, and enter that one.',
     page: 'https://account.apple.com/account/manage',
   },
   yahoo: {
     name: 'Yahoo',
     servers: true,
-    text: 'Yahoo does not take your usual password here. Create an app password in the security settings of your account, and enter that one.',
+    text: 'Yahoo does not accept your usual password here. Create an app password in the security settings of your account, and enter that one.',
     page: 'https://login.yahoo.com/account/security',
   },
   aol: {
     name: 'AOL',
     servers: true,
-    text: 'AOL does not take your usual password here. Create an app password in the security settings of your account, and enter that one.',
+    text: 'AOL does not accept your usual password here. Create an app password in the security settings of your account, and enter that one.',
     page: 'https://login.aol.com/account/security',
   },
   fastmail: {
     name: 'Fastmail',
     servers: true,
-    text: 'Fastmail does not take your usual password here. Create an app password in its settings, and enter that one.',
+    text: 'Fastmail does not accept your usual password here. Create an app password in its settings, and enter that one.',
     page: 'https://app.fastmail.com/settings/security',
   },
   microsoft: {
     name: 'Microsoft',
-    text: 'Microsoft lets only registered apps into its mail, and Universal OS is not registered yet. Until then, your mail opens on its website.',
+    text: 'Microsoft only allows registered apps to access its mail, and Universal OS is not registered yet. Until then, your mail opens on its website.',
     limits:
-      'Only Mail works. Calendars and contacts of Microsoft cannot be used here, because Microsoft does not offer them in the open way that other providers use.',
+      'Only Mail works. Calendars and contacts from Microsoft cannot be used here, because Microsoft does not offer them through the open standards that other providers use.',
     page: 'https://outlook.live.com/mail/',
   },
   proton: {
@@ -78,7 +78,7 @@ export const providers = {
   },
   oauth: {
     name: 'This provider',
-    text: 'This provider lets only registered apps into its mail, and Universal OS is not registered yet. Use its website until then.',
+    text: 'This provider only allows registered apps to access its mail, and Universal OS is not registered yet. Use its website until then.',
   },
 };
 

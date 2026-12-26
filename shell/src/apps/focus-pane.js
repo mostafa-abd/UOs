@@ -27,8 +27,8 @@ const about = ({ timed, from, to, days, apps, people }) =>
   [
     timed && days.length
       ? `${from} to ${to}, ${days.length === 7 ? 'every day' : days.map((day) => DAYS[day]).join(', ')}`
-      : 'Turned on by hand',
-    apps.length || people.length ? `${apps.length + people.length} get through` : '',
+      : 'Turned on manually',
+    apps.length || people.length ? `${apps.length + people.length} are allowed` : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -44,7 +44,7 @@ const modeRow = (mode) => {
 const through = (list, action, name, icon = () => '') =>
   list.map((entry) =>
     row(
-      `<span class="sender">${icon(entry)}<span dir="auto">${esc(name(entry))}</span></span>`,
+      `<span class="sender">${icon(entry)}<span dir="auto" data-ours>${esc(name(entry))}</span></span>`,
       `<button class="round-button" ${on(action, entry)} title="Remove" aria-label="Remove ${esc(name(entry))}">${symbol('close', 2)}</button>`,
     ),
   );
@@ -66,10 +66,10 @@ function editor(mode) {
           ]
         : []),
       switchRow(
-        'Turn on by itself',
+        'Turn on automatically',
         timed,
         on('focus:part', 'timed'),
-        'Turned off by hand, it waits for its next time',
+        'If turned off manually, it waits for its next scheduled time',
       ),
       ...(timed
         ? [
@@ -85,7 +85,7 @@ function editor(mode) {
           ]
         : []),
     ) +
-    heading('Who gets through') +
+    heading('Allowed apps and people') +
     group(
       ...through(apps, 'focus:drop-app', nameOf, (id) => iconFor(id)),
       menuRow(
@@ -100,14 +100,19 @@ function editor(mode) {
         field('Name of a person', 'person', '', 'placeholder="Name" maxlength="60"'),
         'Messages with this name in their title',
       ),
-      switchRow('Urgent messages', urgent, on('focus:part', 'urgent'), 'What an app calls urgent'),
+      switchRow(
+        'Urgent messages',
+        urgent,
+        on('focus:part', 'urgent'),
+        'Messages that an app marks as urgent',
+      ),
     ) +
     (isOwn ? group(row('Delete this Focus', button('focus:delete', mode.id, 'Delete'))) : '')
   );
 }
 
 const reasons = [
-  ['sharing', 'While the screen is shared or recorded', 'Nobody else sees your messages'],
+  ['sharing', 'While the screen is shared or recorded', 'No one else sees your messages'],
   ['game', 'While a game fills the screen', ''],
   ['full', 'While any app fills the screen', ''],
 ];
@@ -118,7 +123,7 @@ export function focusPane() {
     intro('focus', 'Messages wait in Notification Center, without a banner and without a sound.') +
     group(...modes().map(modeRow), row('Your own', button('focus:new', '', 'New Focus…'))) +
     (mode ? editor(mode) : '') +
-    heading('Do Not Disturb turns on by itself') +
+    heading('Do Not Disturb turns on automatically') +
     group(
       ...reasons.map(([id, name, detail]) =>
         switchRow(name, prefs.focusAuto[id], on('focus:auto', id), detail),

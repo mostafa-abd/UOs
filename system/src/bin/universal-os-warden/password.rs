@@ -14,7 +14,7 @@ const CHECKER: &str = "/usr/sbin/unix_chkpwd";
 /// Wrong ones in a row, and when the last one was.
 static WRONG: Mutex<(u32, Option<Instant>)> = Mutex::new((0, None));
 
-pub const NOT_YOURS: &str = "Only somebody who manages this computer can do that";
+pub const NOT_YOURS: &str = "Only someone who manages this computer can do that";
 
 fn is_admin(person: &Person) -> bool {
     people::manages(person, &fs::read_to_string("/etc/group").unwrap_or_default())
@@ -69,5 +69,5 @@ pub fn check(uid: u32, password: &str) -> Answer<()> {
         return Ok(());
     }
     *wrong = (wrong.0 + 1, Some(Instant::now()));
-    Err("The password is not right".into())
+    Err("The password is not correct".into())
 }

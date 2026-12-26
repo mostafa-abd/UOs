@@ -83,7 +83,7 @@ function wordsOf(service) {
       time: last.time,
       isOwn: true,
     };
-  return { text: serviceWindow(service.id) ? 'Open' : 'Closed, brings no messages' };
+  return { text: serviceWindow(service.id) ? 'Open' : 'Closed, receives no messages' };
 }
 
 function serviceRow(service) {
@@ -127,7 +127,7 @@ function list() {
     parts.push('<p class="empty" data-key="none">Nothing found</p>');
   if (words && textPhone())
     parts.push(
-      '<p class="messages-hint" data-key="hint">Older messages are found after you opened their conversation once.</p>',
+      '<p class="messages-hint" data-key="hint">Older messages are found after you have opened their conversation once.</p>',
     );
   return parts.join('');
 }
@@ -143,8 +143,8 @@ const besideFoot = ({ id, name }) =>
       prefs.messagesAwake.includes(id),
       on('messages:awake', id),
       prefs.messagesAwake.includes(id)
-        ? 'It brings messages also when Messages is closed, and needs memory for that.'
-        : 'It closes with Messages, and brings no messages then.',
+        ? 'It also receives messages when Messages is closed, and uses memory for this.'
+        : 'It closes with Messages, and receives no messages then.',
     ),
   )}</div>`;
 
@@ -156,14 +156,14 @@ function servicePage(service) {
   const host = new URL(service.page).hostname;
   const note = canOpen
     ? `This is the page of ${service.name} itself, from ${host}. Messages does not read it.`
-    : 'Pages of others only open on Universal OS itself.';
+    : 'External pages only open on Universal OS.';
   const rows = used
     ? `<div class="messenger-choices">${group(
         switchRow(
           'Keep awake',
           prefs.messagesAwake.includes(service.id),
           on('messages:awake', service.id),
-          'It stays open in the background, also after signing in, and tells you about new messages. It needs memory the whole time, and the browser does not sleep either. Otherwise it closes with Messages, needs no memory, and brings no new messages.',
+          'It stays open in the background, also after signing in, and notifies you about new messages. It uses memory all the time, and the browser does not sleep either. Otherwise it closes with Messages, uses no memory, and receives no new messages.',
         ),
         toggle(
           'messagesBeside',
@@ -181,7 +181,7 @@ function welcome() {
   return emptyPage(
     'bubble',
     'Choose a conversation',
-    'Or write to somebody new.',
+    'Or write to a new person.',
     button('texts:new', '', 'New Message'),
   );
 }
@@ -201,7 +201,7 @@ function render() {
       { action: 'texts:new', label: 'New message', icon: 'compose', disabled: !textPhone() },
     ]),
     sidebar: sidebar() + (isBeside() && service ? besideFoot(service) : ''),
-    heading: `<div class="title"><b dir="auto">${esc(title)}</b></div>`,
+    heading: `<div class="title"><b dir="auto" data-ours>${esc(title)}</b></div>`,
     tools: number
       ? toolGroup([{ action: 'messages:call', value: number, label: 'Call', icon: 'call' }])
       : '',
@@ -316,7 +316,7 @@ export const messages = {
       'messages:phone': () => reveal('add'),
       'messages:call': (number) =>
         runAction('phone:number', `tel:${number}`).catch(({ message }) =>
-          notify(APP, 'No phone can call now', message),
+          notify(APP, 'No phone can make calls now', message),
         ),
       /**
        * For the Share menu and other apps: a new text message with these words. The person chooses

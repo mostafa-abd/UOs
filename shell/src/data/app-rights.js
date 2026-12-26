@@ -7,15 +7,15 @@ const LINE = {
   documents: ['documents', 'Reads and changes your Documents'],
   downloads: ['downloads', 'Reads and changes your Downloads'],
   media: ['pictures', 'Reads your pictures, music or videos'],
-  folders: ['home', 'Reads some other folders of yours'],
+  folders: ['home', 'Reads some of your other folders'],
   devices: ['laptop', 'Uses connected devices, such as cameras and game controllers'],
   sound: ['volume', 'Plays sound and can use the microphone'],
   screen: [
     'laptop',
-    'Draws in an older way, in which it can see the keys you press in some other apps',
+    'Uses an older display method, in which it can detect the keys you press in some other apps',
   ],
-  free: ['info', 'Can start programs outside of its sandbox, so it can do all that you can'],
-  nothing: ['lock', 'Cannot see your files. It gets only what you open in it'],
+  free: ['info', 'Can start programs outside its sandbox, so it can do everything that you can'],
+  nothing: ['lock', 'Cannot access your files. It only receives what you open in it'],
 };
 
 const HOME = /^(home|~|host|host:create|home:create|host:rw|home:rw)$/;

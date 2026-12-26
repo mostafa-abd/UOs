@@ -29,7 +29,9 @@ fn read(folder: &Value, user: &str, is_mine: impl Fn(&Path) -> bool) -> Answer<S
     if bad_name || reserved {
         return Err(format!("\"{name}\" cannot be the name of a shared folder"));
     }
-    if !path.starts_with('/') || path.chars().any(|letter| letter.is_control() || letter == '%') || !is_mine(Path::new(path)) {
+    // Samba takes a last "\\" as "the next line belongs to this one", and leaves out a space at the end.
+    let is_odd = path.ends_with(char::is_whitespace) || path.chars().any(|letter| letter.is_control() || "%\\".contains(letter));
+    if !path.starts_with('/') || is_odd || !is_mine(Path::new(path)) {
         return Err(format!("\"{name}\" cannot be shared"));
     }
     Ok(Share { user: user.into(), name: name.into(), path: path.into(), write: folder["write"] == true })
@@ -110,7 +112,7 @@ fn of_others(choices: &Value, user: &str) -> Vec<Share> {
 /// An empty secret keeps the one from before.
 pub fn set(uid: u32, folders: &Value, secret: &str) -> Answer<()> {
     if !Path::new("/usr/sbin/smbd").exists() {
-        return Err("Sharing folders is not there yet".into());
+        return Err("Sharing folders is not installed yet".into());
     }
     let user = name_of(uid).ok_or("This account is not known")?;
     let list = folders.as_array().filter(|list| list.len() <= 50).ok_or("Unknown request")?;
@@ -126,7 +128,7 @@ pub fn set(uid: u32, folders: &Value, secret: &str) -> Answer<()> {
         run_with("smbpasswd", &["-s", "-a", &user], Some(&format!("{secret}\n{secret}\n")), 30)?;
         choices::keep(&secret_of(uid), true.into())?;
     } else if choices::read()[secret_of(uid)] != true {
-        return Err("Choose a password for the other computers first".into());
+        return Err("First choose a password for the other computers".into());
     }
     let shown = crate::names::name()["shown"].as_str().unwrap_or("Universal OS").replace(['%', '\n'], " ");
     write_whole(FILE, &words(&shares, &shown))?;
@@ -146,7 +148,7 @@ mod tests {
         let read = |name: &str, path: &str| read(&json!({ "name": name, "path": path, "write": true }), "a", |path| path.starts_with("/home/a"));
         assert_eq!(read("Photos", "/home/a/Photos").unwrap(), Share { user: "a".into(), name: "Photos".into(), path: "/home/a/Photos".into(), write: true });
         assert!(read("صور", "/home/a/صور").is_ok());
-        for (name, path) in [("", "/home/a"), ("global", "/home/a"), ("a]\npath = /", "/home/a"), ("x", "/etc"), ("x", "home/a"), ("x", "/home/a\nguest ok = yes"), ("x", "/home/a/%U")] {
+        for (name, path) in [("", "/home/a"), ("global", "/home/a"), ("a]\npath = /", "/home/a"), ("x", "/etc"), ("x", "home/a"), ("x", "/home/a\nguest ok = yes"), ("x", "/home/a/%U"), ("x", "/home/a/x\\"), ("x", "/home/a/x ")] {
             assert!(read(name, path).is_err(), "{name} {path}");
         }
         let text = words(&[read("Photos", "/home/a/Photos").unwrap()], "PC");

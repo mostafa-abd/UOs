@@ -189,7 +189,7 @@ impl History {
     }
 
     fn find(&self, id: u32) -> Answer<&Thing> {
-        self.things.iter().find(|thing| thing.id == id).ok_or_else(|| "It is not there any more".into())
+        self.things.iter().find(|thing| thing.id == id).ok_or_else(|| "It no longer exists".into())
     }
 
     fn remove(&mut self, id: u32) {
@@ -608,7 +608,7 @@ pub fn pin(id: u32, is_on: bool) -> Answer<Value> {
     let mut state = board()?.state.lock().unwrap();
     let history = &mut state.history;
     if is_on && history.things.iter().filter(|thing| thing.pinned).count() >= MOST_PINNED {
-        return Err("There are too many pinned things".into());
+        return Err("There are too many pinned items".into());
     }
     history.find(id)?;
     let thing = history.things.iter_mut().find(|thing| thing.id == id).expect("it was found");

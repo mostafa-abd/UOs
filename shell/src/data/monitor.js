@@ -20,7 +20,7 @@ export const kinds = {
     name: 'Battery power',
     symbol: 'power',
     least: 10,
-    reason: 'This computer has no battery that tells its power.',
+    reason: 'This computer has no battery that reports its power.',
   },
 };
 
@@ -92,7 +92,7 @@ export function reading(kind, news) {
       return single(
         `${now.watts.toFixed(1)} W`,
         now.watts,
-        now.charging ? 'Going into the battery' : 'Taken from the battery',
+        now.charging ? 'Charging the battery' : 'Drawn from the battery',
       );
     default:
       return single(percent(now), now);

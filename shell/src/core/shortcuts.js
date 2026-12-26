@@ -93,10 +93,10 @@ export function whyNot(keys, one = {}) {
     if (one.above && keys === '⌘' && prefs.keyStyle === 'windows') return '';
     return 'Press one more key, such as a letter.';
   }
-  if (keys === '⌃⌥⌫') return 'These keys start the desktop again when it hangs.';
+  if (keys === '⌃⌥⌫') return 'These keys restart the desktop when it does not respond.';
   if (held === '⌃⌥' && /^F([1-9]|1[0-2])$/.test(key)) return 'These keys open the text console.';
   if (!/[⌃⌥⌘]/.test(held) && !FREE.test(key))
-    return 'Hold ⌃, ⌥ or ⌘ too. Otherwise you could not type this key any more.';
+    return 'Also hold ⌃, ⌥ or ⌘. Otherwise you could no longer type this key.';
   return '';
 }
 

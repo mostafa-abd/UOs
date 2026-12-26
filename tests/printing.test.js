@@ -45,7 +45,7 @@ test('a printer that was found says where it is', () => {
   );
   assert.equal(
     offerText({ name: 'Jet', model: 'Jet', way: 'cable', driverless: false }),
-    'On a cable · Needs a driver of its own',
+    'Connected by cable · Needs a driver of its own',
   );
 });
 
@@ -57,5 +57,5 @@ test('a cartridge shows its colors and says when it is low', () => {
   });
   const three = inkLook({ percent: 8, colors: ['#00FFFF', '#FF00FF', '#FFFF00'] });
   assert.ok(three.low && three.paint.startsWith('linear-gradient') && three.text === '8%, low');
-  assert.equal(inkLook({ percent: null, colors: [] }).text, 'Some left');
+  assert.equal(inkLook({ percent: null, colors: [] }).text, 'Partly full');
 });

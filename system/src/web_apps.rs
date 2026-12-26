@@ -115,7 +115,7 @@ pub fn open(url: &str, id: &str, name: &str) -> Answer<Value> {
     let profile = profile(id)?;
     let _ = clear();
     if leaving().join(&profile).exists() {
-        return Err("Quit Brave first. It still holds the old data of this app".into());
+        return Err("First quit Brave. It is still using the old data of this app".into());
     }
     let _one = ONE.lock().unwrap();
     engine::begin_app(&profile, name).map_err(|error| error.to_string())?;

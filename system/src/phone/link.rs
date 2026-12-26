@@ -88,7 +88,7 @@ fn first_line(socket: &mut TcpStream) -> Answer<Vec<u8>> {
             Err(error) => return Err(error.to_string()),
         }
     }
-    Err("The device did not say who it is".into())
+    Err("The device did not identify itself".into())
 }
 
 /// What is needed to meet others: `me` is the packet with which this computer introduces itself.
@@ -103,13 +103,13 @@ impl Introduction<'_> {
     /// Somebody connected to this computer and says first who it is.
     pub fn welcome(&self, mut socket: TcpStream) -> Answer<Met> {
         prepare(&socket).map_err(|error| error.to_string())?;
-        let hello = read(&first_line(&mut socket)?).ok_or("The device did not say who it is")?;
-        let theirs = Identity::read(&hello).ok_or("The device did not say who it is")?;
+        let hello = read(&first_line(&mut socket)?).ok_or("The device did not identify itself")?;
+        let theirs = Identity::read(&hello).ok_or("The device did not identify itself")?;
         // Both are only there when the device answers a message of this computer.
         let me = &self.me["body"];
         let wrong = |key: &str, mine: &Value| !hello["body"][key].is_null() && hello["body"][key] != *mine && hello["body"][key] != mine.to_string();
         if wrong("targetDeviceId", &me["deviceId"]) || wrong("targetProtocolVersion", &me["protocolVersion"]) {
-            return Err("This was meant for somebody else".into());
+            return Err("This was intended for another device".into());
         }
         let trust = (self.trust)(&theirs).ok_or("This device cannot connect")?;
         let address = socket.peer_addr().map_err(|error| error.to_string())?.ip();
@@ -145,18 +145,18 @@ impl Introduction<'_> {
                     break std::mem::replace(&mut text, rest);
                 }
                 if text.len() > LONGEST_IDENTITY || Instant::now() > end {
-                    return Err("The device did not say who it is".into());
+                    return Err("The device did not identify itself".into());
                 }
                 let before = text.len();
                 let moved = session.complete_io(&mut socket).map_err(|error| error.to_string())?;
                 take(&mut session, &mut text)?;
                 if moved == (0, 0) && text.len() == before {
-                    return Err("The device left again".into());
+                    return Err("The device disconnected again".into());
                 }
             };
-            let again = read(&line).as_ref().and_then(Identity::read).ok_or("The device did not say who it is")?;
+            let again = read(&line).as_ref().and_then(Identity::read).ok_or("The device did not identify itself")?;
             if again.id != identity.id || again.version != identity.version {
-                return Err("The device changed its name while it connected".into());
+                return Err("The device changed its name while it was connecting".into());
             }
             identity = again;
         }

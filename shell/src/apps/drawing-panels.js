@@ -163,7 +163,7 @@ const swatch = (color, more = '') =>
   `<button class="draw-swatch" data-key="${more}${color}" ${on('drawing:color', color)} data-color="${color}" style="--color:${color}" aria-label="Color ${color}" title="${color}" aria-pressed="${desk.colors[0] === color}"></button>`;
 
 export const colorBar = () =>
-  `<div class="draw-colors"><div class="draw-wells"><button ${on('drawing:mix', 0)} style="--color:${desk.colors[0]}" aria-label="Color of the line" title="Color of the line. Click for another one"></button><button ${on('drawing:mix', 1)} style="--color:${desk.colors[1]}" aria-label="Second color" title="Second color, for the right button and the inside of shapes"></button></div>${button('drawing:swap', '', 'Swap both colors', 'swap', { keys: 'X' })}<div class="draw-palette">${palette.map((color) => swatch(color)).join('')}${prefs.drawingColors.map((color) => swatch(color, 'own')).join('')}<button class="draw-swatch add" data-key="add" ${on('drawing:mix', 0)} aria-label="Own color" title="Own color">${symbol('plus', 2.4)}</button></div></div>`;
+  `<div class="draw-colors"><div class="draw-wells"><button ${on('drawing:mix', 0)} style="--color:${desk.colors[0]}" aria-label="Color of the line" title="Color of the line. Click for another one"></button><button ${on('drawing:mix', 1)} style="--color:${desk.colors[1]}" aria-label="Second color" title="Second color, for the right button and the inside of shapes"></button></div>${button('drawing:swap', '', 'Swap both colors', 'swap', { keys: 'X' })}<div class="draw-palette">${palette.map((color) => swatch(color)).join('')}${prefs.drawingColors.map((color) => swatch(color, 'own')).join('')}<button class="draw-swatch add" data-key="add" ${on('drawing:mix', 0)} aria-label="Custom color" title="Custom color">${symbol('plus', 2.4)}</button></div></div>`;
 
 /* ---------- Right: layers ---------- */
 
@@ -173,7 +173,7 @@ export function layerPanel(room) {
   const at = layers.findIndex(({ id }) => id === active);
   const chosen = layers[at];
   const row = ({ id, name, isShown }) =>
-    `<li data-key="${id}" ${id === active ? 'aria-current="true"' : ''}><button class="draw-eye" ${on('drawing:layer-show', id)} aria-pressed="${isShown}" aria-label="${isShown ? 'Hide' : 'Show'} ${esc(name)}" title="${isShown ? 'Hide' : 'Show'}">${symbol(isShown ? 'eye' : 'eyeOff', 1.8)}</button><button class="draw-layer" ${on('drawing:layer', id)} title="Double click for another name"><canvas width="44" height="32" data-thumb="${id}"></canvas><span dir="auto">${esc(layerName(name))}</span></button></li>`;
+    `<li data-key="${id}" ${id === active ? 'aria-current="true"' : ''}><button class="draw-eye" ${on('drawing:layer-show', id)} aria-pressed="${isShown}" aria-label="${isShown ? 'Hide' : 'Show'} ${esc(name)}" title="${isShown ? 'Hide' : 'Show'}">${symbol(isShown ? 'eye' : 'eyeOff', 1.8)}</button><button class="draw-layer" ${on('drawing:layer', id)} title="Double-click to rename"><canvas width="44" height="32" data-thumb="${id}"></canvas><span dir="auto">${esc(layerName(name))}</span></button></li>`;
   const most = layersFor(picture.width, picture.height, room);
   const isFull = layers.length >= most;
   return `<aside class="draw-layers" data-key="layers" aria-label="Layers"><header><b>Layers</b>${button('drawing:layer-add', '', isFull ? `A picture of this size can have ${most} layers` : 'New layer', 'plus', { disabled: isFull })}</header><ul>${layers.map(row).reverse().join('')}</ul><label class="draw-slider"><span>Opacity</span><input type="range" min="0" max="100" value="${Math.round(chosen.opacity * 100)}" data-layer-opacity aria-label="Opacity of the layer" style="--value:${chosen.opacity * 100}%"></label><footer>${button('drawing:layer-move', '1', 'Move up', 'up', { disabled: at === layers.length - 1 })}${button('drawing:layer-move', '-1', 'Move down', 'down', { disabled: !at })}${button('drawing:layer-copy', '', 'Duplicate', 'copy', { disabled: isFull })}${button('drawing:layer-merge', '', 'Merge with the one below', 'merge', { disabled: !at || !chosen.isShown || !layers[at - 1].isShown })}${button('drawing:layer-drop', '', 'Delete layer', 'trash', { disabled: layers.length < 2 })}</footer></aside>`;
@@ -225,7 +225,7 @@ export function openMixer(which) {
   const [hue, strong, light] = toHue(desk.colors[which]);
   mixing = { which, hue, strong, light };
   openLayer(
-    `<form class="dialog draw-mixer glass thick" data-form="drawing-color" role="dialog" aria-label="Own color"><h2>${which ? 'Second Color' : 'Color'}</h2><div class="draw-pad" dir="ltr" tabindex="0" role="application" aria-label="Lighter, darker, stronger. Use the arrow keys"><i></i></div><input type="range" name="hue" class="draw-hue" min="0" max="359" aria-label="Hue" dir="ltr"><label><span class="draw-mixed"></span><input name="color" maxlength="7" autocomplete="off" spellcheck="false" aria-label="Color as a number, such as #ff8800" dir="ltr"></label><label class="box"><input type="checkbox" name="keep"> Keep it in the palette</label><div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Use Color</button></div></form>`,
+    `<form class="dialog draw-mixer glass thick" data-form="drawing-color" role="dialog" aria-label="Custom color"><h2>${which ? 'Second Color' : 'Color'}</h2><div class="draw-pad" dir="ltr" tabindex="0" role="application" aria-label="Lighter, darker, more saturated. Use the arrow keys"><i></i></div><input type="range" name="hue" class="draw-hue" min="0" max="359" aria-label="Hue" dir="ltr"><label><span class="draw-mixed"></span><input name="color" maxlength="7" autocomplete="off" spellcheck="false" aria-label="Color as a number, such as #ff8800" dir="ltr"></label><label class="box"><input type="checkbox" name="keep"> Save it in the palette</label><div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Use Color</button></div></form>`,
     { dim: true },
   );
   showMixed();
@@ -307,7 +307,7 @@ export function askNew(screen) {
   form(
     'new',
     'New Drawing',
-    `<label>Size<select name="preset">${options.join('')}<option value="">Own size</option></select></label><section>${sideField('width', 'Width', sizes[0][0])}${sideField('height', 'Height', sizes[0][1])}</section><label class="box"><input type="checkbox" name="clear"> See-through background, for PNG and WebP</label>`,
+    `<label>Size<select name="preset">${options.join('')}<option value="">Custom size</option></select></label><section>${sideField('width', 'Width', sizes[0][0])}${sideField('height', 'Height', sizes[0][1])}</section><label class="box"><input type="checkbox" name="clear"> Transparent background, for PNG and WebP</label>`,
     'Create',
   );
 }
@@ -317,7 +317,7 @@ export function askScale() {
   form(
     'scale',
     'Resize Picture',
-    `<section>${sideField('width', 'Width', width)}${sideField('height', 'Height', height)}<label>Percent<input type="number" name="percent" value="100" min="1" max="1000"></label></section><label class="box"><input type="checkbox" name="ratio" checked> Keep the shape</label><label class="box"><input type="checkbox" name="sharp"> Keep hard edges, for small drawings made of dots</label>`,
+    `<section>${sideField('width', 'Width', width)}${sideField('height', 'Height', height)}<label>Percent<input type="number" name="percent" value="100" min="1" max="1000"></label></section><label class="box"><input type="checkbox" name="ratio" checked> Keep the proportions</label><label class="box"><input type="checkbox" name="sharp"> Keep hard edges, for small drawings made of dots</label>`,
     'Resize',
   );
 }
@@ -340,7 +340,7 @@ export function askRoom() {
   form(
     'room',
     'Resize Canvas',
-    `<p>Adds room around the picture, or cuts it off. The picture itself keeps its size.</p><section>${sideField('width', 'Width', width)}${sideField('height', 'Height', height)}</section><fieldset dir="ltr"><legend>Where the picture stays</legend><span class="draw-places">${PLACES.map(radio).join('')}</span></fieldset>`,
+    `<p>Adds space around the picture, or cuts it off. The picture itself keeps its size.</p><section>${sideField('width', 'Width', width)}${sideField('height', 'Height', height)}</section><fieldset dir="ltr"><legend>Position of the picture</legend><span class="draw-places">${PLACES.map(radio).join('')}</span></fieldset>`,
     'Resize',
   );
 }

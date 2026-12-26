@@ -31,7 +31,7 @@ export const samples = {
   english: ['English', 'The quick brown fox jumps over the lazy dog.'],
   arabic: ['Arabic', 'نص حكيم له سر قاطع وذو شأن عظيم مكتوب على ثوب أخضر.'],
   letters: ['Letters', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz'],
-  numbers: ['Numbers and signs', '0123456789 .,:;!? ()[]{} +−×÷= %&@#* €$£¥'],
+  numbers: ['Numbers and symbols', '0123456789 .,:;!? ()[]{} +−×÷= %&@#* €$£¥'],
 };
 
 export const isFontFile = (name) => /\.(ttf|otf|ttc|otc)$/i.test(name);

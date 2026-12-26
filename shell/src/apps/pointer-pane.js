@@ -34,7 +34,7 @@ const menuPart = () =>
         ['left', 'Left button'],
       ],
       prefs.leftHanded ? 'left' : 'right',
-      prefs.leftHanded ? 'The right button is for clicks, as for the left hand' : '',
+      prefs.leftHanded ? 'The right button is used for clicks, for left-handed use' : '',
     ),
     ...(connected.touchpad
       ? [
@@ -52,7 +52,7 @@ const menuPart = () =>
           toggle(
             'touchMenu',
             'Hold a finger on the touch screen',
-            'In the apps of the desktop. Other apps decide it by themselves',
+            'In the apps of the desktop. Other apps use their own setting',
           ),
         ]
       : []),
@@ -76,14 +76,14 @@ const wayPart = () =>
           toggle(
             'swipeBackWeb',
             'Two fingers sideways on web pages',
-            'In Brave and in web apps. It counts when Brave is opened again',
+            'In Brave and in web apps. It applies when Brave is opened again',
           ),
         ]
       : []),
     row(
       'With a mouse',
       '',
-      'The buttons at the side go back and forward, unless they do something else below',
+      'The buttons on the side go back and forward, unless they are assigned below',
     ),
   );
 

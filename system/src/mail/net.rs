@@ -93,7 +93,7 @@ fn connect(server: &Server) -> Answer<TcpStream> {
                 let ready = socket.set_read_timeout(Some(PATIENCE)).and_then(|()| socket.set_write_timeout(Some(PATIENCE)));
                 return ready.map(|()| socket).map_err(|error| lost(error.to_string()));
             }
-            Err(error) if error.kind() == ErrorKind::TimedOut => reason = "it did not answer".into(),
+            Err(error) if error.kind() == ErrorKind::TimedOut => reason = "it did not respond".into(),
             Err(error) => reason = error.to_string(),
         }
     }
@@ -116,7 +116,7 @@ impl Wire {
         let host = self.host;
         // Somebody in between could have added lines that would look encrypted afterwards.
         if !self.stream.buffer().is_empty() {
-            return Err(format!("{host} said too much before the encryption began"));
+            return Err(format!("{host} sent unexpected data before the encryption began"));
         }
         let Stream::Plain(mut socket) = self.stream.into_inner() else { return Err("Already encrypted".into()) };
         let name = ServerName::try_from(host.clone()).map_err(|_| "This name of a server cannot be used")?;
@@ -129,10 +129,10 @@ impl Wire {
                         use rustls::CertificateError as Bad;
                         let detail = match reason {
                             Bad::Expired | Bad::ExpiredContext { .. } | Bad::NotValidYet | Bad::NotValidYetContext { .. } => {
-                                "Its certificate is not valid today. Is the date of this computer right?"
+                                "Its certificate is not valid today. Is the date of this computer correct?"
                             }
                             Bad::NotValidForName | Bad::NotValidForNameContext { .. } => "Its certificate is for another name.",
-                            _ => "Its certificate comes from somebody unknown.",
+                            _ => "Its certificate comes from an unknown issuer.",
                         };
                         format!("{host} could not prove that it is the right server, so nothing was sent to it. {detail}")
                     }
@@ -147,9 +147,9 @@ impl Wire {
     fn lost<T>(&mut self, error: std::io::Error) -> Answer<T> {
         self.alive = false;
         Err(match error.kind() {
-            ErrorKind::WouldBlock | ErrorKind::TimedOut => "The mail server did not answer in time".into(),
+            ErrorKind::WouldBlock | ErrorKind::TimedOut => "The mail server did not respond in time".into(),
             ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset | ErrorKind::BrokenPipe => CLOSED.into(),
-            _ => format!("The connection to the mail server broke: {error}"),
+            _ => format!("The connection to the mail server was interrupted: {error}"),
         })
     }
 

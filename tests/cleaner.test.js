@@ -19,15 +19,15 @@ test('the sum of a removal follows what was chosen', () => {
 });
 
 test('after a removal it says what is left', () => {
-  assert.equal(whatWasFreed({ freed: 1.2e9 }, false), '1.2 GB are free again.');
-  assert.equal(whatWasFreed({}, false), 'Everything of it is gone.');
+  assert.equal(whatWasFreed({ freed: 1.2e9 }, false), '1.2 GB has been freed.');
+  assert.equal(whatWasFreed({}, false), 'All of its data has been deleted.');
   assert.match(whatWasFreed({ freed: 1.2e9 }, true), /Cleaner can delete it/);
   assert.equal(
     whatWasFreed({ freed: 1e6, kept: 'Documents/Editor' }, true),
-    '1.0 MB are free again. Its documents are now in Documents/Editor.',
+    '1.0 MB has been freed. Its documents are now in Documents/Editor.',
   );
   // A Windows program without documents had nothing to keep.
-  assert.equal(whatWasFreed({ freed: 1e6, kept: null }, true), '1.0 MB are free again.');
+  assert.equal(whatWasFreed({ freed: 1e6, kept: null }, true), '1.0 MB has been freed.');
   assert.match(whatWasFreed({ freed: 0, later: true }, false), /Brave is closed/);
   assert.equal(whatWasFreed({ freed: 5, problem: 'Wine stayed' }, false), 'Wine stayed');
 });

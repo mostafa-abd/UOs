@@ -52,7 +52,7 @@ test('a step says what it misses', () => {
   assert.ok(problem('file') && problem('web') && problem('playlist') && problem('say'));
   assert.equal(problem('file', { target: '' }), '', 'the home folder');
   assert.equal(problem('focus', { mode: 'off' }), '');
-  assert.match(problem('focus', { mode: 'mine' }), /gone/);
+  assert.match(problem('focus', { mode: 'mine' }), /no longer exists/);
   assert.match(problemOf({ do: 'later' }, has), /newer version/);
   assert.equal(pageOf('example.com'), 'https://example.com/');
   assert.equal(pageOf('javascript:alert(1)'), null);

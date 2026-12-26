@@ -54,14 +54,14 @@ const typeRow = ({ type, about, ends, app, apps }) =>
 function results() {
   if (!state.query) return '';
   if (!state.found) return group(LOOKING);
-  if (!state.found.length) return '<p class="empty">No kind of file has this end or name.</p>';
+  if (!state.found.length) return '<p class="empty">No file type has this ending or name.</p>';
   return group(...state.found.map(typeRow));
 }
 
 export function defaultsPane() {
   const head = intro(
     'defaults',
-    'Choose the app that opens links and files, wherever you click them.',
+    'Choose the app that opens links and files throughout the system.',
   );
   if (state.error) return head + problem(state.error);
   if (!state.list) return head + group(LOOKING);
@@ -70,9 +70,9 @@ export function defaultsPane() {
     ([title, ids]) => heading(title) + group(...ids.map(of).filter(Boolean).map(kindRow)),
   );
   const search = system
-    ? heading('Any other kind of file') +
-      `<label class="search-field defaults-search">${symbol('search', 2)}<input id="defaults-search" placeholder="End of the name, such as psd" aria-label="Search for a kind of file" value="${esc(state.query)}" autocomplete="off" spellcheck="false" maxlength="60"></label><div id="defaults-found">${results()}</div><p class="setting-note">A Windows program gets a copy of the file, and what it saves goes back into the file. Android apps can open links, but they cannot reach your files.</p>`
-    : '<p class="setting-note">These are the apps that come with Universal OS. On a computer, every installed app can be chosen here.</p>';
+    ? heading('Any other type of file') +
+      `<label class="search-field defaults-search">${symbol('search', 2)}<input id="defaults-search" placeholder="File name ending, such as psd" aria-label="Search for a file type" value="${esc(state.query)}" autocomplete="off" spellcheck="false" maxlength="60"></label><div id="defaults-found">${results()}</div><p class="setting-note">A Windows program gets a copy of the file, and what it saves is written back to the file. Android apps can open links, but they cannot reach your files.</p>`
+    : '<p class="setting-note">These are the apps that come with Universal OS. On an installed system, every installed app can be chosen here.</p>';
   return head + lists.join('') + search;
 }
 

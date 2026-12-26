@@ -144,7 +144,11 @@ An index would answer the last one faster, but it would cost memory and work all
 
 ### Opening and saving
 
-`apps/file-dialog.js` is the one window in which all apps of the shell choose files. `chooseFile`, `chooseFiles`, `chooseFolder`, `chooseAnything` and `chooseTarget` open it and answer with the path, or with null when it was closed. It asks by itself before a file is replaced, and the app then moves the old one to the Trash before it writes. Apps that are installed bring their own window or that of the system.
+`apps/file-dialog.js` is the one window in which all apps of the shell choose files. `chooseFile`, `chooseFiles`, `chooseFolder`, `chooseAnything` and `chooseTarget` open it and answer with the path, or with null when it was closed. It asks by itself before a file is replaced, and the app then moves the old one to the Trash before it writes.
+
+Installed apps get the same window through the portal for files of xdg-desktop-portal. `system/src/picker/` is its other end: the desktop holds the name `org.freedesktop.impl.portal.desktop.universal_os` on the bus of the session, `wish.rs` reads what an app asks for, `mod.rs` checks what the page answers, and `apps/files-for-apps.js` shows one question after the other. The window belongs to the layer for dialogs, so it comes before the app, and the app has the keyboard again when it closes. The answer of the page has to be a place that the person may use: nothing in a closed folder with a password, and for an app from Flathub never the whole home folder.
+
+When the page does not take a question within 8 seconds, or no desktop runs, the window of GTK opens instead (`service.rs`, and `bridge --picker`, which D-Bus starts when nobody holds the name). So an app never waits for a window that does not come. Flatpak, GTK 4 and browsers ask the portal by themselves. The session sets `GTK_USE_PORTAL` and `QT_QPA_PLATFORMTHEME` for GTK 3 and Qt. Programs that draw such a window themselves keep it, and so do Windows programs, because Wine has no way to the portal.
 
 ### Aliases and launchers
 

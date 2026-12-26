@@ -21,11 +21,12 @@ export function changeKind(name, end, kinds) {
   return kinds.some(([one]) => one === old) ? name.slice(0, -old.length) + end : name + end;
 }
 
-/** Why a file cannot be saved under this name, or nothing. */
-export function problemOfName(name, items) {
+/** Why a file cannot be saved under this name, or nothing. With `dots` it may be a hidden one. */
+export function problemOfName(name, items, dots = false) {
   if (!name) return 'Write a name first.';
-  if (name.startsWith('.') || name.includes('/'))
+  if (dots ? ['.', '..'].includes(name) : name.startsWith('.'))
     return 'A name cannot begin with a dot or have a slash in it.';
+  if (name.includes('/')) return 'A name cannot begin with a dot or have a slash in it.';
   const there = items.find((item) => item.name === name);
   return there?.kind === 'folder' ? 'A folder here has this name already.' : '';
 }

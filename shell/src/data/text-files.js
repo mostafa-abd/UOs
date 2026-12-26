@@ -78,9 +78,9 @@ export const listFound = (items) =>
   });
 
 /** What is in a folder: { name, path, kind, bytes }. Folders come first. */
-export async function listFolder(path) {
+export async function listFolder(path, hidden = false) {
   const found = system
-    ? await call('files.list', path)
+    ? await call('files.list', path, hidden)
     : folders[path].items.map((item) => ({ ...item, bytes: item.text?.length }));
   const items = found.map((item) => entryIn(path, item));
   return items.sort((a, b) => (b.kind === 'folder') - (a.kind === 'folder'));

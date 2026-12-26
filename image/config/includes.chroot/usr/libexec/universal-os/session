@@ -34,6 +34,9 @@ export XCURSOR_THEME=Adwaita
 # terminal. Most people have none.
 export PATH="$HOME/.local/share/universal-os/app-files/commands:$PATH"
 export XDG_CURRENT_DESKTOP=labwc:wlroots
+# Apps outside Flatpak ask the portal for files as well, and get the window of the shell. GTK 4 and
+# Brave do that by themselves. Qt needs its own part for it, and goes on without when that is missing.
+export GTK_USE_PORTAL=1 QT_QPA_PLATFORMTHEME=xdgdesktopportal
 
 # The keyboards that were chosen while installing. The shell changes them later.
 if [ -f /etc/universal-os/installed.json ]; then

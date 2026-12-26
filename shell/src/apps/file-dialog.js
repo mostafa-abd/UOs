@@ -106,7 +106,7 @@ const chosenItems = () => {
 /** What the button does now: open a folder, choose, save or replace. */
 function buttonNow() {
   const items = chosenItems();
-  if (box.saves) return box.replaces ? 'Replace' : 'Save';
+  if (box.saves) return box.replaces ? 'Replace' : box.go;
   const looksInto = box.files && !box.folders && items.length === 1 && isFolder(items[0]);
   return looksInto ? 'Open' : box.go;
 }
@@ -151,7 +151,7 @@ async function go(folder) {
   });
   $('[type="search"]', frame()).value = '';
   draw();
-  const news = await listFolder(folder).then(
+  const news = await listFolder(folder, mine.dots).then(
     (items) => ({ items }),
     ({ message }) => ({ items: [], problem: message }),
   );
@@ -175,7 +175,7 @@ function search(text) {
   if (!mine.query) return;
   timer = setTimeout(() => {
     mine.stop = findFiles(
-      specOf(query, { hidden: false }),
+      specOf(query, { hidden: mine.dots }),
       ({ items, isDone, problem }) => {
         if (box !== mine || mine.query !== text) return;
         mine.found = listFound(items);
@@ -218,11 +218,13 @@ function save() {
   const typed = field.value.trim();
   const name = typed && withKind(typed, box.kinds[box.kind]?.[0], box.isExact);
   const { folder, items } = box;
-  const problem = problemOfName(name, items);
+  const problem = problemOfName(name, items, box.isForApp);
   if (problem) return (Object.assign(box, { note: problem, replaces: '' }), draw());
   const isThere = items.some((item) => item.name === name);
   if (isThere && box.replaces !== name) {
-    const note = `“${name}” is here already. If you replace it, it goes to the Trash.`;
+    const note = box.isForApp
+      ? `“${name}” is here already. If you replace it, what is in it now is gone.`
+      : `“${name}” is here already. If you replace it, it goes to the Trash.`;
     return (Object.assign(box, { note, replaces: name }), draw());
   }
   finish({ folder, name, path: pathIn(folder, name), replaces: isThere }, folder);
@@ -277,19 +279,34 @@ function open(wish, folder) {
   box = {
     ...{ files: false, folders: false, many: false, saves: false, kinds: [], kind: 0, go: 'Open' },
     ...{ folder: '', items: null, found: null, query: '', chosen: nothing, problem: '', note: '' },
-    ...wish,
+    ...{ dots: false, isForApp: false, about: '', choices: [], ...wish },
   };
-  const { title, saves, name = '', kinds } = box;
+  const { title, saves, name = '', kinds, about, choices } = box;
   const kind =
     kinds.length > 1
       ? `<label class="kind">Kind<select name="kind">${kinds.map(([, , label], i) => `<option value="${i}" ${i === box.kind ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>`
       : '';
+  const more = choices.length
+    ? `<div class="app-choices">${choices
+        .map(({ label, options, value }, i) =>
+          options.length
+            ? `<label><span dir="auto">${esc(label)}</span><select data-choice="${i}">${options.map(([id, text]) => `<option value="${esc(id)}" ${id === value ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select></label>`
+            : `<label><input type="checkbox" data-choice="${i}" ${value === 'true' ? 'checked' : ''}><span dir="auto">${esc(label)}</span></label>`,
+        )
+        .join('')}</div>`
+    : '';
+  const top =
+    (about && `<p dir="auto">${esc(about)}</p>`) +
+    (saves
+      ? `<label class="save-as">Save As:<input name="name" value="${esc(name)}" dir="auto" autocomplete="off" spellcheck="false" maxlength="200"></label>`
+      : '');
   const answered = show(
-    `<form class="dialog file-dialog glass thick" data-form="file-dialog" role="dialog" aria-label="${esc(title)}" novalidate>${saves ? `<label class="save-as">Save As:<input name="name" value="${esc(name)}" dir="auto" autocomplete="off" spellcheck="false" maxlength="200"></label>` : ''}<header><button type="button" ${on('dialog:above')} aria-label="Folder above" title="Folder above">${symbol('back', 2)}</button><h2 dir="auto"></h2><label class="search-field">${symbol('search', 2)}<input type="search" placeholder="Search" aria-label="Search in this folder" autocomplete="off" spellcheck="false" maxlength="300"></label></header><nav aria-label="Places"></nav><div class="file-dialog-list" role="listbox" aria-label="${esc(title)}" ${box.many ? 'aria-multiselectable="true"' : ''}></div><p class="problem" role="alert"></p><footer><button type="button" ${on('dialog:new-folder')}>New Folder</button>${kind}<span class="grow"></span>${cancel}<button class="primary"></button></footer></form>`,
+    `<form class="dialog file-dialog glass thick" data-form="file-dialog" role="dialog" aria-label="${esc(title)}" novalidate>${top && `<div class="top">${top}</div>`}<header><button type="button" ${on('dialog:above')} aria-label="Folder above" title="Folder above">${symbol('back', 2)}</button><h2 dir="auto"></h2><label class="search-field">${symbol('search', 2)}<input type="search" placeholder="Search" aria-label="Search in this folder" autocomplete="off" spellcheck="false" maxlength="300"></label></header><nav aria-label="Places"></nav><div class="file-dialog-list" role="listbox" aria-label="${esc(title)}" ${box.many ? 'aria-multiselectable="true"' : ''}></div>${more}<p class="problem" role="alert"></p><footer><button type="button" ${on('dialog:new-folder')}>New Folder</button>${kind}<span class="grow"></span>${cancel}<button class="primary"></button></footer></form>`,
   );
   // The samples of a browser have names of their own: "documents" and not "Documents".
   const sample = folder.toLowerCase();
   go(system ? folder : folders[sample] ? sample : 'home');
+  if (wish.note) $('[role="alert"]', frame()).textContent = box.note = wish.note;
   if (saves) {
     const field = $('[name="name"]', frame());
     field.focus();
@@ -339,7 +356,21 @@ export function chooseTarget(folder, name, kinds = [], { isExact = false } = {})
     0,
     kinds.findIndex(([end]) => end === endIn(name)),
   );
-  return open({ title: 'Save', saves: true, name, kinds, kind, isExact }, folder);
+  return open({ title: 'Save', saves: true, go: 'Save', name, kinds, kind, isExact }, folder);
+}
+
+/**
+ * The same window for an installed app, see files-for-apps.js. `about` says who asks. `choices` are
+ * the questions of the app itself: { id, label, options, value }. Answers with { value, kind,
+ * choices }, where the value is that of the functions above.
+ */
+export async function chooseForApp(wish, folder) {
+  const choices = wish.choices.map((choice) => ({ ...choice }));
+  const answered = open({ ...wish, choices, isForApp: true }, folder);
+  const mine = box;
+  const value = await answered;
+  const chosen = Object.fromEntries(choices.map(({ id, value: now }) => [id, now]));
+  return value === null ? null : { value, kind: mine.kind, choices: chosen };
 }
 
 /* ---------- Mouse and keys ---------- */
@@ -349,6 +380,12 @@ const pathAt = (target) => target.closest?.('.file-dialog [data-path]')?.dataset
 function press(event) {
   if (!box || !event.target.closest?.('.file-dialog')) return;
   const { key, target } = event;
+  if (key.toLowerCase() === 'h' && event.ctrlKey && box.isForApp) {
+    box.dots = !box.dots;
+    event.preventDefault();
+    event.stopPropagation();
+    return go(box.folder);
+  }
   const isField = target.matches('input, select');
   if (key === 'Escape' && box.making) {
     box.making = false;
@@ -418,6 +455,11 @@ export function initFileDialog() {
     if (!box || !target.closest('.file-dialog')) return;
     if (target.type === 'search') return search(target.value);
     if (target.name === 'folder') return;
+    if (target.dataset.choice) {
+      const isBox = target.type === 'checkbox';
+      box.choices[target.dataset.choice].value = isBox ? String(target.checked) : target.value;
+      return;
+    }
     if (target.name === 'kind') {
       box.kind = Number(target.value);
       const field = $('[name="name"]', frame());

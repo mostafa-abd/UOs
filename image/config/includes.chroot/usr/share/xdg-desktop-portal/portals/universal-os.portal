@@ -1,0 +1,4 @@
+[portal]
+DBusName=org.freedesktop.impl.portal.desktop.universal_os
+Interfaces=org.freedesktop.impl.portal.FileChooser;
+UseIn=labwc

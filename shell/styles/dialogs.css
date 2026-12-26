@@ -6,7 +6,7 @@
   width: min(720px, calc(100vw - 32px));
   height: min(500px, calc(100vh - 80px));
 }
-.file-dialog > :is(.save-as, .problem, footer) {
+.file-dialog > :is(.top, .app-choices, .problem, footer) {
   grid-column: 1 / -1;
 }
 .file-dialog > header {
@@ -166,12 +166,37 @@
   align-items: center;
   gap: 8px;
 }
-.file-dialog .kind select {
+.file-dialog :is(.kind, .app-choices) select {
+  max-width: 260px;
   height: 32px;
   padding: 0 10px;
   border: 0;
   border-radius: 9px;
   background: var(--control-strong);
+}
+.file-dialog > .top {
+  display: grid;
+  gap: 10px;
+}
+.file-dialog .top p {
+  overflow: hidden;
+  margin: 0;
+  color: var(--text-soft);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-dialog > .app-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  overflow: auto;
+  max-height: 104px;
+}
+.file-dialog .app-choices label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 @media (width <= 560px) {
   .file-dialog {

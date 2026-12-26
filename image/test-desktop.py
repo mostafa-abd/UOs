@@ -593,6 +593,59 @@ def reach(machine):
     check('the page of passwords answers', machine.page("return call('passwords.list').then(() => true, (error) => String(error))") is True)
 
 
+# A small program of GTK that asks for a file, as "Open" and "Save As" of any app do.
+ASKS = r'''
+import ctypes, os, sys
+gtk = ctypes.CDLL('libgtk-3.so.0')
+for name in ('gtk_file_chooser_native_new', 'gtk_file_chooser_get_filename', 'gtk_window_new'):
+    getattr(gtk, name).restype = ctypes.c_void_p
+gtk.gtk_init(None, None)
+window = ctypes.c_void_p(gtk.gtk_window_new(0))
+gtk.gtk_window_set_title(window, b'Trial of files')
+gtk.gtk_widget_show_all(window)
+is_save = sys.argv[1] == 'save'
+box = ctypes.c_void_p(gtk.gtk_file_chooser_native_new(b'Trial', window, int(is_save), None, None))
+gtk.gtk_file_chooser_set_current_folder(box, os.path.expanduser('~/Trial/Apps').encode())
+if is_save:
+    gtk.gtk_file_chooser_set_current_name(box, b'new.txt')
+answer = gtk.gtk_native_dialog_run(box)
+name = gtk.gtk_file_chooser_get_filename(box) if answer == -3 else None
+print(answer, ctypes.string_at(name).decode() if name else '-', flush=True)
+'''
+
+
+def files_of_apps(machine):
+    """An app that is not ours gets the window of the shell through the portal."""
+    machine.put(f'{PLACE}/asks.py', ASKS.encode(), owner='root', mode='644')
+    machine.user('mkdir -p Trial/Apps; echo "some words" > Trial/Apps/letter.txt; echo old > Trial/Apps/old.txt')
+
+    def ask(what, code):
+        # With the variables of the desktop, which have to send it to the portal.
+        machine.python(saver.START, 'bash', '-c', f'python3 {PLACE}/asks.py {what} > {PLACE}-door/{what} 2>&1')
+        found = machine.page(f"""
+          const box = await until(() => one('#layer .file-dialog'), 15000);
+          if (!box) return null;
+          const label = box.getAttribute('aria-label');
+          const go = async (name) => {{
+            const row = await until(() => all('#layer .file-dialog [data-path]').find((node) => node.dataset.path.endsWith(name)));
+            row?.dispatchEvent(new MouseEvent('dblclick', {{ bubbles: true }}));
+          }};
+          const press = () => one('#layer .file-dialog .primary').click();
+          {code}
+          await wait(1500);
+          return {{ label, left: Boolean(one('#layer .file-dialog')), text: one('#layer .file-dialog')?.innerText }};
+        """, 60)
+        machine.shot(f'files-of-apps-{what}')
+        return found, machine.run(f'cat {PLACE}-door/{what}')
+
+    found, answer = ask('open', "await go('/letter.txt');")
+    check('an app opens a file in our window', '/Trial/Apps/letter.txt' in answer, [found, answer])
+    found, answer = ask('save', "one('#layer .file-dialog [name=name]').value = 'old.txt'; press(); await wait(500); press();")
+    check('an app saves over a file after a question', '/Trial/Apps/old.txt' in answer, [found, answer])
+    found, answer = ask('cancel', "one('#layer .file-dialog [data-action=\"layer:close\"]').click();")
+    check('Cancel reaches the app', answer.startswith('-6 -'), [found, answer])
+
+
 def arabic(machine):
     settings(machine, 'settings', language='ar')
     found = machine.page('''
@@ -610,7 +663,7 @@ def arabic(machine):
         machine.page(f"act('window:close', '{name}')")
 
 
-PARTS = [every_page, every_app, files, disk_image, notes, drawing, music, automations, words, emoji, right_click, services, airplane, activity, reach, arabic, locked, reports]
+PARTS = [every_page, every_app, files, disk_image, notes, drawing, music, automations, words, emoji, right_click, services, airplane, activity, reach, files_of_apps, arabic, locked, reports]
 
 
 def main():

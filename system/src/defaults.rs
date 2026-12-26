@@ -168,6 +168,23 @@ impl Types {
         ends
     }
 
+    /// The patterns of names for these types and for all that is a kind of them. A type can be a
+    /// whole group, such as "image/*".
+    fn names_of(&self, wanted: &[&str]) -> Vec<String> {
+        if wanted.iter().any(|kind| ["*", "*/*", "application/octet-stream"].contains(kind)) {
+            return vec!["*".into()];
+        }
+        let is_wanted = |kind: &String| wanted.iter().any(|one| one.strip_suffix('*').map_or(kind == one, |group| kind.starts_with(group)));
+        let mut known: HashMap<&str, bool> = HashMap::new();
+        let mut names = Vec::new();
+        for (_, kind, pattern, _) in &self.patterns {
+            if *known.entry(kind).or_insert_with(|| self.line(kind).iter().any(is_wanted)) && !names.contains(pattern) {
+                names.push(pattern.clone());
+            }
+        }
+        names
+    }
+
     fn knows(&self, kind: &str) -> bool {
         self.patterns.iter().any(|(_, other, _, _)| other == kind) || KINDS.iter().any(|(_, types)| types.contains(&kind))
     }
@@ -183,6 +200,12 @@ fn comment(text: &str) -> Option<String> {
     let words = text.split_once("<comment>")?.1.split_once("</comment>")?.0.trim();
     let plain = words.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&");
     (!plain.is_empty()).then_some(plain)
+}
+
+/// The patterns of names for these types, and whether a name that says nothing fits too: then it is
+/// most likely a text, such as "LICENSE".
+pub fn names_of(kinds: &[&str]) -> (Vec<String>, bool) {
+    (Types::read().names_of(kinds), kinds.iter().any(|kind| ["text/plain", "text/*"].contains(kind)))
 }
 
 /// The types of files with these ends, such as "npp".
@@ -579,6 +602,16 @@ mod tests {
         }
         assert_eq!(types.of_name("mp3"), None);
         assert_eq!(types.of_name(".mp3"), None);
+    }
+
+    #[test]
+    fn a_type_has_the_names_of_its_kinds() {
+        let types = types();
+        assert_eq!(types.names_of(&["audio/mp3"]), ["*.mp3"], "another name of the type");
+        assert_eq!(types.names_of(&["image/*", "application/gzip"]), ["*.tar.gz", "*.gz", "*.png"]);
+        assert!(types.names_of(&["text/plain"]).contains(&"*.py".to_owned()));
+        assert_eq!(types.names_of(&["image/png", "application/octet-stream"]), ["*"]);
+        assert!(types.names_of(&["image/x-unknown"]).is_empty());
     }
 
     #[test]

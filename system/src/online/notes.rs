@@ -82,8 +82,14 @@ enum Sent {
     Refused(String),
 }
 
+/// The notes that are on the server. Only a whole list tells that a note is missing there.
+struct Listing {
+    notes: Vec<Found>,
+    whole: bool,
+}
+
 trait Shelf {
-    fn list(&mut self) -> Answer<Vec<Found>>;
+    fn list(&mut self) -> Answer<Listing>;
     fn read(&mut self, wanted: &[Found], take: &mut dyn FnMut(&Found, Note) -> Answer<()>) -> Answer<()>;
     /// Without `old` the note is new.
     fn put(&mut self, name: &str, old: Option<(&str, &str)>, note: &Note) -> Answer<Sent>;
@@ -231,7 +237,7 @@ impl Letters {
 }
 
 impl Shelf for Letters {
-    fn list(&mut self) -> Answer<Vec<Found>> {
+    fn list(&mut self) -> Answer<Listing> {
         self.look(1)?;
         let mut seen = HashSet::new();
         let mut list: Vec<Found> = Vec::new();
@@ -242,7 +248,7 @@ impl Shelf for Letters {
             let own = if is_first { name.clone() } else { format!("other.{}.{uid}", self.validity) };
             list.push(Found { name: Some(own), there: uid.to_string(), mark: self.mark(*uid) });
         }
-        Ok(list)
+        Ok(Listing { notes: list, whole: self.there.len() <= MOST })
     }
 
     fn read(&mut self, wanted: &[Found], take: &mut dyn FnMut(&Found, Note) -> Answer<()>) -> Answer<()> {
@@ -402,8 +408,9 @@ fn text_or_empty(value: &Value) -> &str {
 }
 
 impl Shelf for Cloud {
-    fn list(&mut self) -> Answer<Vec<Found>> {
-        self.list_from()?.iter().take(MOST).map(Cloud::found).collect()
+    fn list(&mut self) -> Answer<Listing> {
+        let list = self.list_from()?;
+        Ok(Listing { notes: list.iter().take(MOST).map(Cloud::found).collect::<Answer<_>>()?, whole: list.len() <= MOST })
     }
 
     fn read(&mut self, wanted: &[Found], take: &mut dyn FnMut(&Found, Note) -> Answer<()>) -> Answer<()> {
@@ -614,23 +621,29 @@ fn name_there(items: &serde_json::Map<String, Value>, found: &Found) -> Option<S
     }
 }
 
+/// Takes away what is not on the server any more. Answers with what has to be read from there.
+fn compare(items: &mut serde_json::Map<String, Value>, there: &Listing) -> Vec<Found> {
+    let mut seen = HashSet::new();
+    let mut wanted = Vec::new();
+    for found in &there.notes {
+        let own = name_there(items, found);
+        let item = own.as_ref().map(|own| &items[own]);
+        if item.is_none_or(|item| item["change"].is_null() && item["mark"] != *found.mark) {
+            wanted.push(Found { name: own.clone().or_else(|| found.name.clone()), ..found.clone() });
+        }
+        seen.extend(own);
+    }
+    // What waits stays: a change counts more than somebody who deleted it.
+    items.retain(|name, item| !there.whole || seen.contains(name) || item["change"].is_string());
+    wanted
+}
+
 fn bring(shelf: &mut dyn Shelf, id: &str, done: &mut Done) -> Answer<()> {
     let there = shelf.list()?;
     let wanted = store::change(id, &name(), |book| {
         let items = items(book);
-        let mut seen = HashSet::new();
-        let mut wanted = Vec::new();
-        for found in &there {
-            let own = name_there(items, found);
-            let item = own.as_ref().map(|own| &items[own]);
-            if item.is_none_or(|item| item["change"].is_null() && item["mark"] != *found.mark) {
-                wanted.push(Found { name: own.clone().or_else(|| found.name.clone()), ..found.clone() });
-            }
-            seen.extend(own);
-        }
-        // What waits stays: a change counts more than somebody who deleted it.
         let before = items.len();
-        items.retain(|name, item| seen.contains(name) || item["change"].is_string());
+        let wanted = compare(items, &there);
         done.changed |= items.len() != before;
         Ok(wanted)
     })?;
@@ -747,6 +760,19 @@ mod tests {
         }
         assert!(!has_more("1 \\[a\\](b)"));
         assert!(!has_more("# Title\n\n- [x] one\n- two\n\n**bold** https://a.b\n"));
+    }
+
+    #[test]
+    fn only_a_whole_list_takes_notes_away() {
+        let found = |name: &str, mark: &str| Found { name: Some(name.into()), there: name.into(), mark: mark.into() };
+        let book = json!({ "a": { "mark": "1" }, "b": { "mark": "1" }, "c": { "mark": "1", "change": "put" }, "d": { "mark": "1" } });
+        let look = |whole| {
+            let mut items = book.as_object().unwrap().clone();
+            let wanted = compare(&mut items, &Listing { notes: vec![found("a", "1"), found("b", "2"), found("e", "1")], whole });
+            (wanted.into_iter().filter_map(|found| found.name).collect::<Vec<_>>().join(""), items.keys().cloned().collect::<Vec<_>>().join(""))
+        };
+        assert_eq!(look(true), ("be".into(), "abc".into()));
+        assert_eq!(look(false), ("be".into(), "abcd".into()));
     }
 
     #[test]

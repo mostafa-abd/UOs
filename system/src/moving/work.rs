@@ -3,7 +3,7 @@
 //! only said after the app is there and every file was compared, and, where a sign-in is part of it,
 //! after the person has looked. The states are on the disk, so it goes on after a restart.
 
-use super::package::{windows_parts, Package, Part, Program, Sums};
+use super::package::{is_in, windows_parts, Package, Part, Program, Sums};
 use super::place::{self, Source};
 use super::locked::{self, Item, Kind, Locked};
 use super::{browsers, kept, registry};
@@ -147,13 +147,22 @@ fn with_place(program: &Program, words: String) -> String {
     if program.parts.iter().any(is_beside) { words + ". Its data is in your home folder, in “From Windows”" } else { words }
 }
 
+/// Which data of a program is not here yet, and why.
+fn lacking(missing: &[(String, String)]) -> String {
+    let (from, why) = &missing[0];
+    match missing.len() - 1 {
+        0 => format!("Some of its data is missing: {from}. {why}"),
+        more => format!("Some of its data is missing: {from}, and {more} more. {why}"),
+    }
+}
+
 /// What the person sees at the end of the work on a program: the state, and why. `look` is whether the
 /// person says that it is right.
-fn outcome(program: &Program, way: &Way, missing: bool) -> (&'static str, String, bool) {
+fn outcome(program: &Program, way: &Way, missing: &[(String, String)]) -> (&'static str, String, bool) {
     let why = |own: &str| if program.why.is_empty() { own.to_owned() } else { program.why.clone() };
     let other = if program.offer.is_empty() && program.way == "alternative" { &program.target } else { &program.offer };
     match way {
-        _ if missing => ("ask", "Some of its data is on a Windows drive that is not available now. Please connect the drive and select “Check for Files Again”".into(), false),
+        _ if !missing.is_empty() => ("ask", lacking(missing), false),
         Way::Web => ("ask", with_place(program, "It opens in the browser. Please sign in there once".into()), false),
         Way::Here if SYSTEM.contains(&program.id.as_str()) => ("ready", "It is part of the system. You can use it in Terminal".into(), false),
         Way::Store("com.heroicgameslauncher.hgl") => ("ask", with_place(program, "The games of Epic open here in Heroic. Please open it and sign in to Epic once".into()), true),
@@ -214,7 +223,7 @@ pub fn set(id: &str, state: &str, reason: &str, look: bool) {
         let before = all["items"][id].take();
         all["items"][id] = item;
         // What is still on the old drive stays known, whatever the person says about the program.
-        for key in ["missing", "opened", "shortened"].into_iter().filter(|key| !before[key].is_null()) {
+        for key in ["missing", "opened", "shortened", "links"].into_iter().filter(|key| !before[key].is_null()) {
             all["items"][id][key] = before[key].clone();
         }
     });
@@ -231,8 +240,14 @@ pub fn opened(id: &str) {
     keep(|all| all["items"][id]["opened"] = true.into());
 }
 
-fn missing_of(item: &Value) -> Vec<String> {
-    item["missing"].as_array().into_iter().flatten().filter_map(|from| from.as_str().map(str::to_owned)).collect()
+fn missing_of(item: &Value) -> Vec<(String, String)> {
+    item["missing"].as_array().into_iter().flatten().filter_map(|one| Some((one["from"].as_str()?.to_owned(), one["why"].as_str()?.to_owned()))).collect()
+}
+
+/// Links in the data of the programs, which nobody follows.
+fn links_of(items: &Value) -> Vec<String> {
+    let all = items.as_object().into_iter().flat_map(|items| items.values()).filter_map(|item| item["links"].as_array());
+    all.flatten().filter_map(|from| from.as_str().map(str::to_owned)).collect()
 }
 
 /// What of the programs is still nowhere else than on the partition of Windows, and why.
@@ -252,8 +267,8 @@ fn unfinished(package: &Package, known: &Value) -> Vec<(String, String)> {
             continue;
         }
         // Another drive than that of Windows stays as it is.
-        let is_there = |from: &String| windows_parts(from).is_some_and(|(drive, _)| drive == package.drive);
-        all.extend(missing_of(item).into_iter().filter(is_there).map(|from| (from, "This part of a program has not been transferred yet".to_owned())));
+        let is_there = |(from, _): &(String, String)| windows_parts(from).is_none_or(|(drive, _)| drive == package.drive);
+        all.extend(missing_of(item).into_iter().filter(is_there));
         if item["opened"] != true && program.sign_ins.iter().any(|one| package.root.join(&one.inside).exists()) {
             all.push((program.name.clone(), "The sign-ins of this program have not been opened yet".to_owned()));
         }
@@ -543,27 +558,50 @@ fn add_by_keeper(id: &str, is_here: &dyn Fn() -> bool) -> Answer<()> {
 /// What came of the parts of a program.
 #[derive(Debug, Default)]
 struct Came {
-    /// Parts that are on no drive that is there now.
-    missing: Vec<String>,
+    /// What is on no drive that is there now, or cannot be read, and why.
+    missing: Vec<(String, String)>,
     /// So many names were too long.
     shortened: usize,
+    links: Vec<String>,
 }
 
-impl Came {
-    fn add(&mut self, put: place::Put) {
-        self.shortened += put.shortened;
-    }
-}
-
-/// Where the things of a part are now: in the package, or on a drive of the old computer.
-fn source(package: &Package, part: &Part) -> Option<(PathBuf, PathBuf, bool)> {
-    match &part.inside {
-        Some(inside) => Some((package.root.clone(), inside.clone(), true)),
+/// Puts one part in its place: from the package, or from a drive of the old computer. What is missing
+/// after that is noted, and does not stop the other parts.
+fn bring_part(package: &Package, sums: &Sums, part: &Part, to: &Path, came: &mut Came, on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<()> {
+    let put = match &part.inside {
+        Some(inside) => place::put(&Source { root: &package.root, part: inside, sums: Some(sums) }, to, on_bytes)?,
         None => {
-            let found = kept::on_old_drives(package, &part.from)?;
-            Some((found.parent()?.to_owned(), found.file_name()?.into(), false))
+            let found = match kept::on_old_drives(package, &part.from) {
+                Ok(found) => found,
+                Err(why) => {
+                    came.missing.push((part.from.clone(), why));
+                    return Ok(());
+                }
+            };
+            let (Some(root), Some(name)) = (found.parent(), found.file_name()) else { return Err("This place cannot be used".into()) };
+            place::put(&Source { root, part: Path::new(name), sums: None }, to, on_bytes)?
         }
-    }
+    };
+    let name = |path: &Path| path.components().fold(part.from.trim_end_matches('\\').to_owned(), |name, part| name + "\\" + &part.as_os_str().to_string_lossy());
+    came.shortened += put.shortened;
+    came.links.extend(put.links.iter().map(|path| name(path)));
+    came.missing.extend(put.left.into_iter().map(|(path, why)| (name(&path), why)));
+    Ok(())
+}
+
+/// The data of a program, or with `only` just these places. One of them can also be inside of a part,
+/// such as a file that could not be read before.
+fn wanted(program: &Program, only: Option<&[String]>) -> Vec<Part> {
+    let data = || program.parts.iter().filter(|part| part.kind == "data");
+    let Some(only) = only else { return data().cloned().collect() };
+    let inner = |from: &String| {
+        let (drive, parts) = windows_parts(from)?;
+        let around = data().filter_map(|part| Some((part, windows_parts(&part.from)?))).filter(|(_, (other, outer))| *other == drive && is_in(&parts, outer));
+        let (part, (_, outer)) = around.max_by_key(|(_, (_, outer))| outer.len())?;
+        let below = |path: &PathBuf| parts[outer.len()..].iter().fold(path.clone(), |path, name| path.join(name));
+        Some(Part { from: from.clone(), to: part.to.as_ref().map(below), inside: part.inside.as_ref().map(below), ..part.clone() })
+    };
+    only.iter().filter_map(inner).collect()
 }
 
 /// Puts the data of a program into the home folder. With `only`,
@@ -571,13 +609,13 @@ fn source(package: &Package, part: &Part) -> Option<(PathBuf, PathBuf, bool)> {
 fn place_data(package: &Package, sums: &Sums, program: &Program, way: &Way, home: &Path, only: Option<&[String]>, on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<Came> {
     let about = if let Way::Store(app) = way { metadata(app) } else { String::new() };
     let mut came = Came::default();
-    for part in program.parts.iter().filter(|part| part.kind == "data" && only.is_none_or(|only| only.contains(&part.from))) {
-        let (Some(to), Some((root, inside, is_checked))) = (&part.to, source(package, part)) else {
-            came.missing.push(part.from.clone());
+    for part in wanted(program, only) {
+        let Some(to) = &part.to else {
+            came.missing.push((part.from.clone(), "It does not have a place in the new system yet".into()));
             continue;
         };
         let to = if let Way::Store(app) = way { place::for_flatpak(app, &about, to) } else { to.clone() };
-        came.add(place::put(&Source { root: &root, part: &inside, sums: is_checked.then_some(sums) }, &place::below(home, &to)?, on_bytes)?);
+        bring_part(package, sums, &part, &place::below(home, &to)?, &mut came, on_bytes)?;
     }
     Ok(came)
 }
@@ -600,13 +638,9 @@ pub fn on_drive_c(from: &str, windows_user: &str, user: &str) -> Option<PathBuf>
 /// The same for a Windows program, on drive C of its own space.
 fn place_on_drive(package: &Package, sums: &Sums, program: &Program, (drive, user): (&Path, &str), only: &[String], on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<Came> {
     let mut came = Came::default();
-    for part in program.parts.iter().filter(|part| part.kind == "data" && only.contains(&part.from)) {
-        let Some((root, inside, is_checked)) = source(package, part) else {
-            came.missing.push(part.from.clone());
-            continue;
-        };
+    for part in wanted(program, Some(only)) {
         let to = on_drive_c(&part.from, &package.user, user).ok_or("This place cannot be used")?;
-        came.add(place::put(&Source { root: &root, part: &inside, sums: is_checked.then_some(sums) }, &place::below(drive, &to)?, on_bytes)?);
+        bring_part(package, sums, &part, &place::below(drive, &to)?, &mut came, on_bytes)?;
     }
     Ok(came)
 }
@@ -618,16 +652,10 @@ fn place_windows(package: &Package, sums: &Sums, program: &Program, on_bytes: &m
         let (mut folders, mut files, mut came) = (Vec::new(), Vec::new(), Came::default());
         let mut places = vec![(package.user.clone(), format!("C:\\users\\{user}"))];
         for part in &program.parts {
-            let Some((root, inside, is_checked)) = source(package, part) else {
-                if part.kind == "program" {
-                    return Err("Its files are on a Windows drive that is not available now".into());
-                }
-                came.missing.push(part.from.clone());
-                continue;
-            };
             if part.kind == "registry" {
-                let bytes = fs::read(root.join(&inside)).map_err(why)?;
-                if sums.get(&inside) != super::package::sum_of(&bytes[..], |_| ()).ok().as_ref() {
+                let Some(inside) = &part.inside else { continue };
+                let bytes = fs::read(package.root.join(inside)).map_err(why)?;
+                if sums.get(inside) != super::package::sum_of(&bytes[..], |_| ()).ok().as_ref() {
                     return Err("The settings of this program in the package are damaged".into());
                 }
                 files.push(bytes);
@@ -635,9 +663,12 @@ fn place_windows(package: &Package, sums: &Sums, program: &Program, on_bytes: &m
             }
             // The registry has to name the place as it is here.
             let to = long_name::fit_path(&on_drive_c(&part.from, &package.user, user).ok_or("This place cannot be used")?);
-            came.add(place::put(&Source { root: &root, part: &inside, sums: is_checked.then_some(sums) }, &place::below(drive, &to)?, on_bytes)?);
+            bring_part(package, sums, part, &place::below(drive, &to)?, &mut came, on_bytes)?;
             places.push((part.from.clone(), name(&to)));
             if part.kind == "program" {
+                if let Some((from, why)) = came.missing.iter().find(|(from, _)| *from == part.from) {
+                    return Err(format!("The files of the program are missing: {from}. {why}"));
+                }
                 place::let_run(&drive.join(&to));
                 folders.push(to);
             }
@@ -666,12 +697,14 @@ fn is_open(program: &Program) -> bool {
     if program.id == "brave" { engine::runs() } else { browsers::find(&program.id).is_ok_and(browsers::Browser::runs) }
 }
 
-fn note_came(id: &str, came: Came) -> Answer<()> {
+fn note_came(id: &str, came: &Came) -> Answer<()> {
     change(|all| {
         let item = &mut all["items"][id];
         // A later round only looks at what was missing before.
         item["shortened"] = item["shortened"].as_u64().unwrap_or(0).max(came.shortened as u64).into();
-        item["missing"] = came.missing.into();
+        let before = item["links"].as_array().cloned().unwrap_or_default();
+        item["links"] = came.links.iter().map(|from| json!(from)).filter(|from| !before.contains(from)).chain(before.iter().cloned()).collect::<Vec<_>>().into();
+        item["missing"] = came.missing.iter().map(|(from, why)| json!({ "from": from, "why": why })).collect::<Vec<_>>().into();
     }).map(drop)
 }
 
@@ -691,21 +724,21 @@ fn bring(package: &Package, sums: &Sums, program: &Program) -> Answer<(&'static 
         _ => place_data(package, sums, program, &way, &home(), None, &mut on_bytes)?,
     };
     // Before the state, so that a power cut between them loses nothing.
-    let is_missing = !came.missing.is_empty();
-    note_came(&program.id, came)?;
-    Ok(outcome(program, &way, is_missing))
+    note_came(&program.id, &came)?;
+    Ok(outcome(program, &way, &came.missing))
 }
 
-/// Brings what was missing, and says so when nothing is missing any more.
-fn complete(package: &Package, sums: &Sums, program: &Program, missing: &[String]) -> Answer<()> {
+/// Brings what was missing, and says what is missing now.
+fn complete(package: &Package, sums: &Sums, program: &Program, before: &[(String, String)]) -> Answer<()> {
     if is_open(program) {
         return Ok(());
     }
-    let came = again(package, sums, program, missing, &mut go_on(&program.id))?;
-    let is_done = came.missing.is_empty();
-    note_came(&program.id, came)?;
-    if is_done {
-        let (state, reason, look) = outcome(program, &way(program), false);
+    let only: Vec<String> = before.iter().map(|(from, _)| from.clone()).collect();
+    let came = again(package, sums, program, &only, &mut go_on(&program.id))?;
+    note_came(&program.id, &came)?;
+    // What the person has said about the program counts until something is different.
+    if came.missing != before {
+        let (state, reason, look) = outcome(program, &way(program), &came.missing);
         set(&program.id, state, &reason, look);
     }
     Ok(())
@@ -744,7 +777,7 @@ fn run(package: &Package) -> Answer<()> {
     if !STOP.load(Ordering::Relaxed) {
         let mut on_bytes = go_on("files");
         let known = read();
-        let all = kept::move_all(package, unfinished(package, &known), states(package, &known["items"]), &mut |step| on_bytes(step["bytes"].as_u64().unwrap_or(0)))?;
+        let all = kept::move_all(package, unfinished(package, &known), states(package, &known["items"]), links_of(&known["items"]), &mut |step| on_bytes(step["bytes"].as_u64().unwrap_or(0)))?;
         tell(json!({ "kept": all }));
     }
     Ok(())
@@ -774,7 +807,7 @@ pub fn start(package: Package, again: &[String]) -> Answer<Value> {
         let is_stopped = STOP.load(Ordering::Relaxed);
         // What still waits is tried again after the next start of the desktop.
         let given = kept::state()["given"].take();
-        let is_given = |item: &Value| missing_of(item).iter().all(|from| given.as_array().is_some_and(|given| given.iter().any(|one| one == from)));
+        let is_given = |item: &Value| missing_of(item).iter().all(|(from, _)| given.as_array().is_some_and(|given| given.iter().any(|one| one == from)));
         let waits = |all: &Value| all["items"].as_object().is_some_and(|items| items.values().any(|item| item["state"] == "waiting" || !is_given(item)));
         let _ = change(|all| all["running"] = (!is_stopped && (done.is_err() || waits(all))).into());
         BUSY.store(false, Ordering::SeqCst);
@@ -838,14 +871,14 @@ mod tests {
         assert_eq!(way(&program("some2", "unknown", json!([]), json!({}))), Way::Nothing);
         assert_eq!(way(&program("git", "linux", json!([]), json!({}))), Way::Tool("/usr/bin/git"));
         let claude = program("claude", "linux", json!([]), json!({}));
-        assert!(matches!(outcome(&claude, &way(&claude), false), ("ask", _, true)));
+        assert!(matches!(outcome(&claude, &way(&claude), &[]), ("ask", _, true)));
         // The Windows version is tried, and another program is only an offer beside it.
         let folder = json!([{ "kind": "program", "from": "C:\\P", "in": "data/p/1" }]);
         let paint = program("paint", "alternative", folder.clone(), json!({ "expect": "ask", "offer": "Pinta" }));
         assert_eq!(way(&paint), Way::Wine);
-        assert!(matches!(outcome(&paint, &Way::Wine, false), ("ask", reason, true) if reason.ends_with("instead: Pinta")));
+        assert!(matches!(outcome(&paint, &Way::Wine, &[]), ("ask", reason, true) if reason.ends_with("instead: Pinta")));
         let driver = program("driver", "unknown", folder, json!({ "expect": "no", "why": "It is a driver for Windows." }));
-        assert_eq!(outcome(&driver, &way(&driver), false), ("no", "It is a driver for Windows.".into(), false));
+        assert_eq!(outcome(&driver, &way(&driver), &[]), ("no", "It is a driver for Windows.".into(), false));
         assert_eq!(way(&program("figma", "web", json!([]), json!({}))), Way::Web);
     }
 
@@ -854,7 +887,7 @@ mod tests {
         let own = |id: &str, name: &str| program(id, "linux", json!([]), json!({ "name": name, "expect": "ask" }));
         for (id, state, look) in [("claude", "ask", true), ("claude-code", "ready", false), ("antigravity", "ask", true), ("teamviewer", "ask", true), ("docker", "ask", true), ("epic", "ask", true), ("sumatrapdf", "ready", false), ("davinci", "no", false), ("antigravity-ide", "no", false)] {
             let one = own(id, id);
-            let (real, reason, asks) = outcome(&one, &way(&one), false);
+            let (real, reason, asks) = outcome(&one, &way(&one), &[]);
             assert_eq!((real, asks), (state, look), "{id}");
             assert!(!reason.is_empty());
         }
@@ -862,11 +895,11 @@ mod tests {
             assert_eq!(way(&own("jetbrains", name)), Way::Store(app));
         }
         let toolbox = own("jetbrains", "JetBrains Toolbox");
-        assert!(matches!(outcome(&toolbox, &way(&toolbox), false), ("ask", reason, false) if reason.contains("Store")));
+        assert!(matches!(outcome(&toolbox, &way(&toolbox), &[]), ("ask", reason, false) if reason.contains("Store")));
         let folder = json!([{ "kind": "program", "from": "C:\\P", "in": "data/p/1" }]);
         assert_eq!(way(&program("sumatrapdf", "wine", folder, json!({}))), Way::Wine);
         let wsl = program("wsl", "none", json!([]), json!({ "expect": "no", "why": "It runs Linux inside Windows." }));
-        assert_eq!(outcome(&wsl, &way(&wsl), false), ("no", "It runs Linux inside Windows.".into(), false));
+        assert_eq!(outcome(&wsl, &way(&wsl), &[]), ("no", "It runs Linux inside Windows.".into(), false));
         let files = "/.\n/usr/share/applications/maker-url-handler.desktop\n/usr/share/applications/maker.desktop\n/usr/share/doc/x.desktop\n";
         assert_eq!(starter_in(files).unwrap(), "/usr/share/applications/maker.desktop");
         assert_eq!(starter_in("/usr/bin/x\n"), None);
@@ -874,8 +907,9 @@ mod tests {
 
     #[test]
     fn ready_is_only_said_when_it_is_known() {
-        let state = |program: &Program, missing| {
-            let (state, reason, look) = outcome(program, &way(program), missing);
+        let state = |program: &Program, is_missing: bool| {
+            let missing = vec![("D:\\x".to_owned(), "Why".to_owned()); usize::from(is_missing)];
+            let (state, reason, look) = outcome(program, &way(program), &missing);
             assert!(state == "ready" || !reason.is_empty());
             (state, look)
         };
@@ -910,13 +944,24 @@ mod tests {
         let (sums, one) = (package.sums().unwrap(), &package.programs[0]);
         let place = |only: Option<&[String]>| place_data(&package, &sums, one, &way(one), &made.home(), only, &mut |_| true).unwrap().missing;
         let missing = place(None);
-        assert_eq!(missing, ["Q:\\gone"]);
+        assert_eq!(missing.iter().map(|one| one.0.as_str()).collect::<Vec<_>>(), ["Q:\\gone"]);
+        // The person learns which drive to connect.
+        assert!(missing[0].1.contains("drive Q") && lacking(&missing).contains("Q:\\gone"));
         let file = made.home().join(".var/app/org.videolan.VLC/config/vlc/vlcrc");
         assert_eq!(fs::read_to_string(&file).unwrap(), "x");
         // What the person has changed since then stays when only the rest is looked for.
         fs::write(&file, "own").unwrap();
-        assert_eq!(place(Some(&missing)), missing);
+        assert_eq!(place(Some(&["Q:\\gone".to_owned()])), missing);
         assert_eq!(fs::read_to_string(&file).unwrap(), "own");
+    }
+
+    #[test]
+    fn a_file_inside_of_a_part_can_be_fetched_alone() {
+        let one = program("x", "linux", json!([{ "kind": "data", "from": "C:\\App", "to": "~/.app", "in": null }, { "kind": "data", "from": "C:\\App\\Two", "to": "~/two", "in": "data/x/2" }]), json!({}));
+        let parts = wanted(&one, Some(&["c:\\app\\in\\a.db".to_owned(), "C:\\App\\two\\b".to_owned(), "C:\\Apple".to_owned()]));
+        assert_eq!(parts.iter().map(|part| part.to.clone().unwrap()).collect::<Vec<_>>(), [Path::new(".app/in/a.db"), Path::new("two/b")]);
+        assert_eq!(parts[1].inside, Some("data/x/2/b".into()));
+        assert_eq!(wanted(&one, None).len(), 2);
     }
 
     #[test]
@@ -930,7 +975,7 @@ mod tests {
             let one = &package.programs[0];
             assert!(place_data(&package, &package.sums().unwrap(), one, &way(one), &made.home(), None, &mut |_| true).unwrap().missing.is_empty());
             assert_eq!(fs::read_to_string(made.home().join(&to[2..]).join("song")).unwrap(), "la");
-            assert!(outcome(one, &way(one), false).1.contains("From Windows"));
+            assert!(outcome(one, &way(one), &[]).1.contains("From Windows"));
         }
         assert!(PAGES.iter().all(|(id, page)| page.starts_with("https://") && page.ends_with('/') && self::page(id).is_some()));
     }
@@ -960,7 +1005,7 @@ mod tests {
         let names = |items: Value| unfinished(&package, &json!({ "items": items })).into_iter().map(|(name, _)| name).collect::<Vec<_>>();
         assert_eq!(names(json!({})), ["A", "B"]);
         assert_eq!(names(json!({ "a": { "state": "ask" }, "b": { "state": "working" } })), ["A", "B"]);
-        assert_eq!(names(json!({ "a": { "state": "ask", "opened": true }, "b": { "state": "ready", "missing": ["C:\\x", "D:\\y"] } })), ["C:\\x"]);
+        assert_eq!(names(json!({ "a": { "state": "ask", "opened": true }, "b": { "state": "ready", "missing": [{ "from": "C:\\x", "why": "w" }, { "from": "D:\\y", "why": "w" }] } })), ["C:\\x"]);
         assert!(names(json!({ "a": { "state": "ask", "opened": true }, "b": { "state": "no", "missing": [] } })).is_empty());
         fs::remove_file(made.package().join("signin/a.uosmove")).unwrap();
         assert!(names(json!({ "a": { "state": "ready" }, "b": { "state": "ready" } })).is_empty());

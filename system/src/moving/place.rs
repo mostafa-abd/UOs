@@ -2,6 +2,7 @@
 //! right takes the name. What was there is set aside, never overwritten. All of it can be done once
 //! more after a power cut: what is there already and right is not copied again.
 
+use super::kept;
 use super::package::{files_at, open_plain, safe, sum_of, walk, Sums};
 use crate::files::why;
 use crate::long_name;
@@ -144,17 +145,41 @@ pub struct Source<'a> {
     pub sums: Option<&'a Sums>,
 }
 
+/// The files of a source with their checksums. For one file the name is empty.
+#[derive(Default)]
+struct Files {
+    all: Vec<(PathBuf, String)>,
+    left: Vec<(PathBuf, String)>,
+    links: Vec<PathBuf>,
+}
+
 impl Source<'_> {
-    /// Its files with their checksums. For one file the name is empty.
-    fn files(&self) -> Answer<Vec<(PathBuf, String)>> {
+    fn files(&self) -> Answer<Files> {
+        let Some(sums) = self.sums else { return self.old_files() };
         let one = |(path, _): (PathBuf, u64)| {
-            let sum = match self.sums {
-                Some(sums) => sums.get(&path).cloned().ok_or_else(|| format!("This file does not belong to the package: {}", path.display()))?,
-                None => sum_of(open_plain(&self.root.join(&path)).map_err(why)?, |_| ()).map_err(why)?,
-            };
+            let sum = sums.get(&path).cloned().ok_or_else(|| format!("This file does not belong to the package: {}", path.display()))?;
             Ok((path.strip_prefix(self.part).unwrap_or(&path).to_owned(), sum))
         };
-        files_at(self.root, self.part)?.into_iter().map(one).collect()
+        // In a package, a link is a sign that somebody changed it.
+        Ok(Files { all: files_at(self.root, self.part)?.into_iter().map(one).collect::<Answer<_>>()?, ..Files::default() })
+    }
+
+    /// On an old drive one file that nobody can read does not stop the others.
+    fn old_files(&self) -> Answer<Files> {
+        let start = self.root.join(self.part);
+        let name = |path: PathBuf| path.strip_prefix(&start).unwrap_or(&path).to_owned();
+        let found = kept::gather(&start, &Default::default());
+        let mut files = Files { links: found.links.into_iter().map(name).collect(), left: found.not.into_iter().map(|(path, why)| (name(path), why)).collect(), all: Vec::new() };
+        for path in found.files {
+            match open_plain(&path).and_then(|file| sum_of(file, |_| ())) {
+                Ok(sum) => files.all.push((name(path), sum)),
+                Err(error) => files.left.push((name(path), why(error))),
+            }
+        }
+        match files.left.iter().find(|(path, _)| path.as_os_str().is_empty()) {
+            Some((_, reason)) => Err(reason.clone()),
+            None => Ok(files),
+        }
     }
 }
 
@@ -170,14 +195,18 @@ pub struct Put {
     pub aside: Option<PathBuf>,
     /// So many names were too long.
     pub shortened: usize,
+    /// What could not be read on an old drive, by its path in there, and why.
+    pub left: Vec<(PathBuf, String)>,
+    /// Links there, which are not followed.
+    pub links: Vec<PathBuf>,
 }
 
 /// It takes its place as a whole, a folder or a file.
 pub fn put(source: &Source, to: &Path, on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<Put> {
-    let files = source.files()?;
+    let Files { all: files, left, links } = source.files()?;
     let from = source.root.join(source.part);
     let is_folder = from.is_dir();
-    let mut done = Put { aside: None, shortened: long_names(files.iter().map(|(path, _)| path.as_path())).len() };
+    let mut done = Put { aside: None, shortened: long_names(files.iter().map(|(path, _)| path.as_path())).len(), left, links };
     if is_same(to, &files) || (is_folder && files.is_empty() && to.is_dir()) {
         return Ok(done);
     }
@@ -341,6 +370,26 @@ pub mod tests {
         fs::write(made.0.join("old/in/a"), "a").unwrap();
         put(&old, &made.home().join("x"), &mut go).unwrap();
         assert_eq!(fs::read_to_string(made.home().join("x/in/a")).unwrap(), "a");
+    }
+
+    #[test]
+    fn a_link_on_an_old_drive_does_not_stop_the_rest() {
+        let made = Made::new("old-links", &json!({ "version": 1 }), &[]);
+        let old = made.0.join("old/App");
+        fs::create_dir_all(old.join("in")).unwrap();
+        fs::write(old.join("in/a"), "a").unwrap();
+        symlink("/etc", old.join("junction")).unwrap();
+        symlink("unsupported reparse tag 0x9000601a", old.join("in/cloud")).unwrap();
+        let source = Source { root: &made.0.join("old"), part: Path::new("App"), sums: None };
+        let done = put(&source, &made.home().join("App"), &mut go).unwrap();
+        assert_eq!(fs::read_to_string(made.home().join("App/in/a")).unwrap(), "a");
+        assert_eq!(done.links, [Path::new("junction")]);
+        assert!(done.left.len() == 1 && done.left[0].0 == Path::new("in/cloud") && done.left[0].1.contains("Only Windows"));
+        assert_eq!(walk(&made.home(), Path::new("")).unwrap().len(), 1);
+        // One file by itself that cannot be opened has a reason, and nothing takes its place.
+        let one = Source { root: &old, part: Path::new("in/cloud"), sums: None };
+        assert!(put(&one, &made.home().join("cloud"), &mut go).unwrap_err().contains("Only Windows"));
+        assert!(!made.home().join("cloud").exists());
     }
 
     #[test]

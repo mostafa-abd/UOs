@@ -46,4 +46,8 @@ test('names that cannot be used say why', () => {
   assert.match(problemOfName('.a', items), /dot/);
   assert.match(problemOfName('Work', items), /folder/);
   assert.equal(problemOfName('a.txt', items), '');
+  // Editors save hidden files.
+  assert.equal(problemOfName('.a', items, true), '');
+  assert.match(problemOfName('..', items, true), /dot/);
+  assert.match(problemOfName('.a/b', items, true), /slash/);
 });

@@ -1,10 +1,45 @@
 /** A program that came as a file and not from a store: where it is from, and what others say. */
 import { esc, on } from '../core/dom.js';
 import { call } from '../core/system.js';
+import { makerText } from '../data/makers.js';
+
+/** The dialog waits so long for the signature. A large file takes longer, and it comes in then. */
+const PATIENCE = 500;
+let count = 0;
+
+/** Markup that says who made it. It fills itself when the answer takes a while. */
+async function askWho(path) {
+  const id = `maker-${++count}`;
+  const answer = call('publisher.of', path).then(makerText, () => '');
+  const first = await Promise.race([
+    answer,
+    new Promise((resolve) => setTimeout(resolve, PATIENCE, null)),
+  ]);
+  if (first !== null) return first;
+  answer.then((text) => {
+    const place = document.getElementById(id);
+    if (place) place.innerHTML = text;
+  });
+  return `<span id="${id}" role="status">Checking who made it…</span>`;
+}
+
+const lookUp = (path) =>
+  `<button type="button" class="link" ${on('safety:ask', path)}>Look it up…</button>`;
 
 /** Markup for the dialog that asks before such a program is opened the first time. */
 export async function askWhereFrom(path) {
-  const from = await call('safety.origin', path).catch(() => null);
+  const [from, who] = await Promise.all([
+    call('safety.origin', path).catch(() => null),
+    askWho(path),
+  ]);
   const origin = from ? `It came from <b>${esc(from)}</b>. ` : '';
-  return `${origin}Only go on if you trust its maker. <button type="button" class="link" ${on('safety:ask', path)}>Look it up…</button>`;
+  return `${origin}${who} Only go on if you trust its maker. ${lookUp(path)}`;
+}
+
+/** The same for a program for Linux, with the day on which it came. */
+export async function askAboutProgram(path, { from, day }) {
+  const origin = from
+    ? `It came from <b>${esc(from)}</b> on ${esc(day)}.`
+    : `Nobody knows where it came from. It is here since ${esc(day)}.`;
+  return `${origin} ${await askWho(path)}</p><p>It can see and change all your files, and it can use the internet. Only go on if you trust its maker. ${lookUp(path)}`;
 }

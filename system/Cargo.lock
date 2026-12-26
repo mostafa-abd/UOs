@@ -654,6 +654,7 @@ dependencies = [
  "rcgen",
  "ring",
  "rustls",
+ "rustls-webpki",
  "serde_json",
  "ttf-parser",
 ]

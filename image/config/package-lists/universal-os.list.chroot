@@ -75,6 +75,8 @@ fuse3
 libarchive-tools
 # The closed room that these programs work in
 bubblewrap
+# Checks the signature of an AppImage
+gpgv
 # Reads the words of PDF files for the search, and draws their first page. 6 MB.
 poppler-utils
 # Small pictures of the photos of iPhones (HEIC). 3.5 MB.

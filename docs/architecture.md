@@ -164,7 +164,11 @@ Messengers show only when they are installed here. WhatsApp and Telegram have an
 
 ### Opening and saving
 
-`apps/file-dialog.js` is the one window in which all apps of the shell choose files. `chooseFile`, `chooseFiles`, `chooseFolder`, `chooseAnything` and `chooseTarget` open it and answer with the path, or with null when it was closed. It asks by itself before a file is replaced, and the app then moves the old one to the Trash before it writes. Apps that are installed bring their own window or that of the system.
+`apps/file-dialog.js` is the one window in which all apps of the shell choose files. `chooseFile`, `chooseFiles`, `chooseFolder`, `chooseAnything` and `chooseTarget` open it and answer with the path, or with null when it was closed. It asks by itself before a file is replaced, and the app then moves the old one to the Trash before it writes.
+
+Installed apps get the same window through the portal for files of xdg-desktop-portal. `system/src/picker/` is its other end: the desktop holds the name `org.freedesktop.impl.portal.desktop.universal_os` on the bus of the session, `wish.rs` reads what an app asks for, `mod.rs` checks what the page answers, and `apps/files-for-apps.js` shows one question after the other. The window belongs to the layer for dialogs, so it comes before the app, and the app has the keyboard again when it closes. The answer of the page has to be a place that the person may use: nothing in a closed folder with a password, and for an app from Flathub never the whole home folder.
+
+When the page does not take a question within 8 seconds, or no desktop runs, the window of GTK opens instead (`service.rs`, and `bridge --picker`, which D-Bus starts when nobody holds the name). So an app never waits for a window that does not come. Flatpak, GTK 4 and browsers ask the portal by themselves. The session sets `GTK_USE_PORTAL` and `QT_QPA_PLATFORMTHEME` for GTK 3 and Qt. A Qt program from Debian follows that only with the package `qt6-xdgdesktopportal-platformtheme`, which is not in the image because it needs all of Qt. Programs that draw such a window themselves keep it, and so do Windows programs, because Wine has no way to the portal.
 
 ### Aliases and launchers
 
@@ -319,6 +323,10 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 ### Security
 
 `safety.rs` tells whether Secure Boot is on, makes the fingerprint of a file, reads where a download came from, and looks through files with ClamAV when somebody asks. `remote.rs` starts wayvnc as the user, with keys and a password in `~/.local/share/universal-os/remote`. The warden opens its door in the firewall, and a sign stays in the menu bar as long as it runs.
+
+`publisher/` says who made a downloaded program. For `.exe` and `.msi` the signature has to fit the file, and its certificate has to lead to one that Debian trusts, for signing programs, at the time of its stamp. Only then the page tells a name as a fact. Certificates that were taken back are not looked up, because that would tell somebody which program was opened. Debian has only the roots that are for web pages too. The ones of Microsoft, which also stand for many small makers, and the newer one of Sectigo are missing, so programs under them say "cannot check by whom". Android apps and AppImages carry a certificate or a key that their maker made alone. The signature shows whether the file was changed, and the page says that nobody has checked the name. All of it is read by own code with limits, except the signature of an AppImage, which `gpgv` checks.
+
+`programs.rs` starts AppImages. The first time, the page asks and says from which site the file came, when, and who made it. The bridge starts only a file that somebody agreed to, which it knows by its SHA-256, so a changed file is asked about again. A child who may not install apps cannot start one, and a limit for its files counts here too. No other kind of file for Linux starts with a double click: scripts open in the editor, and packages in Archives.
 
 ### Installing
 

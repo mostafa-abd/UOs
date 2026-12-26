@@ -182,7 +182,7 @@ fn lengths(head: &[u8; 16]) -> Option<(usize, usize)> {
     (body <= LARGEST && fields <= 1 << 16).then_some(((16 + fields).next_multiple_of(8), body))
 }
 
-fn parse(bytes: &[u8], body: usize) -> Option<Message> {
+fn parse(bytes: &[u8], body: usize) -> Option<(Message, String)> {
     let mut reader = Reader { bytes, at: 8, is_little: bytes[0] == b'l' };
     let mut message = Message { kind: bytes[1], wants_answer: bytes[2] & 1 == 0, ..Message::default() };
     message.serial = reader.number(4)? as u32;
@@ -206,7 +206,7 @@ fn parse(bytes: &[u8], body: usize) -> Option<Message> {
     while at < kinds.len() {
         message.body.push(reader.value(kinds.as_bytes(), &mut at, 0)?);
     }
-    Some(message)
+    Some((message, kinds))
 }
 
 /* ---------- Writing ---------- */
@@ -226,6 +226,10 @@ pub enum Word<'a> {
     Facts(Vec<(&'a str, Word<'a>)>),
     /// Names with texts.
     Pairs(&'a [(String, String)]),
+    /// The same as a plain list.
+    Twins(&'a [(String, String)]),
+    /// A filter for files: its name, and patterns with their kind.
+    Filter(&'a str, &'a [(u32, String)]),
     Secret(Secret<'a>),
     /// Secrets by the path of what they belong to.
     Secrets(&'a [(String, Secret<'a>)]),
@@ -252,6 +256,8 @@ impl Word<'_> {
             Word::Any(_) => "v",
             Word::Facts(_) => "a{sv}",
             Word::Pairs(_) => "a{ss}",
+            Word::Twins(_) => "a(ss)",
+            Word::Filter(..) => "(sa(us))",
             Word::Secret(_) => "(oayays)",
             Word::Secrets(_) => "a{o(oayays)}",
         }
@@ -319,7 +325,18 @@ impl Writer {
                     out.word(value);
                 }
             }),
-            Word::Pairs(list) => self.list(8, |out| {
+            Word::Filter(name, patterns) => {
+                self.align(8);
+                self.text(&clean(name));
+                self.list(8, |out| {
+                    for (kind, pattern) in *patterns {
+                        out.align(8);
+                        out.number(*kind);
+                        out.text(&clean(pattern));
+                    }
+                });
+            }
+            Word::Pairs(list) | Word::Twins(list) => self.list(8, |out| {
                 for (name, value) in *list {
                     out.align(8);
                     out.text(&clean(name));
@@ -363,9 +380,20 @@ fn compose(kind: u8, serial: u32, answers: u32, fields: &[(u8, u8, &str)], words
         kinds.push_str(word.kind());
         body.word(word);
     }
+    frame(kind, serial, answers, fields, &Raw { kinds, body: body.0 })
+}
+
+/// What a message carries, as it is on the bus: the types and their bytes. So it can be handed on
+/// to another program without being understood.
+pub struct Raw {
+    kinds: String,
+    body: Vec<u8>,
+}
+
+fn frame(kind: u8, serial: u32, answers: u32, fields: &[(u8, u8, &str)], Raw { kinds, body }: &Raw) -> Vec<u8> {
     // Nobody has to answer this. Only the calls below want one, and their answers are read.
     let mut head = Writer(vec![b'l', kind, 0, 1]);
-    head.number(body.0.len() as u32);
+    head.number(body.len() as u32);
     head.number(serial);
     head.number(0);
     if answers != 0 {
@@ -376,13 +404,13 @@ fn compose(kind: u8, serial: u32, answers: u32, fields: &[(u8, u8, &str)], words
     }
     if !kinds.is_empty() {
         head.field(8, b'g', |head| {
-            head.kind(&kinds);
+            head.kind(kinds);
         });
     }
     let length = (head.0.len() - 16) as u32;
     head.0[12..16].copy_from_slice(&length.to_le_bytes());
     head.align(8);
-    head.0.extend(body.0);
+    head.0.extend(body);
     head.0
 }
 
@@ -439,6 +467,16 @@ impl Bus {
     }
 
     pub fn connect_to(address: &str, name: &str) -> std::io::Result<(Self, BufReader<UnixStream>)> {
+        // Take it from another program, and do not wait in line.
+        Self::connect_with(address, name, 2 | 4)
+    }
+
+    /// The same for a program that gives the name away when another one asks for it.
+    pub fn connect_for_now(name: &str) -> std::io::Result<(Self, BufReader<UnixStream>)> {
+        Self::connect_with(&std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap_or_default(), name, 1 | 4)
+    }
+
+    fn connect_with(address: &str, name: &str, how: u32) -> std::io::Result<(Self, BufReader<UnixStream>)> {
         let mut socket = connect(address)?;
         let user = unsafe { libc::getuid() }.to_string();
         let code: String = user.bytes().map(|byte| format!("{byte:02x}")).collect();
@@ -452,8 +490,7 @@ impl Bus {
         socket.write_all(b"BEGIN\r\n")?;
         let bus = Bus { socket: Mutex::new(socket), serial: AtomicU32::new(1) };
         bus.ask("Hello", &[]);
-        // Take it from another program, and do not wait in line.
-        let asked = bus.ask("RequestName", &[Word::Text(name), Word::Number(2 | 4)]);
+        let asked = bus.ask("RequestName", &[Word::Text(name), Word::Number(how)]);
         loop {
             let message = read(&mut reader)?;
             if message.answers != asked {
@@ -496,6 +533,27 @@ impl Bus {
         }
     }
 
+    /// Asks another program the same thing. Its answer comes with the other messages, under this number.
+    pub fn hand_on(&self, to: &str, message: &Message, raw: &Raw) -> u32 {
+        self.send_raw(1, 0, &[(1, b'o', &message.path), (2, b's', &message.interface), (3, b's', &message.member), (6, b's', to)], raw)
+    }
+
+    /// Answers an app with what another program said.
+    pub fn hand_back(&self, to: &Message, raw: &Raw) {
+        self.send_raw(2, to.serial, &[(6, b's', &to.sender)], raw);
+    }
+
+    fn send_raw(&self, kind: u8, answers: u32, fields: &[(u8, u8, &str)], raw: &Raw) -> u32 {
+        let serial = self.serial.fetch_add(1, Ordering::Relaxed);
+        let _ = self.socket.lock().unwrap().write_all(&frame(kind, serial, answers, fields, raw));
+        serial
+    }
+
+    /// Asks a program for something whose answer nobody waits for.
+    pub fn call(&self, to: &str, path: &str, interface: &str, member: &str) {
+        self.send(1, 0, &[(1, b'o', path), (2, b's', interface), (3, b's', member), (6, b's', to)], &[]);
+    }
+
     /// Tells one app that something happened.
     pub fn signal(&self, to: &str, path: &str, interface: &str, member: &str, words: &[Word]) {
         self.send(4, 0, &[(1, b'o', path), (2, b's', interface), (3, b's', member), (6, b's', to)], words);
@@ -504,6 +562,11 @@ impl Bus {
 
 /// The next message. One that makes no sense is left out.
 pub fn read(reader: &mut impl Read) -> std::io::Result<Message> {
+    read_whole(reader).map(|(message, _)| message)
+}
+
+/// The same, with what it carries. That is missing when it was written by another kind of computer.
+pub fn read_whole(reader: &mut impl Read) -> std::io::Result<(Message, Option<Raw>)> {
     loop {
         let mut start = [0; 16];
         reader.read_exact(&mut start)?;
@@ -511,8 +574,9 @@ pub fn read(reader: &mut impl Read) -> std::io::Result<Message> {
         let mut bytes = start.to_vec();
         bytes.resize(head + body, 0);
         reader.read_exact(&mut bytes[16..])?;
-        if let Some(message) = parse(&bytes, head) {
-            return Ok(message);
+        if let Some((message, kinds)) = parse(&bytes, head) {
+            let raw = (bytes[0] == b'l').then(|| Raw { kinds, body: bytes.split_off(head) });
+            return Ok((message, raw));
         }
     }
 }
@@ -613,6 +677,26 @@ mod tests {
         assert_eq!(message.body[0], Data::Number(4));
         assert_eq!(message.body[1].text(), Some("default"));
         assert_eq!(message.body[2].list().len(), 2);
+    }
+
+    #[test]
+    fn a_message_is_handed_on_as_it_is() {
+        let (message, raw) = read_whole(&mut &call()[..]).unwrap();
+        let bytes = frame(1, 9, 0, &[(3, b's', "Notify")], &raw.unwrap());
+        let again = read(&mut &bytes[..]).unwrap();
+        assert_eq!((again.serial, &again.body), (9, &message.body));
+    }
+
+    #[test]
+    fn filters_and_lists_of_pairs_are_written() {
+        let pairs = [("coding".to_owned(), "utf8".to_owned()), ("bom".to_owned(), "true".to_owned())];
+        let patterns = [(0, "*.png".to_owned()), (1, "image/jpeg".to_owned())];
+        let facts = vec![("choices", Word::Twins(&pairs)), ("current_filter", Word::Filter("Pictures", &patterns))];
+        let message = read(&mut &compose(2, 1, 4, &[], &[Word::Number(0), Word::Facts(facts)])[..]).unwrap();
+        let (choices, filter) = (message.body[1].get("choices").unwrap(), message.body[1].get("current_filter").unwrap());
+        assert_eq!(choices.get("bom").and_then(Data::text), Some("true"));
+        assert_eq!(filter.list()[0].text(), Some("Pictures"));
+        assert_eq!(filter.list()[1].list()[1].list(), [Data::Number(1), Data::Text("image/jpeg".into())]);
     }
 
     #[test]

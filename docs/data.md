@@ -70,6 +70,7 @@ Each part has a number that goes up with every change. At the start, the higher 
 | What each Windows app may reach                                                 | `rights.json` beside its drive in `~/.local/share/universal-os/windows/`                         |
 | What each app from Flathub may reach                                            | `~/.local/share/flatpak/overrides/`                                                              |
 | What programs from Debian and AppImages may reach, and their own entries        | `~/.local/share/universal-os/app-files/`                                                         |
+| Which AppImages somebody agreed to start, by their SHA-256                      | `~/.local/share/universal-os/programs.json`                                                      |
 | The home folder that such a program sees when it has a limit                    | `~/.local/share/universal-os/app-homes/`                                                         |
 | Default apps                                                                    | `~/.config/mimeapps.list`, `~/.config/xdg-terminals.list`                                        |
 | Letters                                                                         | `~/.config/fontconfig/conf.d/90-universal-os.conf`                                               |

@@ -6,6 +6,7 @@
 //! universal-os-bridge --labels: writes what stands on each key of a keymap that comes in
 //! universal-os-bridge --key <name>: tells the running one about a key
 //! universal-os-bridge --share-screen: asks whether an app may film the screen
+//! universal-os-bridge --picker: gives apps the window of GTK for files, while no desktop runs that has one
 //! universal-os-bridge --open <files or links>: opens them in the app of the shell that knows them
 //! universal-os-bridge --open-with <app> <files or links>, --open-app <app>
 //! universal-os-bridge --play <files>: plays them in the player
@@ -110,6 +111,7 @@ mod pdf;
 #[allow(dead_code)]
 mod people;
 mod phone;
+mod picker;
 mod picture_work;
 mod pictures;
 mod placing;
@@ -119,8 +121,10 @@ mod pointer;
 mod printing;
 mod pointer_look;
 mod processes;
+mod programs;
 mod profile;
 mod properties;
+mod publisher;
 mod radios;
 mod recent;
 mod recovery_key;
@@ -264,6 +268,9 @@ impl System {
             "saved.lockPicture" => saved::lock_picture(),
             "saved.keepLockPicture" => saved::keep_lock_picture(text(0)),
             "saved.keepWallpaper" => saved::keep_wallpaper(text(0)),
+            _ if name.starts_with("picker.") => picker::call(name, args),
+            "publisher.of" => publisher::of(text(0)),
+            _ if name.starts_with("programs.") => programs::call(name, args),
             "sharing.answer" => sharing::answer(args.first().unwrap_or(&Value::Null)),
             "sharing.stop" => {
                 self.browser.event("sharing", &false.into());
@@ -857,7 +864,7 @@ fn press_power(system: &System) {
 
 /// Apps that D-Bus or systemd start later have to find the display too.
 fn share_display() {
-    let names = ["WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XCURSOR_THEME"];
+    let names = ["WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XCURSOR_THEME", "GTK_USE_PORTAL", "QT_QPA_PLATFORMTHEME"];
     let _ = Command::new("dbus-update-activation-environment").arg("--systemd").args(names).args(region::KINDS).arg("LOCPATH").stderr(Stdio::null()).status();
 }
 
@@ -918,6 +925,9 @@ fn main() {
     }
     if std::env::args().nth(1).as_deref() == Some("--share-screen") {
         exit(sharing::ask().is_err().into());
+    }
+    if std::env::args().nth(1).as_deref() == Some("--picker") {
+        return picker::service::main();
     }
     if std::env::args().nth(1).is_some_and(|arg| arg.starts_with("--open")) {
         exit(handover::send(&std::env::args().skip(1).collect::<Vec<_>>()).is_err().into());
@@ -1040,6 +1050,8 @@ fn main() {
     capture::listen(move |value| news.browser.event("recorded", &value));
     let news = Arc::clone(&system);
     std::thread::spawn(move || notices::listen(move |event, value| news.browser.event(event, &value)));
+    let news = Arc::clone(&system);
+    std::thread::spawn(move || picker::service::listen(move |event, value| news.browser.event(event, &value)));
     let news = Arc::clone(&system);
     std::thread::spawn(move || vault::prepare(move |value| news.browser.event("vault", &value)));
     let news = Arc::clone(&system);

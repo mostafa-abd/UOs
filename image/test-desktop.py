@@ -751,6 +751,87 @@ def reach(machine):
     check('the page of passwords answers', machine.page("return call('passwords.list').then(() => true, (error) => String(error))") is True)
 
 
+# A small program of GTK that asks for a file, as "Open" and "Save As" of any app do.
+ASKS = r'''
+import ctypes, os, sys
+gtk = ctypes.CDLL('libgtk-3.so.0')
+for name in ('gtk_file_chooser_native_new', 'gtk_file_chooser_get_filename', 'gtk_window_new'):
+    getattr(gtk, name).restype = ctypes.c_void_p
+gtk.gtk_init(None, None)
+window = ctypes.c_void_p(gtk.gtk_window_new(0))
+gtk.gtk_window_set_title(window, b'Trial of files')
+gtk.gtk_widget_show_all(window)
+is_save = sys.argv[1] == 'save'
+box = ctypes.c_void_p(gtk.gtk_file_chooser_native_new(b'Trial', window, int(is_save), None, None))
+gtk.gtk_file_chooser_set_current_folder(box, os.path.expanduser('~/Trial/Apps').encode())
+if is_save:
+    gtk.gtk_file_chooser_set_current_name(box, b'new.txt')
+answer = gtk.gtk_native_dialog_run(box)
+name = gtk.gtk_file_chooser_get_filename(box) if answer == -3 else None
+print(answer, ctypes.string_at(name).decode() if name else '-', flush=True)
+'''
+
+
+def files_of_apps(machine):
+    """An app that is not ours gets the window of the shell through the portal."""
+    machine.put(f'{PLACE}/asks.py', ASKS.encode(), owner='root', mode='644')
+    machine.user('mkdir -p Trial/Apps; echo "some words" > Trial/Apps/letter.txt; echo old > Trial/Apps/old.txt')
+
+    def ask(what, code):
+        # With the variables of the desktop, which have to send it to the portal.
+        machine.python(saver.START, 'bash', '-c', f'python3 {PLACE}/asks.py {what} > {PLACE}-door/{what} 2>&1')
+        found = machine.page(f"""
+          const box = await until(() => one('#layer .file-dialog'), 15000);
+          if (!box) return null;
+          const label = box.getAttribute('aria-label');
+          const go = async (name) => {{
+            const row = await until(() => all('#layer .file-dialog [data-path]').find((node) => node.dataset.path.endsWith(name)));
+            row?.dispatchEvent(new MouseEvent('dblclick', {{ bubbles: true }}));
+          }};
+          const press = () => one('#layer .file-dialog .primary').click();
+          {code}
+          await wait(1500);
+          return {{ label, left: Boolean(one('#layer .file-dialog')), text: one('#layer .file-dialog')?.innerText }};
+        """, 60)
+        machine.shot(f'files-of-apps-{what}')
+        return found, machine.run(f'cat {PLACE}-door/{what}')
+
+    found, answer = ask('open', "await go('/letter.txt');")
+    check('an app opens a file in our window', '/Trial/Apps/letter.txt' in answer, [found, answer])
+    found, answer = ask('save', "one('#layer .file-dialog [name=name]').value = 'old.txt'; press(); await wait(500); press();")
+    check('an app saves over a file after a question', '/Trial/Apps/old.txt' in answer, [found, answer])
+    found, answer = ask('cancel', "one('#layer .file-dialog [data-action=\"layer:close\"]').click();")
+    check('Cancel reaches the app', answer.startswith('-6 -'), [found, answer])
+
+
+def unknown_programs(machine):
+    """A program that is one file is asked about before the first start, and again when it changed."""
+    # A program of the system with the mark of an AppImage. It writes "y" until somebody stops it.
+    machine.python(f"""
+with open('/usr/bin/yes', 'rb') as file:
+    program = bytearray(file.read())
+program[8:11] = b'AI' + bytes([2])
+with open('{PLACE}-door/trial', 'wb') as file:
+    file.write(program)
+""")
+    machine.user(f'mkdir -p Trial; cp {PLACE}-door/trial Trial/trial.AppImage; chmod 644 Trial/trial.AppImage')
+    refused = machine.page("return call('programs.start', 'Trial/trial.AppImage').then(() => 'started', ({ message }) => message)")
+    check('it does not start without a question', 'agreed' in refused, refused)
+    open_it = "act('files:open-path', 'Trial/trial.AppImage'); const box = await until(() => one('#layer [role=\"alertdialog\"]'), 6000);"
+    text = machine.page(f"{open_it} await wait(1000); return box?.innerText ?? ''")
+    machine.shot('unknown-program')
+    check('the question says what is known', 'not signed' in text and 'Nobody knows where it came from' in text, text)
+    machine.page("one('#layer [data-action=\"programs:start\"]').click(); await wait(3000)")
+    runs = "pgrep -u live -f trial.AppImage || true"
+    check('it starts after the question', bool(machine.run(runs).strip()), machine.page("return one('#layer')?.innerText"))
+    machine.run('pkill -u live -f trial.AppImage || true')
+    check('it is asked once', not machine.page("return (await call('programs.look', 'Trial/trial.AppImage')).asks"))
+    machine.user('echo more >> Trial/trial.AppImage')
+    check('it is asked again when the file changed', machine.page("return (await call('programs.look', 'Trial/trial.AppImage')).asks"))
+    machine.page("act('layer:close')")
+    machine.close_all()
+
+
 def arabic(machine):
     settings(machine, 'settings', language='ar')
     found = machine.page('''
@@ -768,7 +849,7 @@ def arabic(machine):
         machine.page(f"act('window:close', '{name}')")
 
 
-PARTS = [every_page, every_app, files, tags, share, disk_image, notes, drawing, music, automations, words, spelling, sound_check, emoji, right_click, services, airplane, activity, reach, chats, arabic, locked, reports]
+PARTS = [every_page, every_app, files, tags, share, disk_image, notes, drawing, music, automations, words, spelling, sound_check, emoji, right_click, services, airplane, activity, reach, chats, files_of_apps, unknown_programs, arabic, locked, reports]
 
 
 def main():

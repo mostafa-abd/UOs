@@ -51,6 +51,7 @@ import { terminal } from './terminal.js';
 import { voice } from './voice.js';
 import { tips } from './tips.js';
 import { weather } from './weather.js';
+import { initLinuxPrograms } from './linux-programs.js';
 import { initWindowsPrograms } from './windows-programs.js';
 
 /**
@@ -132,6 +133,7 @@ export function initApps() {
   initInstaller();
   initRemoval();
   initWindowsPrograms();
+  initLinuxPrograms();
   initAndroidApps();
   initQuickLook();
   Object.values(apps).forEach((app) => app.init?.());

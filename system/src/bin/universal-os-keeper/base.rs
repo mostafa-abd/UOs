@@ -17,7 +17,7 @@ use crate::{repair, safe, trial, when, Facts};
 use serde_json::{json, Value};
 use std::fs;
 use std::os::unix::fs::{symlink, PermissionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Their names, and the numbers that people know. A system goes one step at a time.
 const BASES: [(&str, u32); 3] = [("trixie", 13), ("forky", 14), ("duke", 15)];
@@ -201,7 +201,7 @@ fn only_debian(text: &str, is_list: bool) -> String {
 }
 
 /// The files that tell apt where to look, and whether each has one entry in a line.
-fn source_files() -> Vec<(std::path::PathBuf, bool)> {
+fn source_files() -> Vec<(PathBuf, bool)> {
     let mut all = vec![Path::new("/etc/apt/sources.list").to_owned()];
     let mut more: Vec<_> = fs::read_dir("/etc/apt/sources.list.d").into_iter().flatten().flatten().map(|entry| entry.path()).collect();
     more.sort();
@@ -473,6 +473,26 @@ fn switch_sources(from: &str, to: &str) -> Answer<()> {
     repair::follow_base(to)
 }
 
+/// Files with choices of people that packages write anew when they are set up.
+const CHOICES: [&str; 2] = ["/etc/default/keyboard", "/etc/default/locale"];
+
+fn choices_in(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let files = CHOICES.iter().map(|file| root.join(file.trim_start_matches('/')));
+    files.filter_map(|file| fs::read(&file).ok().map(|bytes| (file, bytes))).collect()
+}
+
+/// Answers whether one of them had changed.
+fn put_back(choices: &[(PathBuf, Vec<u8>)]) -> Answer<bool> {
+    let mut has_changed = false;
+    for (file, bytes) in choices {
+        if fs::read(file).ok().as_ref() != Some(bytes) {
+            safe::write(file, bytes, 0o644).map_err(|error| format!("{}: {error}", file.display()))?;
+            has_changed = true;
+        }
+    }
+    Ok(has_changed)
+}
+
 fn upgrade(facts: &Facts, from: &str, to: &str) -> Answer<()> {
     if let Some(problem) = problem_here() {
         return Err(problem.into());
@@ -496,6 +516,7 @@ fn upgrade(facts: &Facts, from: &str, to: &str) -> Answer<()> {
     note(json!({ "ready": null, "error": null, "step": null }));
     let before = trial::keep_before()?;
     trial::begin_base(&before, to).inspect_err(|_| trial::forget_update(None))?;
+    let choices = choices_in(Path::new("/"));
     switch_sources(from, to)?;
     let go = || when::watch_apt_with(&update::command(&options, &["--no-download", "dist-upgrade"]), "base", 4 * HOUR, &|percent| {
         show(&["system-update", &format!("--progress={percent}")]);
@@ -510,6 +531,10 @@ fn upgrade(facts: &Facts, from: &str, to: &str) -> Answer<()> {
     });
     // The menu leads to the version from before now: see trial.rs.
     result.map_err(|reason| format!("The upgrade could not be finished ({reason})"))?;
+    if put_back(&choices)? {
+        // The keyboard is needed before the disk is open, so the start image has a copy.
+        run("update-initramfs", &["-u"], HOUR)?;
+    }
     update::refresh_start_programs(facts)?;
     run("update-grub", &[], 300)?;
     keep_for_weeks(&before);
@@ -548,6 +573,22 @@ pub fn failed(base: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn choices_are_put_back() {
+        let root = std::env::temp_dir().join(format!("uos-choices-{}", std::process::id()));
+        fs::create_dir_all(root.join("etc/default")).unwrap();
+        let file = root.join("etc/default/keyboard");
+        fs::write(&file, "XKBOPTIONS=\"grp:alt_shift_toggle\"\n").unwrap();
+        let choices = choices_in(&root);
+        assert_eq!(put_back(&choices), Ok(false));
+        fs::write(&file, "XKBOPTIONS=\"grp:lalt_lshift_toggle\"\n").unwrap();
+        assert_eq!(put_back(&choices), Ok(true));
+        assert!(fs::read_to_string(&file).unwrap().contains("grp:alt_shift_toggle"));
+        // A file that was not there is not made.
+        assert!(!root.join("etc/default/locale").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn a_system_goes_one_step_at_a_time() {

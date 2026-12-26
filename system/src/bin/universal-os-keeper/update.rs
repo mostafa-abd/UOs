@@ -668,6 +668,10 @@ fn update(facts: &Facts) -> Answer<(usize, Option<String>)> {
         base::keep_for_weeks(&before);
     }
     trial::end_update(&before)?;
+    if way != ["dist-upgrade"] {
+        // The release that is here now may be the one that is ready for the next base.
+        base::look_for_offer();
+    }
     let _ = apt(&[], &["clean"], 300);
     Ok((waiting, missed))
 }

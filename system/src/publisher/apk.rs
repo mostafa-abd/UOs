@@ -5,7 +5,7 @@
 //! The format: https://source.android.com/docs/security/features/apksigning/v2
 
 use super::cert::{signed_by, Cert, Sum};
-use super::{huge, long, Maker, Source};
+use super::{huge, long, short, Maker, Source};
 
 const MAGIC: &[u8] = b"APK Sig Block 42";
 const SECOND: u32 = 0x7109_871A;
@@ -43,13 +43,35 @@ struct Places {
     end: u64,
 }
 
-/// Where the parts of the zip file are, and what is in the block before its list.
-fn places(file: &Source) -> Option<(Places, Vec<u8>)> {
+/// Where the list of a zip file begins and ends.
+fn list_of(file: &Source) -> Option<(u64, u64)> {
     let size = file.size.min(65_557);
     let tail = file.take(file.size - size, size as usize)?;
     let at = tail.windows(4).rposition(|part| part == b"PK\x05\x06")?;
-    let end = file.size - size + at as u64;
-    let list = u64::from(long(&tail, at + 16)?);
+    Some((long(&tail, at + 16)?.into(), file.size - size + at as u64))
+}
+
+/// Whether it has a signature of the first kind, which is a file in it. That one signs each file
+/// alone, and Android takes it only for old apps, so it is not checked here.
+fn has_first(file: &Source) -> Option<bool> {
+    let (list, end) = list_of(file)?;
+    let bytes = file.take(list, end.checked_sub(list)? as usize)?;
+    let mut rest = &bytes[..];
+    while rest.starts_with(b"PK\x01\x02") {
+        let size = |at: usize| short(rest, at).map(usize::from);
+        let (name, more) = (size(28)?, size(30)? + size(32)?);
+        let name = rest.get(46..46 + name)?;
+        if name.starts_with(b"META-INF/") && [&b".RSA"[..], b".DSA", b".EC"].iter().any(|end| name.ends_with(end)) {
+            return Some(true);
+        }
+        rest = rest.get(46 + name.len() + more..)?;
+    }
+    Some(false)
+}
+
+/// Where the parts of the zip file are, and what is in the block before its list.
+fn places(file: &Source) -> Option<(Places, Vec<u8>)> {
+    let (list, end) = list_of(file)?;
     let foot = file.take(list.checked_sub(24)?, 24)?;
     if &foot[8..] != MAGIC || list > end {
         return None;
@@ -149,8 +171,9 @@ fn check(file: &Source, places: &Places, scheme: &[u8], is_third: bool) -> Optio
 }
 
 pub fn maker(file: &Source) -> Maker {
-    // Without a block there can be a signature of the first kind, which is for single files only.
-    let Some((places, block)) = places(file) else { return Maker::Unknown };
+    let Some((places, block)) = places(file) else {
+        return if has_first(file) == Some(false) { Maker::Unsigned } else { Maker::Unknown };
+    };
     let (scheme, is_third) = match (scheme(&block, THIRD), scheme(&block, SECOND)) {
         (Some(third), _) => (third, true),
         (None, Some(second)) => (second, false),
@@ -211,6 +234,18 @@ mod tests {
             assert_eq!(maker(&source("apk", &app(name, false))), Maker::Unknown, "{name}");
         }
         assert_eq!(maker(&source("apk", b"PK\x03\x04 nothing")), Maker::Unknown);
+    }
+
+    #[test]
+    fn an_app_without_a_block_may_have_the_first_kind() {
+        let zip = |name: &str| {
+            let mut entry = [&b"PK\x01\x02"[..], &[0; 42]].concat();
+            entry[28] = name.len() as u8;
+            let end = [&b"PK\x05\x06"[..], &[0; 18]].concat();
+            source("zip", &[&entry[..], name.as_bytes(), &end].concat())
+        };
+        assert_eq!(maker(&zip("META-INF/CERT.RSA")), Maker::Unknown);
+        assert_eq!(maker(&zip("classes.dex")), Maker::Unsigned);
     }
 
     #[test]

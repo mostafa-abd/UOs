@@ -20,7 +20,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const FOLDER: &str = "/home/.versions";
 const SETTINGS: &str = "settings.json";
 const DAY: u64 = 24 * 60 * 60;
-const MONTH: u64 = 30 * DAY;
+/// So many days keep their last version.
+const DAYS: usize = 30;
 const GB: u64 = 1_000_000_000;
 
 fn now() -> u64 {
@@ -49,15 +50,18 @@ fn place(time: u64) -> PathBuf {
     Path::new(FOLDER).join(time.to_string())
 }
 
-/// Every version of the last day stays, then the last one of each day, for a month.
+/// Every version of the last day stays, then the last one of each of thirty days. The days with a
+/// version are counted, not their age: a clock that is wrong once, or a computer that was off for
+/// some weeks, must not take all of them away.
 fn too_many(times: &[u64], now: u64) -> Vec<u64> {
-    let mut day = None;
+    let mut days = Vec::new();
     let mut gone = Vec::new();
     for &time in times.iter().rev().filter(|&&time| time + DAY < now) {
-        if time + MONTH < now || day == Some(time / DAY) {
+        if days.last() == Some(&(time / DAY)) || days.len() == DAYS {
             gone.push(time);
+        } else {
+            days.push(time / DAY);
         }
-        day = Some(time / DAY);
     }
     gone
 }
@@ -181,6 +185,15 @@ mod tests {
     fn the_last_version_of_a_day_stays() {
         let day = 100 * DAY;
         assert_eq!(too_many(&[day + 1, day + 2, day + 3], day + 5 * DAY), [day + 2, day + 1]);
+    }
+
+    #[test]
+    fn a_clock_that_is_wrong_once_takes_no_day_away() {
+        let now = 1000 * DAY + 12 * 3600;
+        let all: Vec<u64> = (0..20).rev().map(|day| now - day * DAY).collect();
+        for later in [60 * DAY, 4000 * DAY] {
+            assert!(too_many(&all, now + later).is_empty());
+        }
     }
 
     #[test]

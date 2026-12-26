@@ -53,7 +53,7 @@ function networkRow({ name, signal, used, secured, known, company }) {
       ? 'Connected. Click to disconnect'
       : secured
         ? ''
-        : 'No password, so others can listen';
+        : 'No password, so others can read the traffic';
   const does = used ? 'wifi:leave' : company && !known ? 'wifi:company' : 'wifi:join';
   return `<button class="quick-row" data-key="${esc(`net ${name}`)}" ${on(does, name)} aria-pressed="${Boolean(used)}" title="${strengthOf(signal)} signal" ${networks().busy ? 'disabled' : ''}><i style="opacity:${0.35 + signal / 154}">${symbol('wifi', 2.2)}</i><span dir="auto">${esc(name)}${about ? `<small>${about}</small>` : ''}</span>${secured ? symbol('lock', 2) : ''}</button>`;
 }

@@ -25,7 +25,7 @@ function sunRow() {
     );
   const { rise, set, never } = sunTimes(new Date(), place);
   const text = never
-    ? `The sun stays ${never} today`
+    ? `The sun does not ${never === 'up' ? 'set' : 'rise'} today`
     : `Sunset at ${clock(set)}, sunrise at ${clock(rise)}`;
   return row('Your city', `<span class="value">${esc(place.name)}</span>`, text);
 }

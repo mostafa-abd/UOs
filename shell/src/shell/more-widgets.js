@@ -50,7 +50,7 @@ function photosWidget() {
   if (isClosed('photos')) return closedWidget('photos', 'Photos');
   const address = system ? photo.path && fileUrl(photo.path) : thumbnail('bloom');
   const open = photo.path ? on('photos:open', photo.path) : on('window:open', 'photos');
-  return `<button class="widget photos-widget" ${open} aria-label="Photos">${address ? `<img src="${esc(address)}" alt="" decoding="async">` : '<b>Photos</b><span>Pictures from your Pictures folder show up here</span>'}</button>`;
+  return `<button class="widget photos-widget" ${open} aria-label="Photos">${address ? `<img src="${esc(address)}" alt="" decoding="async">` : '<b>Photos</b><span>Pictures from your Pictures folder appear here</span>'}</button>`;
 }
 
 /* ---------- Music ---------- */

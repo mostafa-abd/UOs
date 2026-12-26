@@ -3,7 +3,7 @@
   "id": "uos-notes",
   "name": "Notes",
   "summary": "Quick notes that stay on this computer",
-  "description": ["Write something down and find it again. No account needed."],
+  "description": ["Write something down and find it again. No account is required."],
   "developer": "Universal OS",
   "license": "Universal OS Source-Available License 1.0",
   "website": "https://github.com/mostafa-abd/universal-os",

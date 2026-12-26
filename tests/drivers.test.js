@@ -86,8 +86,8 @@ test('the top of the pane names the worst first', () => {
   const better = part({ state: 'better' });
   assert.equal(summary([part()]), 'Everything works');
   assert.equal(summary([part(), none]), '1 part has no driver');
-  assert.equal(summary([none, better, better]), '2 parts can work better');
-  assert.equal(summary([none, better, wants('kernel')]), '1 part needs something');
+  assert.equal(summary([none, better, better]), '2 parts can be improved');
+  assert.equal(summary([none, better, wants('kernel')]), '1 part requires something');
 });
 
 test('a remedy for two parts is done once', () => {

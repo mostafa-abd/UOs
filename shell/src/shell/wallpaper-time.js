@@ -40,7 +40,7 @@ function look() {
   nextWallpaper().catch(({ message }) => {
     // It would say the same every few minutes.
     setPref('wallpaperEvery', '0');
-    notify('settings', 'The wallpaper does not change any more', message);
+    notify('settings', 'The wallpaper no longer changes', message);
   });
 }
 

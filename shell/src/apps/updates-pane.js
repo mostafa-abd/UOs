@@ -261,7 +261,7 @@ async function submitBack(form) {
   const password = $('input', form).value;
   const done = await send(form, 'Please wait…', () => call('updates.back', version, password));
   if (done)
-    notify('settings', 'Older version', 'It is used after a restart.', {
+    notify('settings', 'Older version', 'It will be used after a restart.', {
       actions: [['restart', 'Restart…']],
       act: (name) => name === 'restart' && runAction('power:ask-restart'),
     });

@@ -48,9 +48,9 @@ export const layoutName = (id) =>
   commonLayouts[id] ?? facts.known.find(([other]) => other === id)?.[1] ?? id;
 
 export function setLayouts(next) {
-  if (!next.length) return notify('settings', 'Keyboard', 'One input source has to stay.');
+  if (!next.length) return notify('settings', 'Keyboard', 'One input source is required.');
   if (next.length > MOST_LAYOUTS)
-    return notify('settings', 'Keyboard', `Up to ${MOST_LAYOUTS} work at the same time.`);
+    return notify('settings', 'Keyboard', `Up to ${MOST_LAYOUTS} can be used at the same time.`);
   setPref('layouts', next);
 }
 

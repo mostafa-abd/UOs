@@ -115,14 +115,14 @@ export const allTips = [
   ),
   tip(
     ...['files', 'rename', 'Give a file or folder another name'],
-    'Choose it and press {Enter}, or click it with the right button and choose Rename.',
+    'Select it and press {Enter}, or click it with the right button and choose Rename.',
     'F2',
     'Return',
     ['Open Files', 'files:go', 'documents'],
   ),
   tip(
     ...['files', 'look', 'View a file without opening it'],
-    'Choose it and press {Space}. {Space} again closes it.',
+    'Select it and press {Space}. {Space} again closes it.',
     'The preview pane of File Explorer',
     'Quick Look, with Space',
     ['Open Pictures', 'files:go', 'pictures'],

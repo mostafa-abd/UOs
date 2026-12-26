@@ -183,7 +183,7 @@ impl Lock {
                 self.secret.clear();
                 self.forgot.end();
                 if ask != Ask::State {
-                    self.say("The password cannot be checked now. Try again");
+                    self.say("The password cannot be checked at the moment. Try again");
                 } else {
                     self.greet(&json!({ "name": "Universal OS" }));
                 }

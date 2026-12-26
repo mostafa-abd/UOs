@@ -4,7 +4,7 @@
   "name": "Boxes",
   "summary": "Another system in a window",
   "description": [
-    "Runs Windows or another Linux as a virtual computer. It needs a strong computer and an image of that system."
+    "Runs Windows or another Linux as a virtual computer. It requires a powerful computer and an image of that system."
   ],
   "developer": "The GNOME Project",
   "license": "LGPL-2.1-or-later",

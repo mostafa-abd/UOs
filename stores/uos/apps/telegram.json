@@ -3,7 +3,9 @@
   "id": "telegram",
   "name": "Telegram",
   "summary": "Telegram on the desktop",
-  "description": ["Chats, groups, channels, calls and files up to 2 GB, in step with your phone."],
+  "description": [
+    "Chats, groups, channels, calls and files up to 2 GB, synchronized with your phone."
+  ],
   "developer": "Telegram FZ-LLC",
   "license": "GPL-3.0",
   "website": "https://desktop.telegram.org/",

@@ -34,7 +34,7 @@ export function speedWords({ down, up, delay }) {
   const good = [
     [down >= 25, 'films in 4K'],
     [down >= 5 && down < 25, 'films in full HD'],
-    [down >= 1 && down < 5, 'films in small'],
+    [down >= 1 && down < 5, 'films in low resolution'],
     [down >= 3 && up >= 3 && delay < 150, 'video calls'],
     [delay < 60 && down >= 3, 'games with others'],
   ].filter(([fits]) => fits);

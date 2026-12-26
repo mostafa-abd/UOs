@@ -125,9 +125,9 @@ function tellMissed({ kind, thing, at }, nobody = false) {
     kind === 'timer'
       ? 'A timer has ended'
       : nobody
-        ? 'Nobody stopped an alarm'
+        ? 'An alarm was not stopped'
         : 'An alarm did not ring',
-    `${thing.label ? `${thing.label}, ` : ''}${time}.${nobody ? '' : ' The computer was off or asleep then.'}`,
+    `${thing.label ? `${thing.label}, ` : ''}${time}.${nobody ? '' : ' The computer was off or asleep at that time.'}`,
   );
 }
 

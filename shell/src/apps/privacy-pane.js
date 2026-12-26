@@ -156,7 +156,7 @@ function showFound({ files, found }) {
     return notify(
       'settings',
       'No malicious files were found',
-      `${files} ${files === 1 ? 'file' : 'files'} looked at.`,
+      `${files} ${files === 1 ? 'file' : 'files'} checked.`,
     );
   const rows = found
     .map(

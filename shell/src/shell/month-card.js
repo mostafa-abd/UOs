@@ -40,7 +40,7 @@ function todayList(now) {
   const { shown, left } = shortDay(known(now, now)(now), minute, MOST);
   const row = (event) =>
     `<button ${on('calendar:go', dayKey(now))} class="${!event.allDay && event.end <= minute ? 'over' : ''}" style="--color:${colorOf(event)}"><b dir="auto">${esc(event.title)}</b><small>${event.allDay ? 'All day' : timeName(event.start)}</small></button>`;
-  if (!shown.length) return '<p class="none"><span>Nothing more today</span></p>';
+  if (!shown.length) return '<p class="none"><span>No more events today</span></p>';
   return (
     shown.map(row).join('') +
     (left

@@ -3,7 +3,7 @@
   "id": "chess",
   "name": "Chess",
   "summary": "Chess against the computer or a friend",
-  "description": ["Several levels, and games that you can save and look at again."],
+  "description": ["Several levels, and games that you can save and review."],
   "developer": "The GNOME Project",
   "license": "GPL-3.0-or-later",
   "website": "https://gitlab.gnome.org/GNOME/gnome-chess/",

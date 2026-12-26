@@ -403,7 +403,7 @@ pub fn enter(person: &Person, password: &str) -> Answer<()> {
     let parents: Vec<Person> = people::all().into_iter().filter(household::is_admin).collect();
     let names: Vec<&str> = std::iter::once(&person.user).chain(parents.iter().map(|parent| &parent.user)).map(String::as_str).collect();
     if account::verify_one_of(&names, password)? == 0 {
-        return Err(format!("{}. The password of a parent gives {MORE} more minutes", over(why)));
+        return Err(format!("{}. The password of a parent adds {MORE} more minutes", over(why)));
     }
     book.pass = now.seconds + u64::from(MORE) * 60;
     book.keep(&person.user)

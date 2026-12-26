@@ -210,7 +210,9 @@ async function sayLocked(isEmpty) {
   const say = (text, buttons) => notify('notes', 'This note is locked', text, buttons);
   if (isEmpty) return say('New text is encrypted before it is saved.');
   const earlier = await hasEarlier();
-  const places = earlier ? 'on the disk a while, and in earlier versions' : 'on the disk a while';
+  const places = earlier
+    ? 'on the disk for some time, and in earlier versions'
+    : 'on the disk for some time';
   say(
     `Its earlier text can stay ${places}. For confidential text, lock an empty note first.`,
     earlier ? earlierButton : {},

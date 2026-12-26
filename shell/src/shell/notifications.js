@@ -43,7 +43,7 @@ const history = [
     isEarly: true,
     title: 'Welcome',
     text: system
-      ? 'This is an early test version. What does not work yet says so.'
+      ? 'This is an early test version. Features that are not available yet are marked.'
       : 'This is an early prototype of the Universal OS shell.',
   }),
 ];
@@ -253,8 +253,8 @@ export function initNotifications() {
       'settings',
       `${name} is off`,
       count === 1
-        ? 'One message waits in Notification Center.'
-        : `${count} messages wait in Notification Center.`,
+        ? 'One message is waiting in Notification Center.'
+        : `${count} messages are waiting in Notification Center.`,
     ),
   );
   onSystem('notice', hearApp);

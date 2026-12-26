@@ -23,9 +23,12 @@ test('the backup says how it is', () => {
     text: 'Last backup: Today, 2:00 PM',
     detail: 'On “Blue disk” · 5.0 GB',
   });
-  assert.match(describeBackup({ ...good, there: false }, now).detail, /when the disk is back/);
+  assert.match(
+    describeBackup({ ...good, there: false }, now).detail,
+    /when the disk is connected again/,
+  );
   const away = describeBackup({ ...good, there: false, server: true }, now);
-  assert.match(away.detail, /when the server answers/);
+  assert.match(away.detail, /when the server responds/);
   assert.deepEqual(describeBackup({ ...good, problem: 'The backup disk is full' }, now), {
     text: 'The last backup failed',
     detail: 'The backup disk is full. The previous one is from Today, 2:00 PM',

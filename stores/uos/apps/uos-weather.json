@@ -3,7 +3,7 @@
   "id": "uos-weather",
   "name": "Weather",
   "summary": "The weather of the next days",
-  "description": ["For the city that you choose. It never looks for your place by itself."],
+  "description": ["For the city that you choose. It never determines your location automatically."],
   "developer": "Universal OS",
   "license": "Universal OS Source-Available License 1.0",
   "website": "https://github.com/mostafa-abd/universal-os",

@@ -113,7 +113,7 @@ pub fn verify_or_pin(person: &Person, password: &str) -> Answer<()> {
         } else if !was_used && pin::looks_like_one(password) {
             "The PIN works after the password was typed once".into()
         } else if pins.is_tired(user) {
-            "The PIN does not count any more. Type your password".into()
+            "The PIN is no longer accepted. Type your password".into()
         } else {
             reason
         }

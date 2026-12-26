@@ -114,7 +114,8 @@ async function run(form) {
   const words = $('input', form).value;
   const meaning = meaningOf(words, { apps: allApps() });
   if (!meaning) {
-    if (words.trim()) $('small', form).textContent = `Nothing is called “${words.trim()}”.`;
+    if (words.trim())
+      $('small', form).textContent = `Nothing with the name “${words.trim()}” was found.`;
     return $('input', form).select();
   }
   last = words;

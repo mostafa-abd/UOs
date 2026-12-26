@@ -122,8 +122,8 @@ export function summary(parts) {
   const count = (state) => parts.filter((part) => part.state === state).length;
   const needs = count('needs');
   const some = (n, one, many) => (n === 1 ? `1 part ${one}` : `${n} parts ${many}`);
-  if (needs) return some(needs, 'needs something', 'need something');
-  if (count('better')) return some(count('better'), 'can work better', 'can work better');
+  if (needs) return some(needs, 'requires something', 'require something');
+  if (count('better')) return some(count('better'), 'can be improved', 'can be improved');
   if (count('none')) return some(count('none'), 'has no driver', 'have no driver');
   return 'Everything works';
 }

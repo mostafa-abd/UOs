@@ -30,7 +30,7 @@ export const everydayShortcuts = {
     menu('maps-in', 'Maps: zoom in', '⌘+', 'maps:zoom', '1'),
     menu('maps-out', 'Maps: zoom out', '⌘-', 'maps:zoom', '-1'),
     menu('scanner-scan', 'Scanner: scan', '⌘↩', 'scanner:scan'),
-    menu('scanner-look', 'Scanner: look for scanners', '⌘R', 'scanner:look'),
+    menu('scanner-look', 'Scanner: search for scanners', '⌘R', 'scanner:look'),
     menu('tips-find', 'Tips: find', '⌘F', 'tips:find'),
     menu('stickies-new', 'Sticky Notes: new note', '⌘N', 'stickies:new'),
     menu('notes-folder', 'Notes: new folder', '⇧⌘N', 'notes:folder-new'),

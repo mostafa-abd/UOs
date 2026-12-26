@@ -133,7 +133,7 @@ export function letterFor({ method, events, isNew }) {
 
 const answerWords = {
   yes: ['Accepted', 'is coming'],
-  maybe: ['Maybe', 'is maybe coming'],
+  maybe: ['Maybe', 'may be coming'],
   no: ['Declined', 'is not coming'],
 };
 

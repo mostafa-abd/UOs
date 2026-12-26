@@ -255,7 +255,7 @@ function childRow(child) {
   const used = child.days[child.today]?.used ?? 0;
   const about = [
     `${lengthText(used)} today`,
-    child.left !== null && (child.left ? `${lengthText(child.left)} left` : 'the time is over'),
+    child.left !== null && (child.left ? `${lengthText(child.left)} left` : 'the time has ended'),
   ];
   return `<button class="setting person" ${on('family:open', child.user)} aria-expanded="${isOpen}">${avatar(esc(initialsOf(child.name)), hueOfPerson(child.uid))}<span><b dir="auto">${esc(child.name)}</b><small>${about.filter(Boolean).join(' · ')}</small></span><span class="value">${isOpen ? 'Close' : 'Limits'}</span></button>`;
 }

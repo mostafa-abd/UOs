@@ -3,7 +3,7 @@
   "id": "pinta",
   "name": "Pinta",
   "summary": "A simple picture editor with layers",
-  "description": ["Crop, draw, write and use effects, without a long time of learning."],
+  "description": ["Crop, draw, write and use effects. It is easy to learn."],
   "developer": "Jonathan Pobst",
   "license": "MIT",
   "website": "https://www.pinta-project.com",

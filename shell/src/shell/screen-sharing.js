@@ -25,7 +25,7 @@ function ask(displays) {
     )
     .join('');
   openLayer(
-    `<div class="dialog share-screen glass thick" role="alertdialog" aria-label="An app wants to record your screen"><span class="way-icon">${symbol('desktop')}</span><h2>An app wants to record your screen</h2><p>It will see everything on ${one ? 'it' : 'the display you choose'}, also messages and passwords that you can see. Allow this only if you just started to share the screen.</p><div class="${one ? '' : 'many'}"><button class="primary" ${on('sharing:answer', '')}>Don’t Allow</button>${choices}</div></div>`,
+    `<div class="dialog share-screen glass thick" role="alertdialog" aria-label="An app wants to record your screen"><span class="way-icon">${symbol('desktop')}</span><h2>An app wants to record your screen</h2><p>It will see everything on ${one ? 'it' : 'the display you choose'}, including messages and passwords that you can see. Allow this only if you have just started to share the screen.</p><div class="${one ? '' : 'many'}"><button class="primary" ${on('sharing:answer', '')}>Do Not Allow</button>${choices}</div></div>`,
     { dim: true },
   );
   waits = true;
@@ -63,7 +63,7 @@ export function initScreenSharing() {
     },
     'sharing:stop': () =>
       call('sharing.stop').then(
-        () => notify('settings', 'Recording stopped', 'No app sees your screen now.'),
+        () => notify('settings', 'Recording stopped', 'No app can see your screen now.'),
         ({ message }) => notify('settings', 'The recording did not stop', message),
       ),
   });

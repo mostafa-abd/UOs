@@ -7,7 +7,7 @@ import { openLayer } from './overlays.js';
 
 const ask = () =>
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Reset the settings?"><h2>Reset the settings?</h2><p>The look, the dock, the widgets and all other choices go back to how they were. Your files, notes, reminders, events and apps stay.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('settings:reset')}>Reset</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Reset the settings?"><h2>Reset the settings?</h2><p>The appearance, the dock, the widgets and all other choices return to their original state. Your files, notes, reminders, events and apps stay.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('settings:reset')}>Reset</button></div></div>`,
     { dim: true },
   );
 
@@ -17,7 +17,7 @@ export function initReset() {
     notify(
       'settings',
       'Your last change was not saved',
-      'It is gone after a restart. Free some space on the disk, and change it again.',
+      'It will be lost after a restart. Free some space on the disk, and change it again.',
     ),
   );
 }

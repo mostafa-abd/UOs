@@ -5,7 +5,7 @@
   "summary": "WhatsApp, connected to your phone",
   "description": [
     "Your chats on the big screen. Scan the code once with the phone.",
-    "Calls do not work in the web version for everybody yet."
+    "Calls are not available to everyone in the web version yet."
   ],
   "developer": "WhatsApp",
   "license": "Proprietary",

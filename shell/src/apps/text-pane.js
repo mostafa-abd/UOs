@@ -29,7 +29,7 @@ let rows = null;
 const TONES = ['', '🏻', '🏼', '🏽', '🏾', '🏿'];
 
 const historyRows = (keys) => {
-  const things = count === 1 ? '1 thing' : `${count} items`;
+  const things = count === 1 ? '1 item' : `${count} items`;
   const text = count ? things : 'Empty';
   return group(
     toggle(

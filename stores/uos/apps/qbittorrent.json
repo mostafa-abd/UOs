@@ -2,7 +2,7 @@
   "$schema": "../schema.json",
   "id": "qbittorrent",
   "name": "qBittorrent",
-  "summary": "Loads and shares torrents, without ads",
+  "summary": "Downloads and shares torrents, without ads",
   "description": ["Search, order, limits for the speed, and control from another device."],
   "developer": "The qBittorrent Project",
   "license": "GPL-3.0-or-later AND OpenSSL",

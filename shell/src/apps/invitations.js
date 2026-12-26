@@ -246,7 +246,7 @@ export async function inviteIn(letter, account) {
 }
 
 const answers = { yes: 'Accept', maybe: 'Maybe', no: 'Decline' };
-const words = { yes: 'is coming', maybe: 'is maybe coming', no: 'is not coming' };
+const words = { yes: 'is coming', maybe: 'may be coming', no: 'is not coming' };
 
 /** The card above the text of a letter. */
 export function inviteCard({ method, events, sender, busy }) {

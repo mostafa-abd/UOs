@@ -259,7 +259,7 @@ function statusText() {
     return `${chosen.length} of ${Math.max(total, chosen.length)} selected${size}`;
   }
   if (searchStatus(state.current)) return searchStatus(state.current);
-  const fixed = diskOf(state.current)?.readOnly ? ', can only be read' : '';
+  const fixed = diskOf(state.current)?.readOnly ? ', read only' : '';
   return `${total} item${total === 1 ? '' : 's'}${fixed}`;
 }
 

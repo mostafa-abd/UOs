@@ -2,9 +2,9 @@
   "$schema": "../schema.json",
   "id": "prism",
   "name": "Prism Launcher",
-  "summary": "Minecraft with mods, well sorted",
+  "summary": "Minecraft with mods, clearly organized",
   "description": [
-    "Several installations side by side, each with its own version and mods. You need an account with Minecraft."
+    "Several installations side by side, each with its own version and mods. A Minecraft account is required."
   ],
   "developer": "Prism Launcher Contributors",
   "license": "GPL-3.0-only",

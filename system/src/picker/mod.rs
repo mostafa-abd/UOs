@@ -176,7 +176,7 @@ fn check(wish: &Wish, said: &Value) -> Answer<Chosen> {
             let full = folder(place)?.join(name);
             let full = match full.symlink_metadata() {
                 Err(_) => full,
-                Ok(about) if about.is_dir() => return Err("A folder here has this name already".into()),
+                Ok(about) if about.is_dir() => return Err("A folder with this name already exists here".into()),
                 Ok(_) if said["replaces"] != true => return Err("There is already an item with this name".into()),
                 // It is written where it leads to, and that has to be a good place as well.
                 Ok(about) if about.is_symlink() => existing(&if place.is_empty() { name.to_owned() } else { format!("{place}/{name}") })?,

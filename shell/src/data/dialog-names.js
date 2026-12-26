@@ -28,5 +28,5 @@ export function problemOfName(name, items, dots = false) {
     return 'A name cannot begin with a dot or contain a slash.';
   if (name.includes('/')) return 'A name cannot begin with a dot or contain a slash.';
   const there = items.find((item) => item.name === name);
-  return there?.kind === 'folder' ? 'A folder here has this name already.' : '';
+  return there?.kind === 'folder' ? 'A folder with this name already exists here.' : '';
 }

@@ -88,7 +88,7 @@ export function heardCalls() {
 
 const words = {
   incoming: 'is calling',
-  waiting: 'is calling too',
+  waiting: 'is also calling',
   dialing: 'Calling…',
   alerting: 'Ringing…',
   held: 'On hold',

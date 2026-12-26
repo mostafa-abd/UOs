@@ -58,7 +58,7 @@ test('a test says what it saw, and nothing more', () => {
   assert.equal(testOf('linux-org.a.B').label, 'Works');
   assert.equal(testOf('linux-org.a.B').when, 'Dec 24, 2026');
   app({ result: 'works', date: '2026-12-24', memory: 1230 });
-  assert.equal(testOf('linux-org.a.B').label, 'Works, needs 1.2 GB of memory');
+  assert.equal(testOf('linux-org.a.B').label, 'Works, requires 1.2 GB of memory');
   app({ result: 'fails', date: '2026-12-24', why: 'memory' });
   assert.equal(testOf('linux-org.a.B').works, false);
   assert.match(testOf('linux-org.a.B').reason, /memory/);

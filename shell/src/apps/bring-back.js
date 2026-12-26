@@ -45,7 +45,7 @@ export function bringPart({ on: isOn, there, running, waits, apps = [] }) {
       row(
         installing
           ? `Installing apps: ${installing.done} of ${installing.of}`
-          : `${apps.length} app${apps.length === 1 ? '' : 's'} from the backup ${apps.length === 1 ? 'is' : 'are'} not here`,
+          : `${apps.length} app${apps.length === 1 ? '' : 's'} from the backup ${apps.length === 1 ? 'is' : 'are'} not available here`,
         installing
           ? ''
           : `<span class="setting-buttons">${button('bring:no-apps', '', 'Not Now')}${button('bring:apps', '', 'Install')}</span>`,

@@ -74,5 +74,5 @@ export function warningsOf({ ready }) {
 /** Until when the version from before the upgrade is kept, or nothing. */
 export const describeWayBack = ({ back }) =>
   back
-    ? `You can return to ${back.from ? `Debian ${back.from}` : 'the version from before the upgrade'} until ${day(back.until)}. Files that you create until then stay.`
+    ? `You can return to ${back.from ? `Debian ${back.from}` : 'the version before the upgrade'} until ${day(back.until)}. Files that you create until then stay.`
     : '';

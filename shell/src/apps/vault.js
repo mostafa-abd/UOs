@@ -158,7 +158,7 @@ async function askLock(path) {
     : 'Everything that you put into it is encrypted.';
   openForm('vault-lock', {
     title: `Lock ${quoted(path)}`,
-    text: `${size} Without the password, nobody can read ${about.files > 1 ? 'them' : 'it'}, on this computer or on another one.${earlier ? stillReadable('the folder') : ''}`,
+    text: `${size} Without the password, no one can read ${about.files > 1 ? 'them' : 'it'}, on this computer or on another one.${earlier ? stillReadable('the folder') : ''}`,
     fields: newFields() + stayField('lock'),
     go: 'Continue',
     data: `data-path="${esc(path)}"`,

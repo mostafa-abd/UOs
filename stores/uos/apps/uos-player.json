@@ -3,7 +3,7 @@
   "id": "uos-player",
   "name": "Player",
   "summary": "Films and music, with everything a player needs",
-  "description": ["Subtitles, speed, sound and pictures, for nearly every kind of file."],
+  "description": ["Subtitles, speed, sound and pictures, for nearly every type of file."],
   "developer": "Universal OS",
   "license": "Universal OS Source-Available License 1.0",
   "website": "https://github.com/mostafa-abd/universal-os",

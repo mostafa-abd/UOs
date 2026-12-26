@@ -40,7 +40,7 @@ import {
   windowsOf,
 } from './windows.js';
 
-const PREVIEW = 'This is a preview. On Universal OS itself, the app asks for the password.';
+const PREVIEW = 'This is a preview. On Universal OS, the app asks for the password.';
 const isPreview = (id) => !system && (notify(id, appName(id), PREVIEW), true);
 const valueOf = (form, id) => $(`#${id}`, form)?.value ?? '';
 const showField = '<label><input type="checkbox" data-vault-show> Show password</label>';
@@ -205,11 +205,11 @@ let plan = null;
 
 const encryptField = (id) =>
   canEncryptApp(id)
-    ? '<label class="app-encrypt"><input type="checkbox" name="encrypt" checked><span>Encrypt its data too<small>Quit the app before you do this</small></span></label>'
+    ? '<label class="app-encrypt"><input type="checkbox" name="encrypt" checked><span>Also encrypt its data<small>First quit the app</small></span></label>'
     : '';
 const whatItDoes = (id) =>
   canEncryptApp(id)
-    ? 'The app asks for the password before it opens. With encrypted data, nobody can read what is in it while it is closed.'
+    ? 'The app asks for the password before it opens. With encrypted data, no one can read its contents while it is closed.'
     : 'The app asks for the password before it opens. This keeps others at this computer out of the app. Its files are not encrypted.';
 
 async function askLock(id) {
@@ -220,7 +220,7 @@ async function askLock(id) {
   if (!appLocks().set)
     return openForm('app-lock-first', {
       title: `Lock ${name}`,
-      text: `${text} Choose the password. It is the same for all locked apps.`,
+      text: `${text} Choose the password. It is used for all locked apps.`,
       fields: `${secret('vault-new', 'Password')}${secret('vault-again', 'Repeat password')}${showField}${encryptField(id)}`,
       go: 'Continue',
       data: `data-app="${esc(id)}"`,
@@ -252,7 +252,7 @@ async function submitFirst(form) {
   plan = { app, password, encrypt, key };
   openForm('app-lock-key', {
     title: 'Write down this key',
-    text: 'It opens your locked apps if you forget the password. Without both, encrypted data is lost, and nobody can bring it back. Keep it on paper, away from this computer.',
+    text: 'It opens your locked apps if you forget the password. Without both, encrypted data will be lost, and no one can restore it. Keep it on paper, away from this computer.',
     fields: `${keyView(key)}${lastGroup('id="last-group" required')}`,
     go: 'Lock App',
   });
@@ -284,7 +284,7 @@ async function submitLock(form) {
 }
 
 async function sayLocked(id, encrypted) {
-  const [title, text] = [`${appName(id)} is locked`, 'It asks for the password from now on.'];
+  const [title, text] = [`${appName(id)} is locked`, 'It will ask for the password from now on.'];
   if (!encrypted || !(await hasEarlier())) return notify('settings', title, text);
   notify(
     'settings',
@@ -300,7 +300,7 @@ const askRemove = (id) =>
   isPreview(id) ||
   openForm('app-lock-remove', {
     title: `Remove the password of ${esc(appName(id))}`,
-    text: 'The app opens without a question again, and its data is not encrypted any more.',
+    text: 'The app opens without a password again, and its data is no longer encrypted.',
     fields: secret('vault-now', 'Password for locked apps') + showField,
     go: 'Remove Password',
     data: `data-app="${esc(id)}"`,
@@ -310,7 +310,7 @@ async function submitRemove(form) {
   const { app } = form.dataset;
   const password = valueOf(form, 'vault-now');
   if (await send(form, 'Please wait…', () => call('applock.remove', storeId(app), { password })))
-    notify('settings', appName(app), 'It opens without a password now.');
+    notify('settings', appName(app), 'It now opens without a password.');
   loadAppLocks();
 }
 
@@ -318,7 +318,7 @@ const newFields = `${secret('vault-new', 'New password')}${secret('vault-again',
 const askChange = () =>
   openForm('app-lock-change', {
     title: 'New password for locked apps',
-    text: 'It is for all locked apps. The recovery key stays the same.',
+    text: 'It is used for all locked apps. The recovery key stays the same.',
     fields: secret('vault-now', 'Current password') + newFields,
     go: 'Change Password',
   });

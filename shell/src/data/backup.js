@@ -51,7 +51,7 @@ export function describeBackup(state, now = Date.now()) {
   if (!state.there)
     return {
       text,
-      detail: `“${state.name}” is not connected. The backup continues when ${state.server ? 'the server answers' : 'the disk is back'}`,
+      detail: `“${state.name}” is not connected. The backup continues when ${state.server ? 'the server responds' : 'the disk is connected again'}`,
     };
   return { text, detail: `On “${state.name}”${size}` };
 }

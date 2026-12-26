@@ -126,8 +126,8 @@ impl Computer {
             return None;
         }
         let gb = |bytes: u64| bytes as f64 / 1e9;
-        let live = if self.live { ". Without an installation everything is kept in memory, so install Universal OS on a disk first" } else { "" };
-        Some(format!("Android needs {:.0} GB of free space, and there are {:.1} GB{live}", gb(needed), gb(self.room)))
+        let live = if self.live { ". Without an installation, everything is kept in memory, so first install Universal OS on a disk" } else { "" };
+        Some(format!("Android requires {:.0} GB of free space, and there are {:.1} GB{live}", gb(needed), gb(self.room)))
     }
 
     /// What the user should know before the download, when it works but not well.
@@ -306,7 +306,7 @@ mod tests {
         assert_eq!(computer().no_room(true), None);
         let small = Computer { room: 4_500_000_000, ..computer() };
         assert_eq!(small.no_room(false), None);
-        assert_eq!(small.no_room(true).unwrap(), "Android needs 5 GB of free space, and there are 4.5 GB");
+        assert_eq!(small.no_room(true).unwrap(), "Android requires 5 GB of free space, and there are 4.5 GB");
         assert!(Computer { live: true, room: 0, ..computer() }.no_room(false).unwrap().contains("on a disk first"));
         assert_eq!(computer().warning(), None);
         assert!(Computer { hardware: false, ..computer() }.warning().unwrap().contains("graphics card"));

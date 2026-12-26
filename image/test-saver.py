@@ -105,6 +105,11 @@ def compare(first, second):
     }
 
 
+def held(look):
+    """The memory of all apps together: what is in the memory itself, and what was moved to zram."""
+    return {key: sum(group[key] for group in look['groups'].values()) for key in ('memory', 'swap')}
+
+
 def is_like(picture, other, most=0.03):
     """Whether two pictures of the screen show the same, except for a clock or a blinking line."""
     from PIL import Image, ImageChops
@@ -125,6 +130,9 @@ def with_level(text, level):
 def table(results):
     rows = [
         ('Memory in use', lambda one: f'{one["used"] / MEGABYTE:.0f} MB'),
+        ('Before, the same', lambda one: f'{one["before"] / MEGABYTE:.0f} MB'),
+        ('Apps, before', lambda one: f'{one["hidden"]["memory"] / MEGABYTE:.0f} MB'),
+        ('Apps, after', lambda one: f'{one["rested"]["memory"] / MEGABYTE:.0f} MB'),
         ('Moved to zram', lambda one: f'{one["swap"] / MEGABYTE:.0f} MB'),
         ('Its size there', lambda one: f'{one["squeezed"] / MEGABYTE:.0f} MB'),
         ('Processor, all', lambda one: f'{one["processor"]:.1f}%'),
@@ -213,11 +221,13 @@ def measure(machine, level):
         if not is_like(f'{machine.folder}/{level}-hidden.png', reference):
             break
     keep.check('the apps are hidden', not is_like(f'{machine.folder}/{level}-hidden.png', reference), f'see {level}-hidden.png')
+    # The same computer before anything sleeps. Two computers are never quite alike.
+    hidden = machine.look()
     time.sleep(SLEEPS_AFTER[level])
     first = machine.look()
     time.sleep(MEASURES)
     second = machine.look()
-    result = {**compare(first, second), 'woken': None, 'shown': None}
+    result = {**compare(first, second), 'before': hidden['all'] - hidden['free'], 'hidden': held(hidden), 'rested': held(second), 'woken': None, 'shown': None}
     print(f'  asleep: {", ".join(result["asleep"]) or "none"}; awake: {", ".join(result["awake"]) or "none"}')
     machine.shot(f'{level}-asleep')
     own = [group for name, group in second['groups'].items() if name.startswith('uos-app-')]
@@ -240,15 +250,16 @@ def measure(machine, level):
 
 
 def try_arithmetic():
-    group = {'program': 'foot', 'asleep': True, 'time': 3_000_000, 'files': []}
+    group = {'program': 'foot', 'asleep': True, 'time': 3_000_000, 'files': [], 'memory': 40, 'swap': 2}
     first = {'at': 0, 'busy': 100, 'groups': {'a': {**group, 'time': 0}}}
     second = {'at': 60, 'busy': 700, 'ticks': 100, 'all': 2000, 'free': 500, 'swap': 9, 'squeezed': 3, 'groups': {'a': group, 'b': {**group, 'program': 'brave', 'asleep': False}}}
     found = compare(first, second)
     assert found == {'used': 1500, 'swap': 9, 'squeezed': 3, 'processor': 10.0, 'apps': 10.0, 'asleep': ['foot'], 'awake': ['brave']}, found
+    assert held(second) == {'memory': 80, 'swap': 4}, held(second)
     file = json.loads(with_level('{"format":1,"number":7,"data":{"theme":"dark"},"unread":{"x":1}}', 'strong'))
     assert file == {'format': 1, 'number': 1007, 'data': {'theme': 'dark', 'appRest': 'strong'}, 'unread': {'x': 1}}, file
     assert json.loads(with_level('', 'off'))['data'] == {'appRest': 'off'}
-    result = {**found, 'woken': None, 'shown': 140.4}
+    result = {**found, 'before': 1600, 'hidden': held(second), 'rested': held(second), 'woken': None, 'shown': 140.4}
     lines = table({'off': result, 'strong': {**result, 'woken': 12.6}}).splitlines()
     assert lines[0].split() == ['off', 'strong'] and lines[-2].split() == ['Woken', 'after', '-', '13', 'ms'], lines
     for code in (START, LOOK, WAKE):

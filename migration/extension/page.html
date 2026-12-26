@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Move to Universal OS</title>
+    <link rel="stylesheet" href="page.css" />
+    <script type="module" src="page.js"></script>
+  </head>
+  <body>
+    <button id="language" type="button" lang="ar">العربية</button>
+    <main>
+      <h1>Take your sign-ins along</h1>
+      <p>
+        So that you do not have to sign in to every website again, this page saves one file. You
+        choose the password that opens it.
+      </p>
+      <div class="lists">
+        <section>
+          <h2>In the file</h2>
+          <ul>
+            <li>What keeps you signed in to websites (cookies)</li>
+            <li>Bookmarks and history</li>
+            <li>The names of your extensions</li>
+          </ul>
+        </section>
+        <section>
+          <h2>Not in the file</h2>
+          <ul>
+            <li>Your saved passwords. Use the sync of the browser for them.</li>
+            <li>Private windows</li>
+            <li>Other profiles of this browser. Do the same in each one.</li>
+          </ul>
+        </section>
+      </div>
+      <p>
+        The file stays on this computer. Nothing is sent anywhere, and nothing is written without
+        the password.
+      </p>
+      <form id="form">
+        <label for="password">A password for the file</label>
+        <input id="password" type="password" autocomplete="new-password" autofocus required />
+        <p class="hint">At least 10 characters. A few words are easy to remember.</p>
+        <label for="again">The same password again</label>
+        <input id="again" type="password" autocomplete="new-password" required />
+        <p class="hint">
+          Remember it. You need it once on Universal OS, and nobody can open the file without it.
+        </p>
+        <button id="save" type="submit">Save the file</button>
+      </form>
+      <p id="state" role="status"></p>
+      <section id="done" hidden>
+        <h2>The file is saved</h2>
+        <p id="counts"></p>
+        <ol>
+          <li>Go back to the window "Move to Universal OS" and choose the file there.</li>
+          <li>Do not sign out here, because that ends the sign-ins in the file too.</li>
+          <li>You can remove this extension now.</li>
+        </ol>
+        <p>
+          Some websites tie a sign-in to one computer. They ask you to sign in again, and that is
+          normal.
+        </p>
+        <button id="remove" type="button">Remove this extension</button>
+      </section>
+    </main>
+  </body>
+</html>

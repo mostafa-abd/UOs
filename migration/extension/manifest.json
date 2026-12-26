@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Move to Universal OS",
+  "description": "Saves the sign-ins, bookmarks and history of this browser in one locked file, for the move to Universal OS. Nothing is sent anywhere.",
+  "version": "1.0",
+  "minimum_chrome_version": "130",
+  "incognito": "not_allowed",
+  "permissions": ["bookmarks", "cookies", "history", "management"],
+  "host_permissions": ["<all_urls>"],
+  "action": { "default_title": "Move to Universal OS" },
+  "background": { "service_worker": "open.js" },
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+  }
+}

@@ -2,7 +2,7 @@
 
 [RSCode](https://github.com/rokartur/rscode) is VS Code written anew in Rust, by people who are not connected with Microsoft. **ucode** is our changed build of it. It puts right what kept RSCode from taking the place of VS Code here: lines that begin with Arabic, the work without a graphics card, and what was missing for JavaScript and TypeScript.
 
-Until ucode has a release, the uos Store offers the unchanged RSCode of its makers as the lighter choice for whoever looks for VS Code ([`store-entry.json`](../apps/code/store-entry.json)). VS Code and VSCodium stay in the Store too.
+The uos Store offers ucode as the lighter choice for whoever looks for VS Code ([`store-entry.json`](../apps/code/store-entry.json)). VS Code and VSCodium stay in the Store too.
 
 ## What we change
 
@@ -110,7 +110,8 @@ RSCode itself turns such a line around as a whole, which is [known to its makers
 
 ## A new version
 
-- **ucode:** write the new commit of RSCode into `product.json`, make the folder anew and repair the patches that no longer fit. Push to a branch `work/code-…`: the workflow builds and tests. Try the Flatpak, raise `release`, put it into a release, and write address, SHA-256 and size into [`store-entry.next.json`](../apps/code/store-entry.next.json), which then becomes `store-entry.json`.
-- **RSCode:** `node apps/code/new-version.mjs` writes version, address, size and SHA-256 of its newest release into `store-entry.json`. Install it, open a project, look at the window buttons and the terminal, and correct "installed" and the limits.
-
-Then make the catalogue anew.
+1. Write the new commit of RSCode into `product.json`, raise `release`, make the folder anew and repair the patches that no longer fit.
+2. Push to a branch `work/code-…`: the workflow builds and tests.
+3. Install the Flatpak, open a project, and look at the window buttons and the terminal.
+4. Make a release for it, which must not become the "latest" one: `gh release create ucode-1.151.0.1 ucode-1.151.0.1-linux-x64.flatpak --latest=false --title "ucode 1.151.0.1"`
+5. Write version, address, SHA-256 and size into [`store-entry.json`](../apps/code/store-entry.json), and make the catalogue anew: `npm run store`.

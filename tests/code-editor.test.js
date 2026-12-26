@@ -2,38 +2,27 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 import { headerOf, markChanged, noticeOf, productOf } from '../apps/code/build/prepare.mjs';
-import { flatpakOf } from '../apps/code/new-version.mjs';
 
 const read = async (name) =>
   JSON.parse(await readFile(new URL(`../apps/code/${name}`, import.meta.url), 'utf8'));
 
-test('the Store offers one exact file of RSCode', async () => {
-  const { from, icon, screenshots } = await read('store-entry.json');
-  const release = `https://github.com/rokartur/rscode/releases/download/v${from.version}/`;
-  assert.equal(from.url, `${release}RSCode-${from.version}-linux-x64.flatpak`);
-  assert.match(from.sha256, /^[0-9a-f]{64}$/);
-  for (const picture of [icon, ...screenshots])
-    assert.ok(picture.includes(`/rokartur/rscode/v${from.version}/`), picture);
-});
-
-test('the system knows both editors by the names of the Store and of the build', async () => {
-  const { from } = await read('store-entry.json');
-  const { id, dataFolder } = await read('product.json');
-  const bridge = await readFile(new URL('../system/src/code_editor.rs', import.meta.url), 'utf8');
-  assert.ok(bridge.includes(`const RSCODE: &str = "${from.app}";`));
-  assert.ok(bridge.includes(`const UCODE: &str = "${id}";`));
-  assert.ok(bridge.includes(`(UCODE, "${dataFolder}")`));
-});
-
-test('the entry of our build only waits for its file', async () => {
-  const { from, icon, name } = await read('store-entry.next.json');
+test('the Store offers one exact file of our build', async () => {
+  const { from, icon, name } = await read('store-entry.json');
   const product = await read('product.json');
   assert.deepEqual([name, from.app], [product.name, product.id]);
   assert.ok(from.version.endsWith(`.${product.release}`));
-  const official = (await read('store-entry.json')).from;
-  const missing = Object.keys(official).filter((key) => !(key in from));
-  assert.deepEqual(missing, ['url', 'sha256', 'size']);
+  const release = `https://github.com/mostafa-abd/universal-os/releases/download/ucode-${from.version}/`;
+  assert.equal(from.url, `${release}ucode-${from.version}-linux-x64.flatpak`);
+  assert.match(from.sha256, /^[0-9a-f]{64}$/);
   assert.ok(icon.endsWith('/universal-os/main/apps/code/icon.svg'));
+});
+
+test('the system knows both editors by their names', async () => {
+  const { id, dataFolder } = await read('product.json');
+  const bridge = await readFile(new URL('../system/src/code_editor.rs', import.meta.url), 'utf8');
+  assert.ok(bridge.includes('const RSCODE: &str = "io.github.rokartur.rscode";'));
+  assert.ok(bridge.includes(`const UCODE: &str = "${id}";`));
+  assert.ok(bridge.includes(`(UCODE, "${dataFolder}")`));
 });
 
 test('every patch says what it does, why, and where it comes from', async () => {
@@ -85,28 +74,4 @@ test('the notice lists the changes, and changed files say that they are', async 
     '#!/bin/bash\n# Changed for X: see NOTICE.txt.\nls\n',
   );
   assert.equal(markChanged('a.json', '{}', 'X'), '{}');
-});
-
-test('finds the Flatpak in a release', () => {
-  const file = (name, digest) => ({
-    name,
-    size: 5,
-    digest,
-    browser_download_url: `https://${name}`,
-  });
-  const release = {
-    tag_name: 'v2.0.1',
-    assets: [
-      file('RSCode-2.0.1-linux-arm64.flatpak', 'sha256:a'),
-      file('RSCode-2.0.1-linux-x64.deb', 'sha256:b'),
-      file('RSCode-2.0.1-linux-x64.flatpak', 'sha256:c'),
-    ],
-  };
-  assert.deepEqual(flatpakOf(release), {
-    version: '2.0.1',
-    url: 'https://RSCode-2.0.1-linux-x64.flatpak',
-    size: 5,
-    sha256: 'c',
-  });
-  assert.throws(() => flatpakOf({ tag_name: 'v3', assets: [] }), /no Flatpak/);
 });

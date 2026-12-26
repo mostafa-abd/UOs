@@ -1,40 +1,38 @@
 {
   "$schema": "../../stores/uos/schema.json",
-  "id": "rscode",
-  "name": "RSCode",
-  "summary": "A lighter code editor that works like VS Code",
+  "id": "ucode",
+  "name": "ucode",
+  "summary": "Works like VS Code and needs less than half of its memory",
   "description": [
-    "It looks and works like VS Code, but is written anew in Rust instead of running in a browser. Git, a terminal, search, debugging and extensions are all there.",
-    "Git, C, C++ and Python are ready to use in its terminal. Extensions come from Open VSX, not from Microsoft.",
-    "This is the unchanged release of its makers, who are not connected with Microsoft or with Universal OS. It sends no usage data."
+    "It looks and works like VS Code, but is written in Rust instead of running in a browser. Git, a terminal, search, debugging and extensions are all there.",
+    "Arabic stands in code as in VS Code: signs stay in their place, and the cursor is on the letter that you see. Computers without a graphics card can use it too.",
+    "Git, C, C++ and Python are ready to use in its terminal. Extensions come from Open VSX, not from Microsoft. It sends no usage data.",
+    "It is RSCode by Artur Rok, changed for Universal OS. The makers of RSCode and Microsoft have no part in it. The list of changes is inside the app and in the source of Universal OS."
   ],
-  "developer": "Artur Rok and contributors",
+  "developer": "Universal OS, based on RSCode by Artur Rok",
   "license": "Apache-2.0",
-  "website": "https://github.com/rokartur/rscode",
+  "website": "https://github.com/mostafa-abd/universal-os/blob/main/docs/code-editor.md",
   "category": "development",
   "from": {
     "type": "bundle",
-    "app": "io.github.rokartur.rscode",
-    "version": "1.151.0.5",
-    "url": "https://github.com/rokartur/rscode/releases/download/v1.151.0.5/RSCode-1.151.0.5-linux-x64.flatpak",
-    "sha256": "5df671c08a9c57d0b0a258c6e8b0dc47fd0e72a49d1f2ec164b4a89501fbfa77",
-    "size": 114897960,
-    "installed": 445900000,
+    "app": "io.github.mostafa_abd.ucode",
+    "version": "1.151.0.1",
+    "url": "https://github.com/mostafa-abd/universal-os/releases/download/ucode-1.151.0.1/ucode-1.151.0.1-linux-x64.flatpak",
+    "sha256": "558c60deb7a4db516306bcd6f0c3c2ecb355f47dba18e21e3fa10d4116461ef6",
+    "size": 117305808,
+    "installed": 457600000,
     "runtime": "org.gnome.Sdk/x86_64/50"
   },
-  "icon": "https://raw.githubusercontent.com/rokartur/rscode/v1.151.0.5/port/assets/icon.png",
-  "screenshots": [
-    "https://raw.githubusercontent.com/rokartur/rscode/v1.151.0.5/port/assets/screenshot-light.png"
-  ],
-  "memory": 4,
+  "icon": "https://raw.githubusercontent.com/mostafa-abd/universal-os/main/apps/code/icon.svg",
+  "memory": 2,
   "permissions": ["network", "all-files", "commands", "x11"],
   "limits": [
-    "Lines that begin with Arabic look wrong: signs change their side, and long lines break in the wrong order. VSCodium shows them well.",
-    "Without a graphics card, scrolling needs far more of the processor than in VS Code.",
-    "Projects that ask for their own version of TypeScript need as much memory as in VS Code.",
     "Extensions that Microsoft allows only in VS Code are missing, such as its C/C++ and Remote ones.",
-    "The project is only a month old, so expect mistakes."
+    "The original is only a month old, so expect mistakes."
   ],
-  "words": ["code", "editor", "ide", "programming", "rust"],
-  "insteadOf": { "apps": ["VS Code", "Visual Studio Code"], "why": "Uses less memory than VS Code" }
+  "words": ["code", "editor", "ide", "programming", "rust", "arabic"],
+  "insteadOf": {
+    "apps": ["VS Code", "Visual Studio Code"],
+    "why": "Uses less than half of the memory of VS Code"
+  }
 }

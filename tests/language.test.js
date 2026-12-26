@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { test } from 'node:test';
-import { makeDictionary } from '../shell/src/core/language.js';
+import { initLanguage, makeDictionary } from '../shell/src/core/language.js';
 import {
   negative,
   partsOf,
@@ -9,6 +9,7 @@ import {
   turnedMove,
   turnedOrigin,
 } from '../shell/src/core/mirror.js';
+import { prefs } from '../shell/src/core/prefs.js';
 import { languages } from '../shell/src/data/languages.js';
 
 const folder = new URL('../shell/languages/', import.meta.url);
@@ -111,4 +112,22 @@ test('every language has its file, and each translation has the holes of its tex
       }
     }
   }
+});
+
+test('a language that cannot be read is asked for once, and never again and again', async (t) => {
+  let asked = 0;
+  t.mock.method(globalThis, 'fetch', () => {
+    asked += 1;
+    return Promise.reject(new Error('no answer'));
+  });
+  const before = prefs.language;
+  prefs.language = 'ar';
+  const problems = [];
+  initLanguage(
+    () => {},
+    (error) => problems.push(error.message),
+  );
+  await new Promise((done) => setTimeout(done, 20));
+  prefs.language = before;
+  assert.deepEqual([asked, problems], [1, ['no answer']]);
 });

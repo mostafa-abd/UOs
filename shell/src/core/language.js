@@ -247,7 +247,8 @@ export function initLanguage(redraw, onProblem) {
     load().then(
       (isNew) => isNew && redraw(),
       (error) => {
-        if (look) return;
+        // English again would only ask the same once more, without an end.
+        if (look || prefs.language === 'en') return;
         setPref('language', 'en');
         onProblem(error);
       },

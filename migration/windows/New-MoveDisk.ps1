@@ -3,7 +3,7 @@
 Makes or closes the virtual disk (.vhdx) of a trial. "Move to Universal OS" starts it as administrator.
 
 .DESCRIPTION
-It uses diskpart, which comes with every Windows. It makes a new file and touches no other disk.
+It uses what comes with every Windows 10 and 11. It makes a new file and touches no other disk.
 #>
 
 #Requires -Version 5.1
@@ -19,32 +19,63 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-function Invoke-DiskPart([string[]] $Lines) {
-    $script = [IO.Path]::GetTempFileName()
-    try {
-        [IO.File]::WriteAllText($script, ($Lines -join "`r`n") + "`r`n", [Text.Encoding]::Unicode)
-        $text = & "$env:SystemRoot\System32\diskpart.exe" /s $script
-        if ($LASTEXITCODE -ne 0) { throw (($text | Where-Object { $_ }) -join ' ') }
-    } finally { [IO.File]::Delete($script) }
+# New-VHD comes only with Hyper-V, and diskpart does not take a path with Arabic letters.
+function New-DiskFile([string] $Path, [int] $Megabytes) {
+    Add-Type -Namespace UniversalOS -Name Disk -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)]
+public struct Kind { public int Device; public Guid Vendor; }
+[StructLayout(LayoutKind.Explicit)]
+public struct Settings {
+    [FieldOffset(0)] public int Version;
+    [FieldOffset(8)] public Guid Id;
+    [FieldOffset(24)] public ulong Size;
+    [FieldOffset(32)] public uint Block;
+    [FieldOffset(36)] public uint Sector;
+    [FieldOffset(40)] public IntPtr Parent;
+    [FieldOffset(48)] public IntPtr Source;
+}
+[DllImport("virtdisk.dll", CharSet = CharSet.Unicode)]
+public static extern int CreateVirtualDisk(ref Kind kind, string path, int access, IntPtr security,
+    int flags, int provider, ref Settings settings, IntPtr overlapped, out IntPtr handle);
+[DllImport("kernel32.dll")]
+public static extern bool CloseHandle(IntPtr handle);
+'@
+    $kind = New-Object UniversalOS.Disk+Kind
+    $kind.Device = 3  # vhdx
+    $kind.Vendor = [Guid] 'ec984aec-a0f9-47e9-901f-71415a66345b'  # Microsoft
+    $settings = New-Object UniversalOS.Disk+Settings
+    $settings.Version = 1
+    $settings.Size = [uint64] $Megabytes * 1MB
+    $settings.Sector = 512
+    $handle = [IntPtr]::Zero
+    $code = [UniversalOS.Disk]::CreateVirtualDisk([ref] $kind, $Path, 0x100000, [IntPtr]::Zero, 0, 0, [ref] $settings, [IntPtr]::Zero, [ref] $handle)
+    if ($code) { throw (New-Object ComponentModel.Win32Exception $code) }
+    [void] [UniversalOS.Disk]::CloseHandle($handle)
 }
 
+$new = $false
 try {
     if ($File -notmatch '^[A-Za-z]:\\[^"\r\n]+\.vhdx$') { throw 'This is not a place for a virtual disk.' }
     if ($Action -eq 'close') {
-        Invoke-DiskPart "select vdisk file=`"$File`"", 'detach vdisk'
+        [void] (Dismount-DiskImage -ImagePath $File)
         [IO.File]::WriteAllText($Answer, 'ok')
         return
     }
     if (Test-Path -LiteralPath $File) { throw 'There is already a file with this name.' }
-    # In steps, so that no later step can reach another disk when an earlier one failed.
-    Invoke-DiskPart "create vdisk file=`"$File`" maximum=$Megabytes type=expandable"
-    Invoke-DiskPart "select vdisk file=`"$File`"", 'attach vdisk'
-    $disk = Get-DiskImage -ImagePath $File | Get-Disk
+    New-DiskFile $File $Megabytes
+    $new = $true
+    # The disk comes from its own file here, so that no step can reach another one.
+    $disk = Mount-DiskImage -ImagePath $File -StorageType VHDX -NoDriveLetter -PassThru | Get-DiskImage | Get-Disk
     if ("$($disk.PartitionStyle)" -ne 'RAW') { throw 'The new disk is not empty.' }
     $made = $disk | Initialize-Disk -PartitionStyle MBR -PassThru | New-Partition -UseMaximumSize -AssignDriveLetter
     [void] ($made | Format-Volume -FileSystem NTFS -NewFileSystemLabel 'UOS Move' -Confirm:$false)
     [IO.File]::WriteAllText($Answer, "ok $($made.DriveLetter):")
 } catch {
-    [IO.File]::WriteAllText($Answer, "$($_.Exception.GetBaseException().Message)")
+    $why = $_
+    if ($new) {
+        try { [void] (Dismount-DiskImage -ImagePath $File) } catch { }
+        [IO.File]::Delete($File)
+    }
+    [IO.File]::WriteAllText($Answer, "$($why.Exception.GetBaseException().Message)")
     exit 1
 }

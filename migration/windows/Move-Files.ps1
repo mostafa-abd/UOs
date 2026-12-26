@@ -224,6 +224,7 @@ function Set-Decision($Node, $Keep) {
 }
 
 function Test-Mixed($Node) {
+    if (-not $Node.Children) { return $false }
     $decision = Get-Decision $Node
     foreach ($child in @($Node.Children | Where-Object { $_ })) {
         if (($null -ne $child.Keep -and $child.Keep -ne $decision) -or $child.Kind -ne $Node.Kind -or (Test-Mixed $child)) { return $true }
@@ -236,6 +237,7 @@ function Test-Mixed($Node) {
 function Get-FileChoice($Rows, $Owned, [string[]] $Personal) {
     foreach ($row in $Rows) {
         if ($row.Kind -eq 'program') { continue }
+        if ($row.Kind -eq 'settings' -and -not $row.Children) { $row; continue }
         $holdsProgram = $row.Folder -and $row.Kind -eq 'files' -and @($Owned.Keys | Where-Object { Test-Inside $_ $row.Path }).Count
         if ($row.Folder -and ($holdsProgram -or (Test-Mixed $row))) {
             if ($row.More) {

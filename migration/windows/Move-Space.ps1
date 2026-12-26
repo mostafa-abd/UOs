@@ -34,12 +34,14 @@ function Test-InKept([string] $Path, $Kept, [string] $System) {
 function Get-ComingBytes($Choice, $Temporary, $Nodes, $Programs, [string] $System, [bool] $WithLocked, [string[]] $Extra) {
     $sum = 0L; $open = $false
     $kept = @{}
-    foreach ($node in $Choice) { $kept[$node.Path.TrimEnd('\')] = (Get-Decision $node) -ne $false }
-    foreach ($node in $Nodes) { $kept[$node.Path.TrimEnd('\')] = $true }
     foreach ($node in $Choice) {
-        if ((Get-Decision $node) -eq $false -or -not (Test-Inside $node.Path "$System\")) { continue }
+        $isKept = (Get-Decision $node) -ne $false
+        $kept[$node.Path.TrimEnd('\')] = $isKept
+        # The window works this out often, and there are hundreds of rows.
+        if (-not $isKept -or -not $node.Path.StartsWith("$System\", [StringComparison]::OrdinalIgnoreCase)) { continue }
         if ($node.Bytes -lt 0) { $open = $true } else { $sum += $node.Bytes }
     }
+    foreach ($node in $Nodes) { $kept[$node.Path.TrimEnd('\')] = $true }
     if ($Temporary.Keep) {
         foreach ($node in Get-TemporaryNode $Choice $Temporary) {
             if (-not (Test-Inside $node.Path "$System\")) { continue }

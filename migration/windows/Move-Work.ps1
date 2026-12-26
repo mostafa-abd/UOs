@@ -47,16 +47,19 @@ function Measure-Thing($Found, $Shared) {
         }
         if ($Shared.Urgent.Count) {
             try { Measure-FileNode $Shared.Urgent.Dequeue() $Found.Personal { $Shared.Stop } } catch { }
+            $Shared.Step++
             continue
         }
         $stop = { $Shared.Stop -or $Shared.Urgent.Count -or $Shared.Again }
         if ($again.Count) {
+            # Nobody waits for the rest.
+            if ($Shared.Busy -and -not $Shared.Again -and $again.Count -le $Shared.Rest) { $Shared.Busy = $false }
             $one = $again.Peek()
             try {
                 if ($one.PSObject.Properties['Bundle']) { Measure-Program $one $Found.System $stop }
                 else { Measure-Again $one $Found.Personal $stop }
             } catch { }
-            if (-not (& $stop)) { [void] $again.Dequeue() }
+            if (-not (& $stop)) { [void] $again.Dequeue(); $Shared.Step++ }
             continue
         }
         if ($Shared.Busy -and -not $Shared.Again) { $Shared.Busy = $false }
@@ -67,6 +70,7 @@ function Measure-Thing($Found, $Shared) {
             if ($one.PSObject.Properties['Bundle']) { Measure-Program $one $Found.System $stop }
             else { Measure-FileNode $one $Found.Personal $stop }
         } catch { }
+        $Shared.Step++
         if (-not $Shared.Urgent.Count -and -not $Shared.Again) { [void] $waiting.Dequeue() }
     }
 }

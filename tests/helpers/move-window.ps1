@@ -398,12 +398,11 @@ if ($Fit) {
         # Something is deleted in another window: only the largest folders are counted by themselves.
         Use-OtherWindow { [IO.File]::Delete("$Fit\Small\s.bin"); [IO.Directory]::Delete("$Fit\Temp", $true) }
         $small = $State.Found.Files[2]; $temporary = $State.Found.Temporary.Nodes[0]
-        Wait-For { -not $Shared.Busy -and $Live.Fit.Count.IsEnabled }
+        Wait-For { -not $temporary.Bytes -and $Live.Fit.Count.IsEnabled }
         $seen.Returned = $small.Bytes, $temporary.Bytes
         Push-Button (Find-Button 'Calculate again')
         $seen.Counting = $Live.Fit.Count.IsEnabled
-        Wait-For { -not $Shared.Busy }
-        Update-Window
+        Wait-For { $Live.Fit.Count.IsEnabled }
         $seen.Counted = $small.Bytes, $Live.Fit.Count.IsEnabled
         Use-OtherWindow { [IO.File]::Delete("$Fit\Videos\film.bin") }
         Wait-For { $Live.Fit.State.Text -eq 'There is enough space.' }
@@ -450,7 +449,7 @@ foreach ($words in 'en', 'ar') {
         $rows[5].Bytes = $(if ($one[0] -like '*-space' -or $one[1] -eq 'End') { 3GB } else { -1L })
         $State.Running = $one[0] -eq '8-problem'
         $State.Error = $(if ($one[0] -eq '8-problem') { 'Close these programs first: Telegram Desktop, Visual Studio Code' } else { $null })
-        $script:Shared = @{ Now = "$me\Pictures\2025\beach.jpg"; Done = 0.6GB; Total = 1.4GB; Stop = $false; Busy = $false; Counted = $true; Urgent = New-Object Collections.Queue }
+        $script:Shared = @{ Now = "$me\Pictures\2025\beach.jpg"; Done = 0.6GB; Total = 1.4GB; Stop = $false; Busy = $false; Counted = $true; Step = 0; Urgent = New-Object Collections.Queue }
         Show-Page
         $all["$($one[0])-$words"] = @(Get-Words $Root)
         if ($Pictures) { Save-Picture "$($one[0])-$words" $one[2] }

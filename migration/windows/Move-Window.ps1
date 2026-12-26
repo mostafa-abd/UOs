@@ -43,7 +43,7 @@ $Views = @{}     # path of a row -> the parts of it that change
 $Live = @{
     Fit = $null; Fits = $null; Listed = ''
     Need = $null; Free = $null; Space = $null; Told = $null; Counted = -1; Bar = $null; Now = $null; HowFar = $null; Temporary = $null
-    Groups = $null; Sorted = $null
+    Groups = $null; Sorted = $null; Stamp = $null; Worked = $null
 }
 $Choice = @()    # the files as the summary showed them
 $Between = @()   # folders of programs that stand between them
@@ -238,7 +238,7 @@ function Start-Work([string] $Code, [hashtable] $Values) {
     Stop-Work
     $script:Shared = [hashtable]::Synchronized(@{
         Stop = $false; Finished = $false; Error = $null; Trouble = ''; Result = $null; Now = ''; Done = 0L; Total = 0L
-        Counted = $false; Again = $null; Busy = $false; Urgent = [Collections.Queue]::Synchronized((New-Object Collections.Queue))
+        Counted = $false; Again = $null; Busy = $false; Rest = 0; Step = 0; Urgent = [Collections.Queue]::Synchronized((New-Object Collections.Queue))
     })
     $space = [runspacefactory]::CreateRunspace()
     $space.ApartmentState = 'STA'
@@ -876,11 +876,19 @@ function Request-Recount([bool] $All) {
     if ($All) {
         $things = @($State.Found.Temporary.Nodes) + $Choice + $Between + @($State.Found.Programs | Where-Object { $_.Keep })
     } else { $things = @(Get-TemporaryNode $Choice $State.Found.Temporary) + @(Get-ListedKept | ForEach-Object { $_.Thing }) }
-    # What is not counted yet has its turn anyway.
-    $Shared.Again = @($things | Where-Object {
-            if (-not $_) { $false } elseif ($_.PSObject.Properties['Bundle']) { $null -ne $_.Sizes }
-            else { $_.Bytes -ge 0 -and (Test-Inside $_.Path "$($State.Found.System)\") }
-        })
+    # What needs space comes first, the small ones before the large ones. Nobody has to wait for the
+    # rest. What is not counted yet has its turn anyway.
+    $first = @(); $rest = @()
+    foreach ($thing in $things) {
+        if (-not $thing) { continue }
+        if ($thing.PSObject.Properties['Bundle']) { if ($null -ne $thing.Sizes) { $first += @{ Thing = $thing; Count = 0L } }; continue }
+        if ($thing.Bytes -lt 0 -or -not (Test-Inside $thing.Path "$($State.Found.System)\")) { continue }
+        $counts = $(if ($thing.Kind -eq 'temporary') { $State.Found.Temporary.Keep } else { (Get-Decision $thing) -ne $false })
+        if ($counts) { $first += @{ Thing = $thing; Count = $thing.Count } } else { $rest += $thing }
+    }
+    if (-not $first.Count -and -not $rest.Count) { return }
+    $Shared.Rest = $rest.Count
+    $Shared.Again = @($first | Sort-Object { $_.Count } | ForEach-Object { $_.Thing }) + $rest
     $Shared.Busy = $true
 }
 
@@ -979,7 +987,7 @@ function New-FitCard {
     $view = @{ Need = New-Text '' 14 'text' $true (Get-Edge 0 8 0 0); Free = New-Text '' 14; State = New-Text '' 16 'good' $true (Get-Edge 0 2 0 0) }
     $view.Place = New-Text (T 'The package will also require space on this drive. You can choose another drive for it above.') 13 'soft'
     $view.List = New-Stack
-    $view.Count = New-Button (T 'Calculate again') 'Pill' $null { Request-Recount $true; Update-Window }
+    $view.Count = New-Button (T 'Calculate again') 'Pill' $null { Request-Recount $true; $this.IsEnabled = $false }
     $view.Count.Margin = Get-Edge 8 0 0 0
     $help = @((New-Text (T 'Temporary files can be deleted on the storage page of Windows. Universal OS deletes nothing itself.') 14 'text' $false (Get-Edge 0 10 0 6)),
         (New-Stack 'Horizontal' @((New-Button (T 'Open the storage page of Windows') 'Main' $null { Open-Storage }), $view.Count)),
@@ -1330,6 +1338,17 @@ function Step-Back {
 }
 
 # Looks several times a second at what the work next to the window has done.
+# Working out the space takes a moment, so it is done only when something changed, and not all the time.
+function Test-Changed {
+    if ($Live.Worked -and ([DateTime]::UtcNow - $Live.Worked).TotalSeconds -lt 2) { return $false }
+    $system = $State.Found.System
+    $target = $(if ($State.Target) { Get-FreeSpace $State.Target })
+    $now = "$($Shared.Step)|$($Shared.Busy)|$($Shared.Counted)|$(Get-FreeSpace "$system\")|$(Get-PageFileBytes $system)|$target"
+    if ($Live.Stamp -ceq $now) { return $false }
+    $Live.Stamp = $now; $Live.Worked = [DateTime]::UtcNow
+    return $true
+}
+
 function Update-Window {
     if ($Check -and $Check.Handle.IsCompleted) { Complete-Check; return }
     if (-not $Work) { return }
@@ -1360,8 +1379,9 @@ function Update-Window {
         return
     }
     if ($State.Page -eq 'Writing') { Update-Writing; return }
-    if ($State.Page -eq 'Summary') { Update-Need; return }
+    if ($State.Page -eq 'Summary') { if (Test-Changed) { Update-Need }; return }
     if ($State.Page -eq 'End') {
+        if (-not $State.Found -or -not (Test-Changed)) { return }
         $fits = $Live.Fits
         Update-Fit 0
         # The next steps depend on it.
@@ -1371,8 +1391,7 @@ function Update-Window {
     if ($Live.Temporary) {
         # The largest ones come first as soon as every size is known.
         if (-not $Live.Sorted -and $Shared.Counted) { Show-Page; return }
-        $Live.Temporary.Text = Get-TemporaryText $State.Found.Files
-        Update-Group
+        if (Test-Changed) { $Live.Temporary.Text = Get-TemporaryText $State.Found.Files; Update-Group }
     }
     foreach ($view in @($Views.Values)) {
         if ($view.Counted) { continue }

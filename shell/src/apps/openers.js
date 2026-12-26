@@ -59,7 +59,7 @@ async function openLink(app, link) {
 }
 
 /** What other programs hand over. The bridge has checked the paths, the links and the name. */
-function onHandedOver({ start, at, app, items = [], problem }) {
+function onHandedOver({ start, at, app, items = [], most, problem }) {
   if (problem) return notify('files', 'This could not be opened', problem);
   const id = shellId(start ?? app ?? '');
   if (start === 'office' && at) return runAction('office:home', at);
@@ -73,6 +73,12 @@ function onHandedOver({ start, at, app, items = [], problem }) {
     );
   }
   if (!items.length) return systemApps[id] && openWindow(id);
+  if (most)
+    notify(
+      'files',
+      'Not everything was opened',
+      `Only ${most} items can be opened at the same time. Open the others afterwards.`,
+    );
   for (const { path, link, folder } of items) {
     if (link) openLink(id, link);
     else if (folder) runAction('files:open-path', path);

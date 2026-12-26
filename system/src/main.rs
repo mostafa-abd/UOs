@@ -884,9 +884,11 @@ fn press_power(system: &System) {
 fn share_display() {
     let names = ["WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XCURSOR_THEME", "GTK_USE_PORTAL", "QT_QPA_PLATFORMTHEME"];
     let _ = Command::new("dbus-update-activation-environment").arg("--systemd").args(names).args(region::KINDS).arg("LOCPATH").stderr(Stdio::null()).status();
-    // What answers the apps can be left from the desktop before this one, whose display is gone. Then
-    // every app, and the browser of the shell too, waits 25 seconds for it. It starts again by itself.
-    let _ = run::run("systemctl", &["--user", "stop", "xdg-desktop-portal.service", "xdg-desktop-portal-gtk.service", "xdg-desktop-portal-wlr.service"], 10);
+    // What answers the apps loses its display with the desktop before this one. The bus has asked for
+    // a new one in vain then, and for 25 seconds it does not ask again, while every app waits. So
+    // they are started here. This needs no waiting: the bus keeps the questions until they are there.
+    let services = ["xdg-desktop-portal-gtk.service", "xdg-desktop-portal-wlr.service", "xdg-desktop-portal.service"];
+    let _ = Command::new("systemctl").args(["--user", "--no-block", "restart"]).args(services).stderr(Stdio::null()).status();
 }
 
 /// Tells the page about the battery now and then, and about networks as soon as they change.

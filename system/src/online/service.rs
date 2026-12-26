@@ -758,12 +758,12 @@ fn title_of(text: &str) -> String {
 mod tests {
     use super::*;
 
-    const EVENT: &str = "BEGIN:VCALENDAR\r\nPRODID:x\r\nBEGIN:VEVENT\r\nUID:abc\r\n def\r\nDTSTAMP:1\r\nATTENDEE:mailto:a@b.c\r\nSUMMARY:Tea\\, cake\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    const EVENT: &str = "BEGIN:VCALENDAR\r\nPRODID:x\r\nBEGIN:VEVENT\r\nUID:old\r\n name\r\nDTSTAMP:1\r\nATTENDEE:mailto:a@b.c\r\nSUMMARY:Tea\\, cake\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 
     #[test]
     fn a_copy_has_a_name_of_its_own_and_no_guests() {
         let copy = as_copy(EVENT);
-        assert!(!copy.contains("abc") && !copy.contains("def") && !copy.contains("ATTENDEE") && copy.contains("@universal-os"));
+        assert!(!copy.contains("old") && !copy.contains("name") && !copy.contains("ATTENDEE") && copy.contains("@universal-os"));
         assert!(copy.starts_with("BEGIN:VCALENDAR\r\n") && copy.ends_with("END:VCALENDAR\r\n"));
         assert_eq!(title_of(EVENT), "Tea, cake");
         assert!(copy.lines().all(|line| line.len() <= 75));
@@ -771,7 +771,7 @@ mod tests {
 
     #[test]
     fn the_time_of_writing_makes_no_difference() {
-        assert!(is_same(EVENT, &EVENT.replace("DTSTAMP:1", "DTSTAMP:2").replace("\r\n def", "def").replace('\r', "")));
+        assert!(is_same(EVENT, &EVENT.replace("DTSTAMP:1", "DTSTAMP:2").replace("\r\n name", "name").replace('\r', "")));
         assert!(!is_same(EVENT, &EVENT.replace("Tea", "Coffee")));
     }
 

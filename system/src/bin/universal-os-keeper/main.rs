@@ -103,6 +103,9 @@ mod joined;
 #[path = "../../kept.rs"]
 #[allow(dead_code)]
 mod kept;
+#[path = "../../long_name.rs"]
+#[allow(dead_code)]
+mod long_name;
 #[path = "../../luks.rs"]
 mod luks;
 #[allow(dead_code)]

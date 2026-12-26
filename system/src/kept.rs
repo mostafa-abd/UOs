@@ -11,15 +11,19 @@
 //!
 //! Only a note about this very partition counts, and only with "complete". Even then nothing of it is
 //! simply believed: every file that is kept is looked for at its new place.
+//!
+//! An error is never taken for "there is nothing". What cannot be read, or leads to an unknown place,
+//! keeps Windows as well as a file that is missing.
 
+use crate::long_name::fit_path;
 use crate::undo::UNDO;
 use ring::digest::{Context, SHA256};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs::{self, Metadata, OpenOptions};
-use std::io::Read;
+use std::io::{self, ErrorKind, Read};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::Instant;
 
 /// The folder of the program that ran in Windows, on whatever partition it is.
@@ -33,22 +37,66 @@ const NAMED: usize = 5;
 /// So many items on the list of what is still open.
 const NAMED_OPEN: usize = 100;
 
-/// Windows does not tell small and large letters apart, and ntfs-3g does. Links are not followed.
-pub fn find(folder: &Path, path: &[&str]) -> Option<PathBuf> {
+/// All reading of Windows goes through these two, so that a test can let it fail.
+fn list(folder: &Path) -> io::Result<fs::ReadDir> {
+    #[cfg(test)]
+    tests::fail_at(folder)?;
+    fs::read_dir(folder)
+}
+
+fn about(place: &Path) -> io::Result<Metadata> {
+    #[cfg(test)]
+    tests::fail_at(place)?;
+    place.symlink_metadata()
+}
+
+/// What is at a path of Windows.
+#[derive(Debug, PartialEq)]
+pub enum At {
+    Nothing,
+    Is(PathBuf),
+    /// A link, here or on the way. It is never followed.
+    Link(PathBuf),
+    /// Something is there, or can be there.
+    Unreadable(PathBuf),
+}
+
+/// Windows does not tell small and large letters apart, and ntfs-3g does.
+pub fn at(folder: &Path, path: &[&str]) -> At {
     let mut place = folder.to_owned();
     for name in path {
         let exact = place.join(name);
-        place = if exact.symlink_metadata().is_ok() {
-            exact
-        } else {
-            let wanted = name.to_lowercase();
-            fs::read_dir(&place).ok()?.flatten().find(|entry| entry.file_name().to_string_lossy().to_lowercase() == wanted)?.path()
+        let found = match about(&exact) {
+            Ok(about) => Ok(Some((exact, about))),
+            Err(error) if error.kind() == ErrorKind::NotFound => with_other_letters(&place, name),
+            Err(error) => Err(error),
         };
-        if place.symlink_metadata().ok()?.is_symlink() {
-            return None;
+        match found {
+            Ok(Some((found, about))) if about.is_symlink() => return At::Link(found),
+            Ok(Some((found, _))) => place = found,
+            Ok(None) => return At::Nothing,
+            // Nothing lies in a file.
+            Err(error) if error.kind() == ErrorKind::NotADirectory => return At::Nothing,
+            Err(_) => return At::Unreadable(place.join(name)),
         }
     }
-    Some(place)
+    At::Is(place)
+}
+
+fn with_other_letters(folder: &Path, name: &str) -> io::Result<Option<(PathBuf, Metadata)>> {
+    let wanted = name.to_lowercase();
+    for entry in list(folder)? {
+        let entry = entry?;
+        if entry.file_name().to_string_lossy().to_lowercase() == wanted {
+            return about(&entry.path()).map(|about| Some((entry.path(), about)));
+        }
+    }
+    Ok(None)
+}
+
+/// For whoever needs no reason when it cannot be used.
+pub fn find(folder: &Path, path: &[&str]) -> Option<PathBuf> {
+    if let At::Is(place) = at(folder, path) { Some(place) } else { None }
 }
 
 /// The names in "C:\Users\Mona", for the drive "C". A path that could lead out of it is none.
@@ -66,15 +114,27 @@ fn small(names: &[&str]) -> Vec<String> {
 /// What was found at a path that is kept.
 pub enum Found<'a> {
     File(&'a Path, &'a Metadata),
-    /// Only Windows can open it, such as a file of OneDrive. It looks like a link that leads nowhere.
+    /// Only Windows can open it, such as a file of OneDrive.
     Closed,
+    /// A link of Windows to another place.
+    Link(&'a Path),
+    Unreadable,
 }
 
-/// Windows has ways to keep a file that are unknown here. It looks like a link that leads nowhere, or
-/// like a file with a size and no content.
+/// How ntfs-3g shows what it does not know: as a link that leads to these words.
+const UNKNOWN_KIND: &str = "unsupported reparse";
+/// A program of the Microsoft Store that can be started by its name. There is nothing in it.
+const START_NAME: &str = "unsupported reparse tag 0x8000001b";
+
+fn is_start_name(place: &Path) -> bool {
+    fs::read_link(place).is_ok_and(|to| to.to_string_lossy().to_lowercase().starts_with(START_NAME))
+}
+
+/// Windows has ways to keep a file or folder that are unknown here. It looks like a link that leads
+/// nowhere, or like a file with a size and no content.
 fn is_closed(place: &Path, about: &Metadata) -> bool {
     if about.is_symlink() {
-        return fs::read_link(place).is_ok_and(|to| to.to_string_lossy().starts_with("unsupported reparse"));
+        return fs::read_link(place).map_or(true, |to| to.to_string_lossy().starts_with(UNKNOWN_KIND));
     }
     about.is_file() && about.len() > 4096 && about.blocks() == 0
 }
@@ -89,7 +149,22 @@ impl Choices {
             let names = names_in(file["from"].as_str()?, drive)?;
             Some((small(&names), file["keep"] != false))
         });
-        Choices(entries.collect())
+        let mut choices = HashMap::new();
+        for (path, keep) in entries {
+            // Two answers about the same path: it is kept.
+            *choices.entry(path).or_insert(false) |= keep;
+        }
+        Choices(choices)
+    }
+
+    /// The answer for a path. The nearest entry above it counts.
+    fn answer(&self, path: &[String]) -> Option<bool> {
+        (1..=path.len()).rev().find_map(|end| self.0.get(&path[..end])).copied()
+    }
+
+    /// Entries that speak of something inside of this folder.
+    fn inside<'a>(&'a self, path: &'a [String]) -> impl Iterator<Item = bool> + 'a {
+        self.0.iter().filter(|(other, _)| other.len() > path.len() && other.starts_with(path)).map(|(_, keep)| *keep)
     }
 
     /// True when an entry speaks of this path, or of a folder that it lies in.
@@ -97,47 +172,126 @@ impl Choices {
         (1..=path.len()).any(|end| self.0.contains_key(&path[..end]))
     }
 
-    /// Tells about everything that is kept, with its path in small letters.
+    /// Tells about everything that is kept, with its path in small letters. It goes down from the drive
+    /// itself, so nothing on the way can fail without a word.
     pub fn each(&self, root: &Path, tell: &mut dyn FnMut(&[String], Found)) {
-        let tops = self.0.keys().filter(|path| !self.knows(&path[..path.len() - 1]));
-        for path in tops {
-            let names: Vec<&str> = path.iter().map(String::as_str).collect();
-            if let Some(place) = find(root, &names) {
-                self.each_in(&place, path, false, tell);
-            }
-        }
+        self.each_in(root, &[], false, tell);
     }
 
     fn each_in(&self, place: &Path, path: &[String], above: bool, tell: &mut dyn FnMut(&[String], Found)) {
         let keep = self.0.get(path).copied().unwrap_or(above);
-        let Ok(about) = place.symlink_metadata() else {
-            return if keep { tell(path, Found::Closed) };
-        };
-        if keep && is_closed(place, &about) {
-            return tell(path, Found::Closed);
-        }
-        if keep && about.is_file() {
-            tell(path, Found::File(place, &about));
-        }
         // Without a choice inside of it, nothing in there can count.
-        if !about.is_dir() || !keep && !self.0.keys().any(|other| other.len() > path.len() && other.starts_with(path)) {
+        if !keep && !self.inside(path).any(|keep| keep) {
             return;
         }
-        let Ok(inside) = fs::read_dir(place) else {
-            return if keep { tell(path, Found::Closed) };
-        };
-        for entry in inside {
-            let Ok(entry) = entry else {
-                if keep {
-                    tell(path, Found::Closed);
-                }
-                continue;
-            };
-            let mut path = path.to_vec();
-            path.push(entry.file_name().to_string_lossy().to_lowercase());
-            self.each_in(&entry.path(), &path, keep, tell);
+        let Ok(about) = about(place) else { return tell(path, Found::Unreadable) };
+        if about.is_dir() {
+            let Ok(inside) = list(place) else { return tell(path, Found::Unreadable) };
+            for entry in inside {
+                let Ok(entry) = entry else {
+                    tell(path, Found::Unreadable);
+                    continue;
+                };
+                let mut path = path.to_vec();
+                path.push(entry.file_name().to_string_lossy().to_lowercase());
+                self.each_in(&entry.path(), &path, keep, tell);
+            }
+        } else if is_closed(place, &about) {
+            if !is_start_name(place) {
+                tell(path, Found::Closed);
+            }
+        } else if about.is_symlink() {
+            tell(path, Found::Link(place));
+        } else if about.is_file() {
+            // Without `keep`, a file has taken the place of the folder that the choices speak of.
+            if keep {
+                tell(path, Found::File(place, &about));
+            }
+        } else {
+            tell(path, Found::Unreadable);
         }
     }
+}
+
+/// Where a link of Windows leads, as ntfs-3g shows it.
+#[derive(Debug, PartialEq)]
+enum Target {
+    /// To this path of the same drive, in small letters.
+    Here(Vec<String>),
+    /// To another drive, which stays.
+    Away,
+    Unknown,
+}
+
+/// `path` is where the link itself lies.
+fn target(root: &Path, link: &Path, path: &[String], drive: &str) -> Target {
+    let Some(to) = fs::read_link(link).ok().filter(|to| !to.to_string_lossy().starts_with(UNKNOWN_KIND)) else { return Target::Unknown };
+    let (mut names, rest) = match to.strip_prefix(root) {
+        Ok(rest) => (Vec::new(), rest),
+        Err(_) if to.is_absolute() => return Target::Unknown,
+        Err(_) => (path[..path.len().saturating_sub(1)].to_vec(), to.as_path()),
+    };
+    for name in rest.components() {
+        match name {
+            Component::Normal(name) => match name.to_str() {
+                Some(name) => names.push(name.to_lowercase()),
+                None => return Target::Unknown,
+            },
+            Component::ParentDir if names.pop().is_some() => {}
+            Component::CurDir => {}
+            _ => return Target::Unknown,
+        }
+    }
+    // What is not found on this drive has a name like ".NTFS-3G/d:/Folder".
+    if names.first().is_some_and(|name| name == ".ntfs-3g") {
+        return match names.get(1).and_then(|name| name.strip_suffix(':')) {
+            Some(letter) if letter.eq_ignore_ascii_case(drive) => Target::Here(names.split_off(2)),
+            Some(letter) if letter.len() == 1 => Target::Away,
+            _ => Target::Unknown,
+        };
+    }
+    Target::Here(names)
+}
+
+/// Whether nothing is lost when this link goes: what it leads to has its own place on the list, is on
+/// another drive, or is not there.
+fn is_known_link(root: &Path, link: &Path, path: &[String], drive: &str, choices: &Choices) -> bool {
+    let mut names = match target(root, link, path, drive) {
+        Target::Here(names) => names,
+        Target::Away => return true,
+        Target::Unknown => return false,
+    };
+    // A link can lead to a place behind another one.
+    for _ in 0..8 {
+        if names.is_empty() || choices.knows(&names) || choices.inside(&names).next().is_some() {
+            return true;
+        }
+        match at(root, &names.iter().map(String::as_str).collect::<Vec<_>>()) {
+            At::Nothing => return true,
+            At::Is(place) => return is_empty(&place),
+            At::Unreadable(_) => return false,
+            At::Link(next) => {
+                let before = small_path(root, &next);
+                let rest = names.split_off(before.len().min(names.len()));
+                names = match target(root, &next, &before, drive) {
+                    Target::Here(names) => names,
+                    Target::Away => return true,
+                    Target::Unknown => return false,
+                };
+                names.extend(rest);
+            }
+        }
+    }
+    false
+}
+
+fn is_empty(folder: &Path) -> bool {
+    list(folder).is_ok_and(|mut inside| inside.next().is_none())
+}
+
+/// The path of something below `root`, in small letters.
+fn small_path(root: &Path, place: &Path) -> Vec<String> {
+    place.strip_prefix(root).unwrap_or(place).components().map(|name| name.as_os_str().to_string_lossy().to_lowercase()).collect()
 }
 
 /* ---------- What can hold something of a person ---------- */
@@ -146,17 +300,43 @@ pub fn is_one_of(name: &str, list: &[&str]) -> bool {
     list.contains(&name.to_lowercase().as_str())
 }
 
-/// Items of a folder in the order of their names. Real links are left out: what they lead to has its
-/// own place.
-pub fn items(folder: &Path) -> Vec<(String, bool)> {
-    let mut all: Vec<(String, bool)> = fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| Some((entry.file_name().into_string().ok()?, entry.metadata().ok()?, entry.path())))
-        .filter(|(_, about, place)| about.is_dir() || about.is_file() || is_closed(place, about))
-        .map(|(name, about, _)| (name, about.is_dir()))
-        .collect();
+/// What a listing had to leave out.
+#[derive(Debug, Default)]
+pub struct Unclear {
+    /// There can be something, but it cannot be read or named.
+    pub unreadable: Vec<PathBuf>,
+    /// Links to other places.
+    pub links: Vec<PathBuf>,
+}
+
+impl Unclear {
+    fn add_without(&mut self, other: Unclear, names: &[&str]) {
+        let is_wanted = |place: &PathBuf| !place.file_name().is_some_and(|name| is_one_of(&name.to_string_lossy(), names));
+        self.unreadable.extend(other.unreadable.into_iter().filter(is_wanted));
+        self.links.extend(other.links.into_iter().filter(is_wanted));
+    }
+}
+
+/// Items of a folder in the order of their names, and whether they are folders.
+pub fn items(folder: &Path, unclear: &mut Unclear) -> Vec<(String, bool)> {
+    let mut all = Vec::new();
+    let Ok(entries) = list(folder) else {
+        unclear.unreadable.push(folder.to_owned());
+        return all;
+    };
+    for entry in entries {
+        let Ok(place) = entry.map(|entry| entry.path()) else {
+            unclear.unreadable.push(folder.to_owned());
+            continue;
+        };
+        // A path of Windows cannot hold a name with such a letter.
+        let name = place.file_name().and_then(|name| name.to_str()).filter(|name| !name.contains('\\'));
+        match (name, about(&place)) {
+            (_, Ok(about)) if about.is_symlink() && !is_closed(&place, &about) => unclear.links.push(place),
+            (Some(name), Ok(about)) if about.is_dir() || about.is_file() || about.is_symlink() => all.push((name.to_owned(), about.is_dir())),
+            _ => unclear.unreadable.push(place),
+        }
+    }
     all.sort_by_key(|(name, is_folder)| (!is_folder, name.to_lowercase()));
     all
 }
@@ -173,40 +353,67 @@ const NO_PEOPLE: [&str; 4] = ["all users", "default", "default user", "defaultus
 
 /// Every place that can hold something of a person, all of them kept until somebody says otherwise.
 /// `group` is "people", "drive" or "programs", for the page.
-pub fn files(root: &Path, drive: &str) -> Vec<Value> {
+pub fn files(root: &Path, drive: &str, unclear: &mut Unclear) -> Vec<Value> {
     let mut all = Vec::new();
-    let mut add = |names: &[&str], to: String, group: &str, of: &str| {
+    let on_drive = format!("Drive {drive}");
+    let mut add = |names: &[&str], mut to: String, group: &str, of: &str| {
+        // On this disk, two names can differ only in their letters.
+        while all.iter().any(|other: &Value| other["to"] == to.as_str()) {
+            to += " (2)";
+        }
         all.push(json!({ "from": format!("{drive}:\\{}", names.join("\\")), "keep": true, "to": to, "place": "stays", "group": group, "of": of }));
     };
-    let users = find(root, &["Users"]);
-    let people: Vec<String> = users.iter().flat_map(|users| items(users)).filter(|(name, is_folder)| *is_folder && !is_one_of(name, &NO_PEOPLE)).map(|(name, _)| name).collect();
+    // The names that Windows makes itself hold nothing of a person, and some of them are links.
+    let mut in_users = Unclear::default();
+    let users = at(root, &["Users"]);
+    let entries = match &users {
+        At::Is(users) => items(users, &mut in_users),
+        At::Nothing => Vec::new(),
+        At::Link(users) | At::Unreadable(users) => {
+            in_users.unreadable.push(users.clone());
+            Vec::new()
+        }
+    };
+    unclear.add_without(in_users, &NO_PEOPLE);
+    let (people, loose): (Vec<_>, Vec<_>) = entries.into_iter().filter(|(name, _)| !is_one_of(name, &NO_PEOPLE)).partition(|(_, is_folder)| *is_folder);
+    let people: Vec<String> = people.into_iter().map(|(name, _)| name).collect();
+    for (name, _) in loose.iter().filter(|(name, _)| !name.eq_ignore_ascii_case("desktop.ini")) {
+        add(&["Users", name], format!("~/From Windows/{on_drive}/Users/{name}"), "drive", "");
+    }
     // The first one with a desktop is the person who installs. The folders of others stay together.
     let first = people.iter().find(|name| !name.eq_ignore_ascii_case("public") && find(root, &["Users", name, "Desktop"]).is_some());
     for person in &people {
-        let Some(home) = find(root, &["Users", person]) else { continue };
-        for (name, is_folder) in items(&home) {
+        let At::Is(users) = &users else { continue };
+        let home = users.join(person);
+        // What lies on the drive itself has a folder beside those of the people.
+        let folder = if person.eq_ignore_ascii_case(&on_drive) { format!("{person} (2)") } else { person.clone() };
+        for (name, is_folder) in items(&home, unclear) {
             if name.eq_ignore_ascii_case("AppData") {
-                let to = format!("~/.local/share/universal-os/from-windows/{person}/AppData");
+                let to = format!("~/.local/share/universal-os/from-windows/{folder}/AppData");
                 add(&["Users", person, &name], to, "programs", person);
                 continue;
             }
             let lower = name.to_lowercase();
-            if !is_folder && (lower.starts_with("ntuser.") || lower == "desktop.ini") || is_folder && fs::read_dir(home.join(&name)).is_ok_and(|mut inside| inside.next().is_none()) {
+            if !is_folder && (lower.starts_with("ntuser.") || lower == "desktop.ini") || is_folder && is_empty(&home.join(&name)) {
                 continue;
             }
             let known = KNOWN.iter().find(|known| known.eq_ignore_ascii_case(&name));
             let to = match known {
                 Some(known) if Some(person) == first => format!("~/{known}"),
-                _ => format!("~/From Windows/{person}/{name}"),
+                _ => format!("~/From Windows/{folder}/{name}"),
             };
             add(&["Users", person, &name], to, "people", person);
         }
     }
-    for (name, _) in items(root) {
+    // "Documents and Settings" is a link of Windows to the people.
+    let mut at_top = Unclear::default();
+    let entries = items(root, &mut at_top);
+    unclear.add_without(at_top, &OF_WINDOWS);
+    for (name, _) in entries {
         if name.eq_ignore_ascii_case("ProgramData") {
-            add(&[&name], "~/.local/share/universal-os/from-windows/ProgramData".into(), "programs", "");
+            add(&[&name], format!("~/.local/share/universal-os/from-windows/{on_drive}/ProgramData"), "programs", "");
         } else if !is_one_of(&name, &OF_WINDOWS) && !name.eq_ignore_ascii_case("Users") && name != PACKAGE && name != UNDO {
-            add(&[&name], format!("~/From Windows/{name}"), "drive", "");
+            add(&[&name], format!("~/From Windows/{on_drive}/{name}"), "drive", "");
         }
     }
     all
@@ -214,7 +421,7 @@ pub fn files(root: &Path, drive: &str) -> Vec<Value> {
 
 /// The list of the package, and everything on the drive that it says nothing about. Windows can have
 /// got new files since the package was made. They are kept.
-pub fn with_rest(package: &Value, root: &Path) -> Value {
+pub fn with_rest(package: &Value, root: &Path, unclear: &mut Unclear) -> Value {
     let mut list = package.clone();
     let drive = list["from"]["drive"].as_str().unwrap_or("C").to_owned();
     let known = Choices::read(&list["files"], &drive);
@@ -222,7 +429,7 @@ pub fn with_rest(package: &Value, root: &Path) -> Value {
         let names = file["from"].as_str().and_then(|from| names_in(from, &drive)).unwrap_or_default();
         !known.knows(&names.iter().map(|name| name.to_lowercase()).collect::<Vec<_>>())
     };
-    let rest = files(root, &drive).into_iter().filter(is_new);
+    let rest = files(root, &drive, unclear).into_iter().filter(is_new);
     if let Some(all) = list["files"].as_array_mut() {
         all.extend(rest);
     }
@@ -282,6 +489,16 @@ struct Went {
     to: PathBuf,
 }
 
+impl Went {
+    /// The new place of a file, below the home folder. `old` is its path below the old partition, with
+    /// the names as they are written on the disk. One that is too long here was shortened.
+    fn place(&self, old: &Path) -> PathBuf {
+        let below = fit_path(&old.components().skip(self.from.len()).collect::<PathBuf>());
+        // For a single file nothing is left, and joining that would add a "/".
+        self.to.components().chain(below.components()).collect()
+    }
+}
+
 struct Pair {
     old: PathBuf,
     new: PathBuf,
@@ -327,6 +544,24 @@ pub fn open_items(home: &Path, owner: u32, serial: &str, drive: &str) -> (Vec<Va
     (named, left.len())
 }
 
+/// Why something keeps Windows.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Why {
+    Missing,
+    Unreadable,
+    UnknownLink,
+}
+
+impl Why {
+    fn say(self, place: &str) -> String {
+        match self {
+            Why::Missing => format!("{place} is missing at its new location, or is different there"),
+            Why::Unreadable => format!("{place} could not be read, so it is not known whether anything would be lost"),
+            Why::UnknownLink => format!("{place} is a link, and it is not known whether its contents were transferred"),
+        }
+    }
+}
+
 /// Compares the old partition, open at `root`, with the home folder. `list` is move.json, `serial` the
 /// number of the partition. Every file is looked at. Their content is compared until `end`, in an order
 /// that nobody knows before. `tell` hears how many are done, of how many, and can stop it.
@@ -347,19 +582,36 @@ pub fn look(list: &Value, root: &Path, home: &Path, owner: u32, serial: &str, en
         })
         .collect();
 
-    let (mut pairs, mut missing) = (Vec::new(), Vec::new());
+    let is_given = |path: &[String]| given.iter().any(|given| path.starts_with(given));
+
+    let (mut pairs, mut missing, mut unclear) = (Vec::new(), Vec::new(), Unclear::default());
     // Also what came to the drive after the list was made.
-    Choices::read(&with_rest(list, root)["files"], drive).each(root, &mut |path, found| {
-        if given.iter().any(|given| path.starts_with(given)) {
+    let choices = Choices::read(&with_rest(list, root, &mut unclear)["files"], drive);
+    // What the person has left out does not matter.
+    let matters = |path: &[String]| choices.answer(path) != Some(false) && !is_given(path);
+    for path in unclear.unreadable.iter().map(|place| small_path(root, place)).filter(|path| matters(path)) {
+        missing.push((path.join("\\"), Why::Unreadable));
+    }
+    for place in &unclear.links {
+        let path = small_path(root, place);
+        if matters(&path) && !is_known_link(root, place, &path, drive, &choices) {
+            missing.push((path.join("\\"), Why::UnknownLink));
+        }
+    }
+    choices.each(root, &mut |path, found| {
+        if is_given(path) {
             return;
         }
-        result.files += 1;
+        match found {
+            Found::Link(place) if is_known_link(root, place, path, drive, &choices) => return,
+            Found::Link(_) => return missing.push((path.join("\\"), Why::UnknownLink)),
+            Found::Unreadable => return missing.push((path.join("\\"), Why::Unreadable)),
+            Found::File(..) | Found::Closed => result.files += 1,
+        }
         let mut pair = || {
             let Found::File(old, about) = found else { return None };
             let went = went.iter().filter(|went| path.starts_with(&went.from)).max_by_key(|went| went.from.len())?;
-            // The names as they are written on the disk.
-            let names: Vec<_> = old.strip_prefix(root).ok()?.components().skip(went.from.len()).collect();
-            let below = names.iter().fold(went.to.clone(), |path, name| path.join(name));
+            let below = went.place(old.strip_prefix(root).ok()?);
             let (new, sum) = (home.join(&below), sums.get(below.to_str()?)?.clone());
             let now = open(&new)?.metadata().ok()?;
             let is_same = now.len() == about.len() && time(&now) == time(about);
@@ -371,7 +623,7 @@ pub fn look(list: &Value, root: &Path, home: &Path, owner: u32, serial: &str, en
         };
         match pair() {
             Some(pair) => pairs.push(pair),
-            None => missing.push(path.join("\\")),
+            None => missing.push((path.join("\\"), Why::Missing)),
         }
     });
 
@@ -388,13 +640,14 @@ pub fn look(list: &Value, root: &Path, home: &Path, owner: u32, serial: &str, en
         if is_right {
             result.compared += 1;
         } else {
-            missing.push(pair.old.strip_prefix(root).unwrap_or(&pair.old).to_string_lossy().replace('/', "\\"));
+            missing.push((pair.old.strip_prefix(root).unwrap_or(&pair.old).to_string_lossy().replace('/', "\\"), Why::Missing));
         }
     }
-    missing.sort();
-    result.problems = missing.iter().take(NAMED).map(|path| format!("{drive}:\\{path} is missing at its new location, or is different there")).collect();
+    missing.sort_unstable();
+    missing.dedup();
+    result.problems = missing.iter().take(NAMED).map(|(path, why)| why.say(&format!("{drive}:\\{path}"))).collect();
     if missing.len() > NAMED {
-        result.problems.push(format!("The same applies to {} more files", missing.len() - NAMED));
+        result.problems.push(format!("The same or a similar problem applies to {} more files or folders", missing.len() - NAMED));
     }
     result
 }
@@ -403,6 +656,15 @@ pub fn look(list: &Value, root: &Path, home: &Path, owner: u32, serial: &str, en
 pub mod tests {
     use super::*;
     use serde_json::json;
+
+    thread_local! {
+        /// These cannot be read, as on a damaged disk. Rights would not stop a test that runs as root.
+        pub static BROKEN: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    pub fn fail_at(place: &Path) -> io::Result<()> {
+        if BROKEN.with_borrow(|broken| broken.iter().any(|one| one == place)) { Err(io::Error::from_raw_os_error(libc::EIO)) } else { Ok(()) }
+    }
 
     pub struct Sample(pub PathBuf);
 
@@ -522,7 +784,168 @@ pub mod tests {
         for number in 0..9 {
             fs::write(old.join(format!("{number}")), "x").unwrap();
         }
-        assert_eq!(moved.look().problems.last().unwrap(), "The same applies to 5 more files");
+        assert_eq!(moved.look().problems.last().unwrap(), "The same or a similar problem applies to 5 more files or folders");
+    }
+
+    const CLOUD: &str = "unsupported reparse tag 0x9000601a";
+
+    fn link(to: impl AsRef<Path>, at: PathBuf) {
+        std::os::unix::fs::symlink(to, at).unwrap();
+    }
+
+    #[test]
+    fn what_only_windows_can_open_is_named_wherever_it_lies() {
+        for place in ["users/Mona/OneDrive", "users/Mona/plan.docx", "Cloud", "cloud.txt", "users/Shared"] {
+            for is_named in [false, true] {
+                let mut moved = Moved::new("cloud");
+                link(CLOUD, moved.windows.0.join(place));
+                let path = place.replace('/', "\\");
+                if is_named {
+                    moved.list["files"].as_array_mut().unwrap().push(json!({ "from": format!("C:\\{path}"), "keep": true }));
+                }
+                assert_eq!(moved.look().problems, [format!("C:\\{} is missing at its new location, or is different there", path.to_lowercase())], "{is_named}");
+                if is_named {
+                    moved.list["files"].as_array_mut().unwrap().last_mut().unwrap()["keep"] = false.into();
+                    assert!(moved.look().problems.is_empty(), "the person left it out: {place}");
+                }
+            }
+        }
+        // A folder that was kept, and that Windows has given to OneDrive since.
+        let moved = Moved::new("cloud-later");
+        fs::remove_dir_all(moved.windows.0.join("users/Mona/Videos")).unwrap();
+        link(CLOUD, moved.windows.0.join("users/Mona/Videos"));
+        assert_eq!(moved.look().problems.len(), 1);
+    }
+
+    #[test]
+    fn a_reading_error_is_never_nothing() {
+        for place in ["", "users", "users/Mona", "users/Mona/Pictures", "users/Mona/Videos", "users/Mona/Videos/Trip", "users/Mona/Videos/a.mp4", "film.mkv", "Photos"] {
+            let moved = Moved::new("broken");
+            for folder in ["users/Mona/Pictures", "Photos"] {
+                fs::create_dir_all(moved.windows.0.join(folder)).unwrap();
+            }
+            assert_eq!(moved.look().problems, [""; 0]);
+            BROKEN.set(vec![if place.is_empty() { moved.windows.0.clone() } else { moved.windows.0.join(place) }]);
+            let look = moved.look();
+            BROKEN.set(Vec::new());
+            assert!(look.problems.iter().any(|problem| problem.contains("could not be read")), "{place}: {:?}", look.problems);
+        }
+        let moved = Moved::new("broken-left-out");
+        BROKEN.set(vec![moved.windows.0.join("Work"), moved.windows.0.join("Old")]);
+        let look = moved.look();
+        BROKEN.set(Vec::new());
+        assert_eq!(look.problems, [""; 0], "nobody wants these");
+    }
+
+    #[test]
+    fn a_name_that_cannot_be_written_down_keeps_windows() {
+        use std::os::unix::ffi::OsStrExt;
+        for (folder, name) in [("", &b"bad\xff"[..]), ("users", b"\xfe"), ("users/Mona", b"x\xff.txt"), ("users/Mona/Videos", b"\xff.mp4"), ("", b"a\\b"), ("users/Mona", b"a\\b")] {
+            let moved = Moved::new("name");
+            fs::write(moved.windows.0.join(folder).join(std::ffi::OsStr::from_bytes(name)), "x").unwrap();
+            assert_eq!(moved.look().problems.len(), 1, "{folder} {name:?}");
+        }
+    }
+
+    #[test]
+    fn a_link_is_fine_only_when_its_target_is_known() {
+        // Where the link lies, where it leads, and whether nothing is lost with it.
+        let cases = [
+            ("users/Mona/My Videos", "{}/users/Mona/Videos", true),
+            ("users/Mona/Trip", "Videos/Trip", true),
+            ("users/Mona/Left", "../../Work", true),
+            ("People", "{}/users", true),
+            ("users/Mona/Games", "{}/.NTFS-3G/D:/Games", true),
+            ("users/Mona/Nothing", "{}/.NTFS-3G/C:/Nothing", true),
+            ("users/Mona/Behind", "{}/users/Mona/Second/Trip", true),
+            ("users/Mona/Cloudy", "{}/Program Files/Cloud/x", false),
+            ("users/Mona/Programs", "{}/Program Files/Mine", false),
+            ("Mine", "{}/.NTFS-3G/c:/Program Files/Mine", false),
+            ("Volume", "{}/.NTFS-3G/Volume{1234}/x", false),
+            ("Out", "../x", false),
+            ("Root", "/etc", false),
+            ("Round", "Round", false),
+            ("users/Mona/Videos/Inside", "{}/Program Files/Mine", false),
+            ("users/Mona/Videos/Up", "../Videos", true),
+        ];
+        for (place, to, is_fine) in cases {
+            let moved = Moved::new("link");
+            let root = &moved.windows.0;
+            fs::create_dir_all(root.join("Program Files/Mine")).unwrap();
+            fs::write(root.join("Program Files/Mine/x"), "x").unwrap();
+            link(root.join("users/Mona/Videos"), root.join("users/Mona/Second"));
+            link(CLOUD, root.join("Program Files/Cloud"));
+            assert_eq!(moved.look().problems, [""; 0]);
+            link(to.replacen("{}", &root.to_string_lossy(), 1), root.join(place));
+            assert_eq!(moved.look().problems.is_empty(), is_fine, "{place}: {:?}", moved.look().problems);
+        }
+        // Those that Windows makes itself, and the start names of its shop.
+        let moved = Moved::new("link-own");
+        let root = &moved.windows.0;
+        for (place, to) in [("Documents and Settings", "users"), ("users/All Users", "ProgramData"), ("users/Default User", "users/Default")] {
+            link(root.join(to), root.join(place));
+        }
+        link("unsupported reparse tag 0x8000001b", root.join("users/Mona/Videos/python.exe"));
+        assert_eq!(moved.look().problems, [""; 0]);
+    }
+
+    #[test]
+    fn a_name_in_two_ways_of_writing_is_two_files() {
+        let moved = Moved::new("twice");
+        fs::write(moved.windows.0.join("FILM.mkv"), "other").unwrap();
+        assert_eq!(moved.look().problems.len(), 1);
+    }
+
+    #[test]
+    fn a_name_that_is_too_long_here_is_looked_for_in_its_short_form() {
+        // Only the disk of Windows can hold it: 180 letters, 330 bytes.
+        let long = "محاضرات الفصل الأول كاملة مع ".repeat(6) + "الشرح.mp4";
+        assert!(long.len() > 255 && long.chars().count() < 256);
+        let went = Went { from: vec!["users".into(), "mona".into(), "videos".into()], to: "Videos".into() };
+        let place = went.place(&Path::new("Users/Mona/Videos").join(&long).join("a.mp4"));
+        assert_eq!(place, Path::new("Videos").join(crate::long_name::fit(&long).as_ref()).join("a.mp4"));
+        assert!(place.components().all(|name| name.as_os_str().len() <= 255));
+        // The notes name the short form of what was kept by itself, so nothing is left to add.
+        let file = Went { from: vec!["film".into()], to: "From Windows/film~1a2b3c4d.mkv".into() };
+        assert_eq!(file.place(Path::new("film")), file.to);
+    }
+
+    #[test]
+    fn no_two_things_go_to_one_place() {
+        let sample = Sample::new("places", &[
+            ("Users/Sam/Desktop/x", 1), ("Users/Sam/Videos/x", 1), ("Users/Sam/videos/x", 1), ("Users/Sam/Notes/x", 1), ("Users/Sam/AppData/x", 1),
+            ("Users/Drive C/Work/x", 1), ("Users/Drive C/AppData/x", 1), ("Users/ProgramData/AppData/x", 1), ("Users/Users/note.txt", 1), ("Users/note.txt", 1),
+            ("Users/Public/Documents/x", 1), ("Sam/Notes/x", 1), ("Public/x", 1), ("Work/x", 1), ("work/x", 1), ("ProgramData/x", 1), ("Drive C/x", 1), ("note.txt", 1),
+        ]);
+        let all = files(&sample.0, "C", &mut Unclear::default());
+        let places: Vec<&str> = all.iter().map(|file| file["to"].as_str().unwrap()).collect();
+        assert_eq!(places.len(), 18, "{places:?}");
+        for (at, place) in places.iter().enumerate() {
+            let inside = places.iter().enumerate().filter(|(other, path)| *other != at && Path::new(path).starts_with(place)).count();
+            assert_eq!(inside, 0, "{place} in {places:?}");
+        }
+    }
+
+    #[test]
+    fn two_answers_about_one_path_keep_it() {
+        for list in [json!([{ "from": r"C:\A", "keep": true }, { "from": r"c:\a", "keep": false }]), json!([{ "from": r"C:\A", "keep": false }, { "from": r"c:\a", "keep": true }])] {
+            assert_eq!(Choices::read(&list, "C").answer(&["a".into(), "b".into()]), Some(true));
+        }
+    }
+
+    #[test]
+    fn nothing_there_and_nothing_readable_are_two_answers() {
+        let sample = Sample::new("at", &[("Users/Mona/a", 1)]);
+        link("/etc", sample.0.join("Users/out"));
+        assert_eq!(at(&sample.0, &["users", "MONA", "A"]), At::Is(sample.0.join("Users/Mona/a")));
+        assert_eq!(at(&sample.0, &["Users", "x"]), At::Nothing);
+        assert_eq!(at(&sample.0, &["Users", "Mona", "a", "b"]), At::Nothing);
+        assert_eq!(at(&sample.0, &["Users", "OUT", "passwd"]), At::Link(sample.0.join("Users/out")));
+        for broken in ["Users", "Users/Mona", "Users/Mona/a"] {
+            BROKEN.set(vec![sample.0.join(broken)]);
+            assert!(matches!(at(&sample.0, &["Users", "Mona", "a"]), At::Unreadable(_)), "{broken}");
+        }
+        BROKEN.set(Vec::new());
     }
 
     #[test]
@@ -577,6 +1000,26 @@ pub mod tests {
         moved.note(|note| note["left"] = (0..300).map(|_| json!({ "from": "x" })).collect());
         let (named, all) = open(me, SERIAL);
         assert_eq!((named.len(), all), (NAMED_OPEN, 300));
+    }
+
+    /// With a partition that a script has made: UOS_WINDOWS is where it is open, UOS_HOME the home folder.
+    /// Without a home folder it only says what is there.
+    #[test]
+    #[ignore = "needs a partition with the format of Windows"]
+    fn trial() {
+        let root = PathBuf::from(std::env::var("UOS_WINDOWS").unwrap());
+        let mut unclear = Unclear::default();
+        let list = json!({ "from": { "drive": "C" }, "files": files(&root, "C", &mut unclear) });
+        for file in list["files"].as_array().unwrap() {
+            println!("{} -> {}", file["from"], file["to"]);
+        }
+        println!("{unclear:?}");
+        Choices::read(&list["files"], "C").each(&root, &mut |path, found| {
+            println!("{} {}", match found { Found::File(..) => "file", Found::Closed => "closed", Found::Link(_) => "link", Found::Unreadable => "unreadable" }, path.join("\\"));
+        });
+        if let Ok(home) = std::env::var("UOS_HOME") {
+            println!("{:?}", look(&list, &root, Path::new(&home), unsafe { libc::geteuid() }, &std::env::var("UOS_SERIAL").unwrap(), None, &mut |_, _| true));
+        }
     }
 
     #[test]

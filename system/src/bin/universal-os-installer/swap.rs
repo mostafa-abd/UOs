@@ -12,10 +12,10 @@
 use crate::careful::{self, Careful, Quiet};
 use crate::disks::{self, Disk};
 use crate::install::{go, new_uuid, settle, wait_for, Tell, FOLDER};
-use crate::kept::{self, Choices};
-use crate::moving::{self, Opened};
+use crate::kept::{self, Unclear, PACKAGE};
+use crate::moving::{self, Load, Opened};
 use crate::plan::{self, NewPart};
-use crate::replace::{self, Map, Replace};
+use crate::replace::{self, Map, Replace, Room};
 use crate::request::{Mode, Request};
 use crate::run::{run, Answer};
 use crate::undo::{self, Ends, To, Undo, UNDO};
@@ -67,13 +67,28 @@ fn sizes(part: &str, ours: bool) -> Answer<ntfs::Volume> {
     ntfs::volume(&text).ok_or_else(|| ntfs::WANTS_CHECK.into())
 }
 
-/// Finds every reason not to do it. Changes nothing.
-pub fn check(request: &Request, disk: &Disk, all: &[Disk]) -> Answer<Swap> {
+/// What is on the disk now, and what goes along.
+struct Study<'a> {
+    part: &'a disks::Part,
+    map: Map,
+    ends: Ends,
+    package: Value,
+    list: Value,
+    volume: ntfs::Volume,
+    freed: u64,
+    /// Everything that the new system takes over, in bytes.
+    moves: u64,
+    /// The largest of it, for the page.
+    about: Value,
+}
+
+/// Finds every reason not to do it, apart from the room. Changes nothing.
+fn study<'a>(windows: u32, moving: &Value, disk: &'a Disk, all: &'a [Disk]) -> Answer<Study<'a>> {
     disk.replace.clone()?;
     if careful::resume(disk)? {
         return Err(disks::CHANGED.into());
     }
-    let part = part_of(disk, request.windows)?;
+    let part = part_of(disk, windows)?;
     if part.format == "BitLocker" {
         return Err(disks::LOCKED.into());
     }
@@ -85,7 +100,7 @@ pub fn check(request: &Request, disk: &Disk, all: &[Disk]) -> Answer<Swap> {
     let ends = undo::ends_of(&disk.path, disk.size, disk.sector, map.ends())?;
 
     let looked = moving::look(disk, all, Path::new(FOLDER))?;
-    let package = looked["package"].clone();
+    let package = if looked["package"]["windows"] == windows { looked["package"].clone() } else { Value::Null };
     let opened = Opened::new(&part.path, &place(), false)?;
     if !moving::is_windows(&opened.place) {
         return Err("There is no Windows on this partition".into());
@@ -97,15 +112,53 @@ pub fn check(request: &Request, disk: &Disk, all: &[Disk]) -> Answer<Swap> {
     if earlier.as_ref().is_some_and(|undo| undo.before.lengths() == ends.lengths() && undo.is_half_written(&ends)) {
         return Err("An earlier installation on this disk was interrupted. Choose Go Back to Windows first, and then install again".into());
     }
-    let base = if package.is_null() { moving::found(&opened.place, "C", &part.uuid) } else { kept::with_rest(&package["list"], &opened.place) };
-    let list = moving::choose(&base, &request.moving);
-    let drive = list["from"]["drive"].as_str().unwrap_or("C");
-    let (moves, ..) = moving::count(&Choices::read(&list["files"], drive), &opened.place);
+    // What cannot be read is no part of the list, and the page has named it. It keeps Windows later.
+    let mut unclear = Unclear::default();
+    let base = if package.is_null() { moving::found(&opened.place, "C", &part.uuid, &mut unclear) } else { kept::with_rest(&package["list"], &opened.place, &mut unclear) };
+    let list = moving::choose(&base, moving);
+    let (moves, about) = load(&list, &opened, part, package["path"].as_str(), disk, all)?;
     let freed = moving::page_files(&opened.place).iter().map(|(_, size)| size).sum();
     opened.close()?;
 
     // After a try that ended half way, Windows was made smaller by us and still has to check itself.
     let volume = sizes(&part.path, earlier.is_some_and(|undo| undo.before == ends))?;
+    Ok(Study { part, map, ends, package, list, volume, freed, moves, about })
+}
+
+/// Adds up what goes along: from Windows, from the package, and from the other drives of the computer.
+fn load(list: &Value, windows: &Opened, part: &disks::Part, package: Option<&str>, disk: &Disk, all: &[Disk]) -> Answer<(u64, Value)> {
+    let mut load = Load::new(list);
+    load.add_windows(&windows.place);
+    let place = Path::new(FOLDER).join("other");
+    let folder = |root: &Path| kept::find(root, &[PACKAGE]).ok_or("The folder “Universal OS Move” can no longer be read");
+    match package {
+        Some(path) if path == part.path => load.add_package(&folder(&windows.place)?),
+        Some(path) => load.add_package(&folder(&Opened::new(path, &place, false)?.place)?),
+        None => {}
+    }
+    let others = all.iter().filter(|other| other.id != disk.id && other.problem.is_none()).chain([disk]).flat_map(|other| &other.parts);
+    for other in others.filter(|other| other.format == "ntfs" && other.path != part.path) {
+        if load.misses_drives() {
+            if let Ok(opened) = Opened::new(&other.path, &place, false) {
+                load.add_drive(&opened.place);
+            }
+        }
+    }
+    Ok((load.total(), load.describe()))
+}
+
+/// For the page, before the last question.
+fn room(windows: u32, moving: &Value, disk: &Disk, all: &[Disk]) -> Answer<Value> {
+    let Study { map, volume, freed, moves, mut about, .. } = study(windows, moving, disk, all)?;
+    let room = Room::new(map.part(windows)?.size * map.sector, volume, freed, moves);
+    (about["required"], about["available"], about["fits"]) = (room.required.into(), room.available.into(), room.is_enough().into());
+    about["moving"] = moves.into();
+    Ok(about)
+}
+
+/// Finds every reason not to do it. Changes nothing.
+pub fn check(request: &Request, disk: &Disk, all: &[Disk]) -> Answer<Swap> {
+    let Study { part, map, ends, package, list, volume, freed, moves, .. } = study(request.windows, &request.moving, disk, all)?;
     let new = replace::work_out(&map, request.windows, volume, freed, moves, &mut new_uuid)?;
     let start = map.start_part(request.windows, |old| {
         Opened::new(&node(&disk.path, old.number), &place(), false).is_ok_and(|opened| moving::is_start(&opened.place))
@@ -327,6 +380,9 @@ pub fn answer(ask: &str, request: &Value) -> Answer<Value> {
         "back" => back(disk),
         _ => {
             let number = request["windows"].as_u64().and_then(|number| number.try_into().ok()).unwrap_or(0);
+            if ask == "room" {
+                return room(number, &request["moving"], disk, &all);
+            }
             let opened = Opened::new(&part_of(disk, number)?.path, &place(), false)?;
             let (path, drive) = (text("path"), request["drive"].as_str().unwrap_or("C"));
             if ask == "size" { Ok(moving::size(&opened.place, path, drive)) } else { moving::inside(&opened.place, path, drive) }
@@ -372,6 +428,9 @@ mod tests {
             return;
         }
         let windows = std::env::var("UOS_WINDOWS").unwrap().parse().unwrap();
+        if what == "room" {
+            return println!("{}", room(windows, &wish(windows).moving, &disk, &[]).unwrap());
+        }
         let swap = check(&wish(windows), &disk, &[]).unwrap();
         println!("{}", serde_json::to_string(&swap.note()).unwrap());
         if what == "check" {

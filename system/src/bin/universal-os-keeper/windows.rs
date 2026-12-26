@@ -263,7 +263,11 @@ fn remember(mut result: Value, note: &Value, is_stopped: bool) {
     result["serial"] = note["serial"].clone();
     result["at"] = crate::update::now().into();
     result["stopped"] = is_stopped.into();
-    let _ = safe::write(&notes().join("compared.json"), result.to_string().as_bytes(), 0o600);
+    let path = notes().join("compared.json");
+    if safe::write(&path, result.to_string().as_bytes(), 0o600).is_err() {
+        // An older answer must not come back after the next start.
+        let _ = fs::remove_file(path);
+    }
     *ROUND.lock().unwrap() = Some(Round { result, ..Round::default() });
 }
 
@@ -338,7 +342,7 @@ fn is_meant(request: &Value, now: &Value) -> bool {
 /// Looks one last time, and then erases Windows. The answer says what it has seen. With "problems",
 /// nothing was changed.
 pub fn erase(facts: &Facts, asker: &Person, request: &Value) -> Answer<Value> {
-    account::verify(&asker.user, request["password"].as_str().unwrap_or_default())?;
+    account::verify(asker, request["password"].as_str().unwrap_or_default())?;
     let (mut note, now) = (read_note().ok_or(GONE)?, state(asker)?);
     if !is_meant(request, &now) {
         return Err("The partition of Windows is not the one that was shown. Open this page again".into());
@@ -394,15 +398,18 @@ fn start_image_knows_it(facts: &Facts) -> Answer<()> {
         return Ok(());
     }
     joined::key("/dev/mapper/system")?;
-    let images = || -> Vec<PathBuf> {
-        let all = fs::read_dir("/boot").into_iter().flatten().flatten().map(|entry| entry.path());
-        all.filter(|path| path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("initrd.img-"))).collect()
+    let images = || -> Answer<Vec<PathBuf>> {
+        let all: Result<Vec<_>, _> = fs::read_dir("/boot").and_then(|all| all.map(|entry| Ok(entry?.path())).collect());
+        let mut all = all.map_err(|error| error.to_string())?;
+        all.retain(|path| path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("initrd.img-")));
+        Ok(all)
     };
     let knows = |image: &PathBuf| run("lsinitramfs", &[&image.to_string_lossy()], 120).is_ok_and(|list| list.lines().any(|line| line.ends_with(START_SCRIPT)));
-    if !images().iter().all(knows) {
+    if !images()?.iter().all(knows) {
         run("update-initramfs", &["-u", "-k", "all"], 1800)?;
     }
-    if !images().is_empty() && images().iter().all(knows) { Ok(()) } else { Err("The start of the computer could not be prepared for this, so Windows remains".into()) }
+    let all = images()?;
+    if !all.is_empty() && all.iter().all(knows) { Ok(()) } else { Err("The start of the computer could not be prepared for this, so Windows remains".into()) }
 }
 
 /// Nobody else may use it. The kernel says so when it is open anywhere.
@@ -511,7 +518,7 @@ fn hide_menu() -> Answer<()> {
 /// Puts the old partition table back and restarts the computer. Windows and its files are as they
 /// were, and what was made in this system is gone.
 pub fn back(asker: &Person, request: &Value) -> Answer<Value> {
-    account::verify(&asker.user, request["password"].as_str().unwrap_or_default())?;
+    account::verify(asker, request["password"].as_str().unwrap_or_default())?;
     let now = state(asker)?;
     if now["state"] != "waiting" || !is_meant(request, &now) {
         return Err("It is no longer possible to go back to Windows".into());

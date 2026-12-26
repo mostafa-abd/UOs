@@ -457,6 +457,7 @@ impl System {
             }
             "install.inside" => owner::ask_installer("inside", args.first()),
             "install.size" => owner::ask_installer("size", args.first()),
+            "install.room" => owner::ask_installer("room", args.first()),
             "install.back" => {
                 disks::make_way();
                 owner::ask_installer("back", args.first())

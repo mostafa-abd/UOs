@@ -163,17 +163,38 @@ pub fn most(part: u64, volume: Volume, freed: u64) -> u64 {
     part.saturating_sub(volume.smallest.saturating_sub(freed) + RESERVE + SLACK)
 }
 
-/// `moving` is how many bytes of files the new system will take over from this partition.
+/// What the new system needs, and what the partition of Windows can give, in bytes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Room {
+    pub required: u64,
+    pub available: u64,
+}
+
+impl Room {
+    /// The rule is in docs/architecture.md, and the program for Windows has the same one. `moving` is
+    /// everything that the new system takes over, and `freed` what the page files take.
+    pub fn new(part: u64, volume: Volume, freed: u64, moving: u64) -> Self {
+        // The new partitions begin and end at full megabytes.
+        Room { required: LEAST.max(SYSTEM + moving + moving / 50), available: most(part, volume, freed).saturating_sub(2 * MB) }
+    }
+
+    pub fn is_enough(&self) -> bool {
+        self.available >= self.required
+    }
+}
+
+/// `moving` is how many bytes the new system will take over, see `moving::Load`.
 pub fn work_out(map: &Map, windows: u32, volume: Volume, freed: u64, moving: u64, uuid: &mut dyn FnMut() -> String) -> Answer<Replace> {
     let old = map.part(windows)?;
     let step = MB / map.sector;
     let most = most(old.size * map.sector, volume, freed);
-    let least = LEAST.max(SYSTEM + moving + moving / 50) + 2 * MB;
-    if most < least {
-        let files = if moving < GB { String::new() } else { format!(", of which {} GB are for the files that you keep", gigabytes(moving)) };
+    let room = Room::new(old.size * map.sector, volume, freed, moving);
+    let least = room.required + 2 * MB;
+    if !room.is_enough() {
+        let files = if moving < GB { String::new() } else { format!(", of which {} GB are for the files and programs that you keep", gigabytes(moving)) };
         return Err(format!(
-            "There is too little free space on the drive of Windows. {} GB are required{files}, and {} GB can be made available. Delete {} GB there, move them to another drive, or keep fewer files",
-            gigabytes(least - 2 * MB), most / GB, gigabytes(least - most)
+            "There is too little free space on the drive of Windows. {} GB are required{files}, and {} GB can be made available. Delete {} GB there, move them to another drive, or keep fewer files and programs",
+            gigabytes(room.required), room.available / GB, gigabytes(room.required - room.available)
         ));
     }
     let wanted = (ENOUGH + moving).clamp(least, most);
@@ -402,6 +423,23 @@ pub mod tests {
     }
 
     #[test]
+    fn the_page_and_the_installation_agree_about_the_room() {
+        let map = read(&laptop()).unwrap();
+        let part = map.part(2).unwrap().size * 512;
+        let mut answers = [0, 0];
+        for moving in (0..40 * GB).step_by(500_000_000) {
+            for freed in [0, 10 * GB, 30 * GB] {
+                let room = Room::new(part, volume(), freed, moving);
+                assert_eq!(room.is_enough(), work_out(&map, 2, volume(), freed, moving, &mut ids()).is_ok(), "{moving} {freed}");
+                answers[usize::from(room.is_enough())] += 1;
+            }
+        }
+        assert!(answers.iter().all(|number| *number > 0));
+        assert_eq!(Room::new(part, volume(), 0, 0).required, 16 * GB);
+        assert_eq!(Room::new(part, volume(), 0, 10 * GB).required, 22_200_000_000);
+    }
+
+    #[test]
     fn files_that_move_get_more_room_when_there_is_some() {
         let map = map("/dev/nvme0n1", MODERN, &modern(), &[0; 512], true).unwrap();
         let volume = Volume { size: 998_000_000 * 512, smallest: 90 * GB };
@@ -409,7 +447,7 @@ pub mod tests {
         assert!(size(100 * GB) > size(0) + 99 * GB);
         assert!(size(390 * GB) <= most(998_000_000 * 512, volume, 0), "Windows keeps what it needs");
         let reason = work_out(&map, 3, volume, 0, 500 * GB, &mut ids()).unwrap_err();
-        assert!(reason.contains("522 GB are required, of which 500 GB are for the files that you keep"), "{reason}");
+        assert!(reason.contains("522 GB are required, of which 500 GB are for the files and programs that you keep"), "{reason}");
     }
 
     #[test]

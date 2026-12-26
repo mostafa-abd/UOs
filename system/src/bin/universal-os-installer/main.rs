@@ -21,6 +21,9 @@ mod joined;
 #[allow(dead_code)]
 #[path = "../../kept.rs"]
 mod kept;
+#[path = "../../long_name.rs"]
+#[allow(dead_code)]
+mod long_name;
 #[allow(dead_code)]
 #[path = "../../luks.rs"]
 mod luks;
@@ -159,7 +162,7 @@ fn answer(job: &Arc<Job>, request: &Value, caller: &mut Caller) -> Answer<Value>
             job.start(Request::read(request, &taken)?)?;
             job.follow(caller)
         }
-        Some(ask @ ("look" | "inside" | "size" | "back")) => {
+        Some(ask @ ("look" | "inside" | "size" | "room" | "back")) => {
             // One at a time: they open the same partition. None of them comes in between an installation.
             let _one = alone();
             if job.is_running() {

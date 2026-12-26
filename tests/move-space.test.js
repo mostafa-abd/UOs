@@ -18,12 +18,17 @@ test('the space for the replacement is counted as the installer counts it', opti
   assert.equal(seen.OtherDrive, '2 False', 'a kept folder on another drive changes nothing');
   assert.equal(seen.InLeft, '3 False');
   assert.equal(seen.Away, '5 False', 'a part on another drive is copied too');
+  // D: is built in and waits. G: can be pulled out and counts.
+  assert.deepEqual(seen.Later, ['7 False', '3']);
+  assert.deepEqual(seen.LaterNoData, ['1 False', '0']);
   assert.equal(seen.AwayOut, '2 False', 'a part on another drive is taken as a whole');
   assert.equal(seen.NoData, '1 False');
   assert.equal(seen.NotKept, '0 False');
   assert.deepEqual([seen.Locked, seen.NoPassword], ['3.5 False', '3 False']);
   // Left behind, kept, and kept without the folder that it lies in.
   assert.deepEqual(seen.Temporary, ['10 False', '19 False', '7 False']);
+  // The largest first, without the room of the package on E:, and only from 1 GB.
+  assert.deepEqual(seen.Rooms, ['F: 28', 'E: 25', 'D: 3']);
   assert.equal(seen.Open, '0 True');
   // The installer keeps it as a part of C:\Old. Program Files goes with Windows.
   assert.deepEqual(seen.Between, ['C:\\Old\\Game']);

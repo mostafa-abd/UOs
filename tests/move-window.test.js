@@ -50,6 +50,9 @@ test('an Arabic text has the same places for names and sizes', () => {
   assert.equal(new Set(names).size, names.length);
   // One word for a password everywhere: the one that Universal OS uses.
   assert.doesNotMatch(JSON.stringify(arabic) + read('extension/ar.js'), /مرور/);
+  // To keep something is not to save it.
+  for (const [text, words] of Object.entries(arabic))
+    if (/\b(keep|kept)\b/i.test(text)) assert.doesNotMatch(words, /حفظ/, text);
   const places = (text) => find(text, /(\{\d\})/g).toSorted();
   for (const [text, words] of Object.entries(arabic)) {
     assert.deepEqual(places(words), places(text), text);
@@ -127,6 +130,17 @@ test('every page is there in both languages', options, () => {
   assert.ok(pages['5-summary-en'].includes(gone));
   assert.ok(pages['5-summary-en'].includes('Temporary files of programs  (5.2 GB)'));
   assert.ok(pages['5-summary-en'].some((text) => text.startsWith('C:\\Family trip.mp4')));
+  // What waits on another built-in drive is said, and only when there is something.
+  const later =
+    'Programs on other drives (6.2 GB) are transferred when there is enough space. Their files remain on those drives.';
+  for (const name of ['5-summary-en', '5-space-en', '7-space-en'])
+    assert.ok(pages[name].includes(later), name);
+  // Below the largest folders: where they can be moved to. The package goes to drive E:.
+  const words = pages['5-space-en'];
+  const room = words.findIndex((text) => text.includes('Drive F: has 28.0 GB available.'));
+  assert.ok(room > words.indexOf('The largest folders'));
+  assert.match(words[room], /^Drive E: has 210\.\d GB available\.\s+Drive F:/);
+  assert.ok(!pages['5-summary-en'].some((text) => text.startsWith('Drive F: has')));
   assert.equal(pages['7-end-en'].filter((text) => text.startsWith('-  ')).length, 4);
   assert.ok(pages['5-summary-en'].includes('Visual Studio Code, 2.6 GB'));
   assert.ok(!pages['4-password-en'].some((text) => text.includes('Developer mode')));
@@ -229,6 +243,7 @@ test(
       assert.equal(seen.Boxes.length, 1);
       assert.ok(arabic[seen.Boxes[0]]);
       assert.equal(seen.Last, 1);
+      assert.ok(!seen.Words.some((text) => text.startsWith('Programs on other drives')));
       const cannot = 'The replacement of Windows cannot start yet';
       assert.ok(!seen.End.includes(cannot) && !seen.EndGreen.includes(cannot));
       assert.ok(seen.EndRed.includes(cannot) && seen.EndRed.includes('Missing: 6 GB'));

@@ -136,11 +136,11 @@ fn load(list: &Value, windows: &Opened, part: &disks::Part, package: Option<&str
         Some(path) => load.add_package(&folder(&Opened::new(path, &place, false)?.place)?),
         None => {}
     }
-    let others = all.iter().filter(|other| other.id != disk.id && other.problem.is_none()).chain([disk]).flat_map(|other| &other.parts);
-    for other in others.filter(|other| other.format == "ntfs" && other.path != part.path) {
+    let others = all.iter().filter(|other| other.id != disk.id && other.problem.is_none()).chain([disk]).flat_map(|other| other.parts.iter().map(|part| (part, other.removable)));
+    for (other, is_removable) in others.filter(|(other, _)| other.format == "ntfs" && other.path != part.path) {
         if load.misses_drives() {
             if let Ok(opened) = Opened::new(&other.path, &place, false) {
-                load.add_drive(&opened.place);
+                load.add_drive(&opened.place, is_removable);
             }
         }
     }

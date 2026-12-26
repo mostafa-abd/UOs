@@ -19,6 +19,23 @@ function Get-ProgramNode($Rows, $Choice, [string] $System) {
     }
 }
 
+# The drives on built-in disks, except the one of Windows. USB disks are "fixed" for Windows as well,
+# so the way they are connected decides. A drive that is not certain is left out.
+$BuiltIn = 'ATA', 'SATA', 'RAID', 'SAS', 'SCSI', 'NVMe', 'UFS'
+function Get-InternalDrive([string] $System) {
+    try {
+        $disks = @{}; $parts = @{}
+        foreach ($disk in Get-Disk -ErrorAction Stop) { $disks["$($disk.Number)"] = "$($disk.BusType)" }
+        # Get-Partition gives nothing without the rights of an administrator.
+        foreach ($part in Get-CimInstance Win32_DiskPartition -ErrorAction Stop) { $parts[$part.DeviceID] = "$($part.DiskIndex)" }
+        foreach ($link in Get-CimInstance Win32_LogicalDiskToPartition -ErrorAction Stop) {
+            $letter = $link.Dependent.DeviceID
+            $disk = $parts[$link.Antecedent.DeviceID]
+            if ($letter -ne $System -and $disk -and $BuiltIn -contains $disks[$disk]) { $letter }
+        }
+    } catch { }
+}
+
 # Whether a path on the drive of Windows is in a kept folder. $Kept: path -> decision. The nearest counts.
 function Test-InKept([string] $Path, $Kept, [string] $System) {
     if (-not (Test-Inside $Path "$System\")) { return $false }
@@ -26,13 +43,17 @@ function Test-InKept([string] $Path, $Kept, [string] $System) {
     return $false
 }
 
+function Test-Later($Size, [string[]] $Internal) { return $Size.Stays -and $Internal -contains $Size.Path.Substring(0, 2) }
+
 # What the new system takes over: every kept file on the drive of Windows once, and every part of a
 # kept program. A part inside a kept folder does not count again, because the new system shares the
-# space of both copies. Every other part counts in full, also one on another drive. $WithLocked: there is a password, so locked files come along.
+# space of both copies. A part on another built-in drive ($Internal) does not count either: the
+# replacement does not touch it, and it is copied when there is room. Every other part counts in full,
+# also one on a drive that can be pulled out. $WithLocked: there is a password, so locked files come along.
 # $Extra: files with sign-ins and passwords, by path.
-# Gives the bytes, and whether something is not counted yet.
-function Get-ComingBytes($Choice, $Temporary, $Nodes, $Programs, [string] $System, [bool] $WithLocked, [string[]] $Extra) {
-    $sum = 0L; $open = $false
+# Gives the bytes, whether something is not counted yet, and the bytes on the other built-in drives.
+function Get-ComingBytes($Choice, $Temporary, $Nodes, $Programs, [string] $System, [bool] $WithLocked, [string[]] $Extra, [string[]] $Internal) {
+    $sum = 0L; $open = $false; $later = 0L
     $kept = @{}
     foreach ($node in $Choice) {
         $isKept = (Get-Decision $node) -ne $false
@@ -54,6 +75,7 @@ function Get-ComingBytes($Choice, $Temporary, $Nodes, $Programs, [string] $Syste
         if ($null -eq $item.Sizes) { $open = $true; continue }
         foreach ($size in $item.Sizes) {
             if ($size.Kind -eq 'data' -and -not $item.Data) { continue }
+            if (Test-Later $size $Internal) { $later += $size.Bytes; continue }
             if ($size.Locked) { if ($WithLocked) { $sum += $size.Bytes }; continue }
             if (Test-InKept $size.Path $kept $System) { continue }
             # A piece can be left out of the package. What stays on its drive is taken from there as a whole.
@@ -64,7 +86,18 @@ function Get-ComingBytes($Choice, $Temporary, $Nodes, $Programs, [string] $Syste
         $file = New-Object IO.FileInfo $path
         if ($file.Exists) { $sum += $file.Length }
     }
-    return $sum, $open
+    return $sum, $open, $later
+}
+
+# Where people can move something: the other built-in drives with room, the largest first. $Free: letter
+# -> free space. The package still needs its place on the drive of $Target.
+function Get-OtherRoom($Free, [string] $Target, [long] $Package) {
+    $rooms = foreach ($letter in $Free.Keys) {
+        $left = $Free[$letter]
+        if ($Target.StartsWith($letter, [StringComparison]::OrdinalIgnoreCase)) { $left -= $Package }
+        if ($left -ge 1GB) { [pscustomobject]@{ Letter = $letter; Free = $left } }
+    }
+    $rooms | Sort-Object @{ Expression = 'Free'; Descending = $true }, Letter
 }
 
 function Get-RequiredRoom([long] $Coming) {

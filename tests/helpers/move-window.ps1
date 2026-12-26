@@ -13,8 +13,8 @@ $ErrorActionPreference = 'Stop'
 
 # --- The made-up computer -------------------------------------------------------
 
-$Room = @{ Free = 212GB; PageFiles = 0L }
-function Get-FreeSpace { $Room.Free }
+$Room = @{ Free = 212GB; PageFiles = 0L; E = 0L }
+function Get-FreeSpace([string] $Path) { if ($Path -like 'F:*') { 28GB } elseif ($Path -like 'E:*' -and $Room.E) { $Room.E } else { $Room.Free } }
 function Get-PageFileBytes { $Room.PageFiles }
 function Open-Program { throw 'Nothing is opened here.' }
 function Open-Place { throw 'Nothing is opened here.' }
@@ -70,10 +70,12 @@ $programs = @(foreach ($id in 'edge', 'chrome', 'telegram', 'vscode', 'github-cl
         Sizes = @(New-Size "$me\AppData\Roaming\$id" $(if ($id -eq 'telegram') { 980MB } else { 12MB }) ($id -eq 'telegram'))
     }
 })
+# A program on another built-in drive.
+($programs | Where-Object { $_.Id -eq 'qqplayer' }).Sizes += [pscustomobject]@{ Kind = 'program'; Stays = $true; Path = 'E:\Players'; Bytes = [long] 6.2GB; Locked = $false; Piece = $false; Again = $false }
 $rows[7].Owners = @($programs | Where-Object { $_.Id -eq 'vscode' })
 $rows[9].Owners = @($programs | Where-Object { $_.Id -eq 'office' })
 $temporary = [pscustomobject]@{ Keep = $false; Decided = $false; Nodes = @(New-Made "$me\AppData\Local\Temp" 'temporary' '~/From Windows/Drive C/Users/Sam/AppData/Local/Temp' 5.2GB) }
-$State.Found = @{ Programs = $programs; Owned = @{}; System = 'C:'; User = $me; Personal = @(); Files = $rows; Temporary = $temporary }
+$State.Found = @{ Programs = $programs; Owned = @{}; System = 'C:'; User = $me; Personal = @(); Internal = @('E:', 'F:'); Files = $rows; Temporary = $temporary }
 $code = $programs | Where-Object { $_.Id -eq 'vscode' }
 $code.Sizes += New-Size "$me\.vscode\extensions" 2.6GB $false $true
 $code.Out = @("$me\.vscode\extensions")
@@ -279,7 +281,7 @@ if ($Pack) {
         [IO.File]::WriteAllText("$Pack\$name\file.txt", "This is $name.")
     }
     $State.Found = @{
-        Programs = @($programs | Where-Object { $_.Id -in 'edge', 'chrome' }); Owned = @{}; System = $Pack.Substring(0, 2); User = $me; Personal = @(); Temporary = [pscustomobject]@{ Keep = $false; Decided = $false; Nodes = @() }
+        Programs = @($programs | Where-Object { $_.Id -in 'edge', 'chrome' }); Owned = @{}; System = $Pack.Substring(0, 2); User = $me; Personal = @(); Internal = @('E:', 'F:'); Temporary = [pscustomobject]@{ Keep = $false; Decided = $false; Nodes = @() }
         Files = @('one', 'two' | ForEach-Object { New-FileNode "$Pack\$_" $true 'files' "~/$_" $null })
     }
     $State.Open.Clear()
@@ -346,7 +348,7 @@ if ($Pack) {
 if ($Fit) {
     # The timer and the counting next to the window are the real ones here.
     $State.Found = @{
-        Programs = @($programs | Where-Object { $_.Id -eq 'edge' }); Owned = @{}; System = $Fit.Substring(0, 2); User = $me; Personal = @(); Temporary = [pscustomobject]@{ Keep = $false; Decided = $false; Nodes = @(New-FileNode "$Fit\Temp" $true 'temporary' '~/Temp' $null) }
+        Programs = @($programs | Where-Object { $_.Id -eq 'edge' }); Owned = @{}; System = $Fit.Substring(0, 2); User = $me; Personal = @(); Internal = @('E:', 'F:'); Temporary = [pscustomobject]@{ Keep = $false; Decided = $false; Nodes = @(New-FileNode "$Fit\Temp" $true 'temporary' '~/Temp' $null) }
         Files = @('Videos', 'Old', 'Small' | ForEach-Object { New-FileNode "$Fit\$_" $true 'files' "~/$_" $null })
     }
     foreach ($item in $State.Found.Programs) { $item.Bundle.Data = @(); $item.Sizes = $null }
@@ -444,6 +446,7 @@ foreach ($words in 'en', 'ar') {
         $State.Open['passwords:chrome'] = $true
         $State.Done = $done
         $State.Trial = $one[0] -eq '5-trial'
+        $Room.E = $(if ($one[0] -like '*-space') { 212GB } else { 0L })
         $Room.Free = $(if ($one[0] -like '*-space') { 17GB } else { 212GB })
         # One folder is still being counted on the first summary only.
         $rows[5].Bytes = $(if ($one[0] -like '*-space' -or $one[1] -eq 'End') { 3GB } else { -1L })

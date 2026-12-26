@@ -9557,6 +9557,7 @@
     "Required": "المطلوب",
     "Calculating…": "يجري الحساب…",
     "Available": "المتاح",
-    "At most {}": "{} على الأكثر"
+    "At most {}": "{} على الأكثر",
+    "Programs on other drives ({}) are transferred when there is enough space. Their files remain on those drives.": "تُنقل البرامج الموجودة على محركات أقراص أخرى ({}) عند توفر مساحة كافية، ويُحتفظ بملفاتها على تلك المحركات."
   }
 }

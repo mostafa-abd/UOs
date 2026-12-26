@@ -5,7 +5,7 @@
 use crate::files::{base64, full_path, home, why};
 use crate::pictures;
 use crate::run::Answer;
-use crate::safe;
+use crate::{safe, text};
 use serde_json::{json, Value};
 use std::fs::{self, DirBuilder};
 use std::io::ErrorKind;
@@ -54,8 +54,7 @@ fn layers(list: &Value) -> Option<Vec<&str>> {
 /// `pictures` holds only the layers that changed since the last time.
 fn keep(number: u64, list: &Value, pictures: &Value) -> Answer<Value> {
     let names = layers(list).ok_or("This drawing cannot be kept")?;
-    let around = list["path"].as_str().and_then(|path| full_path(path).ok()).and_then(|full| crate::vault::around(Path::new(&full)));
-    let top = around.map_or_else(place, |folder| place_in(&folder));
+    let top = text::place_for(list["path"].as_str())?.map_or_else(place, |folder| place_in(&folder));
     let folder = top.join(number.to_string());
     DirBuilder::new().recursive(true).mode(0o700).create(&folder).map_err(why)?;
     for (name, data) in pictures.as_object().into_iter().flatten() {
@@ -85,6 +84,31 @@ fn keep(number: u64, list: &Value, pictures: &Value) -> Answer<Value> {
         remove(&other.join(number.to_string()))?;
     }
     Ok(Value::Null)
+}
+
+/// Drawings outside whose pictures lie in this folder.
+fn outside_of(folder: &Path) -> Vec<PathBuf> {
+    let list = |drawing: &Path| serde_json::from_slice::<Value>(&fs::read(drawing.join(LIST)).ok()?).ok();
+    let is_in = |list: Value| list["path"].as_str().and_then(|path| full_path(path).ok()).is_some_and(|full| Path::new(&full).starts_with(folder));
+    let entries = fs::read_dir(place()).into_iter().flatten().flatten().map(|entry| entry.path());
+    entries.filter(|drawing| list(drawing).is_some_and(is_in)).collect()
+}
+
+/// A folder is about to get a password, so the drawings of its pictures are kept in it. The answer is
+/// what lies outside and has to go when the folder is locked.
+pub fn take_into(folder: &Path) -> Answer<Vec<PathBuf>> {
+    let outside = outside_of(folder);
+    for drawing in &outside {
+        let to = place_in(folder).join(drawing.file_name().unwrap_or_default());
+        remove(&to)?;
+        DirBuilder::new().recursive(true).mode(0o700).create(&to).map_err(why)?;
+        let mut parts: Vec<_> = fs::read_dir(&drawing).map_err(why)?.flatten().map(|entry| entry.file_name()).collect();
+        parts.sort_by_key(|name| name == LIST);
+        for name in parts {
+            fs::copy(drawing.join(&name), to.join(&name)).map_err(why)?;
+        }
+    }
+    Ok(outside)
 }
 
 /// The lists of all drawings of which every part is there.

@@ -198,6 +198,7 @@ fn open_all(files: &[Candidate], query: &Query, fold: &Fold, stop: &AtomicBool, 
 /// with every letter. They are only kept in the memory, and only for a short time.
 mod kept {
     use super::{words, Candidate, Duration, Fold, HashMap, Instant, Mutex, Path, PathBuf, SystemTime};
+    use crate::reader;
     use miniz_oxide::{deflate::compress_to_vec, inflate::decompress_to_vec};
     use std::sync::atomic::AtomicBool;
 
@@ -224,15 +225,16 @@ mod kept {
     }
 
     pub fn read(file: &Candidate, fold: &Fold, stop: &AtomicBool) -> Option<String> {
-        let reader = words::reader(&super::query::end_of(file.path.file_name()?.to_str()?))?;
-        if !is_slow(reader) {
-            return words::read(&file.path, file.size, reader, fold, stop);
+        let end = super::query::end_of(file.path.file_name()?.to_str()?);
+        let read = || reader::words(&file.path, file.size, &end, stop).map(|text| fold.text(&text));
+        if !is_slow(words::reader(&end)?) {
+            return read();
         }
         let known = ALL.lock().unwrap().get_or_insert_default().texts.get(&file.path).filter(|text| (text.time, text.size) == (file.time, file.size)).map(|text| text.packed.clone());
         if let Some(packed) = known {
             return String::from_utf8(decompress_to_vec(&packed?).ok()?).ok();
         }
-        let text = words::read(&file.path, file.size, reader, fold, stop);
+        let text = read();
         keep(file, text.as_deref(), stop);
         text
     }

@@ -5,6 +5,7 @@
 use crate::extras::{self, FAR_FONT, FORMATS};
 use crate::files::{home, why};
 use crate::run::{run, set_words, Answer};
+use crate::safe;
 use crate::session;
 use serde_json::{json, Map, Value};
 use std::fs;
@@ -128,8 +129,7 @@ fn set(wish: &Value) -> Answer<Value> {
     }
     let place = file();
     fs::create_dir_all(place.parent().unwrap_or(&place)).map_err(why)?;
-    let new = place.with_extension("new");
-    fs::write(&new, Value::from(chosen.clone()).to_string()).and_then(|()| fs::rename(&new, &place)).map_err(why)?;
+    safe::write(&place, Value::from(chosen.clone()).to_string().as_bytes(), 0o644).map_err(why)?;
     tell_others(&chosen, &words, wish["clock"].as_str());
     set_words(words);
     Ok(json!({ "ready": true }))

@@ -135,11 +135,15 @@ export const byTime = (list) =>
 
 /* ---------- What to tell, and when ---------- */
 
+/** What was told is noted as its day and time: in another time zone the moment is another one. */
+const toldFor = ({ date, time }) => `${date} ${time ?? 'day'}`;
+
 const tellAt = (item) => {
   if (item.done || !item.date) return null;
   if (item.later) return item.later;
   const at = momentOf(item);
-  return item.told === at ? null : at;
+  // Older lists have the moment.
+  return item.told === toldFor(item) || item.told === at ? null : at;
 };
 
 export function nextTell(reminders) {
@@ -156,7 +160,7 @@ export function dueNow(reminders, now = Date.now()) {
     const at = tellAt(item);
     if (!at || at > now) return item;
     tell.push(item);
-    return { ...item, told: momentOf(item), later: null };
+    return { ...item, told: toldFor(item), later: null };
   });
   return { reminders: tell.length ? next : reminders, tell };
 }

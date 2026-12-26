@@ -12,7 +12,8 @@ mod der;
 mod msi;
 mod pe;
 
-use crate::files::{existing, why};
+use crate::files::existing;
+use crate::reader;
 use crate::run::Answer;
 use ring::digest::Context;
 use serde_json::{json, Value};
@@ -39,7 +40,7 @@ pub enum Maker {
 }
 
 impl Maker {
-    fn view(&self) -> Value {
+    pub fn view(&self) -> Value {
         match self {
             Maker::Known(name) => json!({ "is": "known", "name": name }),
             Maker::Claims(name) => json!({ "is": "claims", "name": name }),
@@ -132,7 +133,8 @@ pub fn of(path: &str) -> Answer<Value> {
     if !file.is_file() {
         return Err("This is not a file".into());
     }
-    maker_of(&file).map(|maker| maker.view()).map_err(why)
+    let maker = reader::maker(&file).ok_or("This file could not be read")?;
+    maker["error"].as_str().map_or(Ok(maker.clone()), |reason| Err(reason.to_owned()))
 }
 
 #[cfg(test)]

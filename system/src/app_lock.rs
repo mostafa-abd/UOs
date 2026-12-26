@@ -11,6 +11,7 @@
 
 use crate::apps;
 use crate::files::{home, why};
+use crate::notices;
 use crate::recovery_key::Key;
 use crate::run::Answer;
 use crate::vault::cipher::Fail;
@@ -20,12 +21,12 @@ use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, Once};
 use std::time::{Duration, Instant};
 
 pub const CLOSED: &str = "This app is locked. First unlock it with its password";
 const NONE: &str = "There is no password for apps yet";
-const DAMAGED: &str = "The file with the password for apps is damaged";
+const DAMAGED: &str = "The file that contains the password for apps is damaged";
 /// So long an app has to appear after it was unlocked, before its data is closed again.
 const PATIENCE: Duration = Duration::from_secs(90);
 
@@ -66,10 +67,31 @@ fn places() -> [PathBuf; 2] {
 
 static WRITING: Mutex<()> = Mutex::new(());
 
-/// The file, or nothing when no app ever got a password.
+/// The file, or nothing when no app ever got a password. What was read last also counts when the
+/// files are damaged later.
 fn read() -> Option<Value> {
+    static LAST: Mutex<Option<Value>> = Mutex::new(None);
+    let places = places();
+    let mut last = LAST.lock().unwrap();
+    match whole(&places) {
+        Some(file) => *last = Some(file),
+        None if !is_damaged(&places) => *last = None,
+        None if last.is_none() => {
+            static TOLD: Once = Once::new();
+            TOLD.call_once(|| notices::say("The password for apps does not work", "The file that contains the password for apps is damaged. Apps with a password now open without asking for it. Encrypted data remains encrypted, and the recovery key opens it"));
+        }
+        None => {}
+    }
+    last.clone()
+}
+
+fn whole(places: &[PathBuf]) -> Option<Value> {
     let load = |place: &PathBuf| serde_json::from_slice::<Value>(&std::fs::read(place).ok()?).ok();
-    places().iter().filter_map(load).find(|file| file["password"].is_object() && file["apps"].is_object())
+    places.iter().filter_map(load).find(|file| file["password"].is_object() && file["apps"].is_object())
+}
+
+fn is_damaged(places: &[PathBuf]) -> bool {
+    whole(places).is_none() && places.iter().any(|place| place.exists())
 }
 
 fn write(file: &Value) -> Answer<()> {
@@ -532,8 +554,12 @@ pub mod tests {
         ask("close", &[APP.into()]).unwrap();
         assert_eq!(app(APP).unwrap()["data"], "locked");
 
-        // The recovery key opens the folder by itself, when both files are lost.
+        // Damage to both files opens nothing that was locked.
         let kept = read().unwrap();
+        places().iter().for_each(|place| std::fs::write(place, "{\"apps\":").unwrap());
+        assert!(may_start(APP).is_err() && app(APP).is_some());
+        write(&kept).unwrap();
+        // The recovery key opens the folder by itself, when both files are lost.
         places().iter().for_each(|place| std::fs::remove_file(place).unwrap());
         let alone = Key::read(&new).unwrap();
         vault::free_data_with_key(&data, alone.passphrase()).unwrap();

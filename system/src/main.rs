@@ -128,6 +128,7 @@ mod profile;
 mod properties;
 mod publisher;
 mod radios;
+mod reader;
 mod reason;
 mod recent;
 mod recovery_key;
@@ -414,7 +415,7 @@ impl System {
             "storage.look" => storage::look(),
             // The user asked for it in Settings, with 7 to 365 days.
             "storage.tidy" => match number(0) {
-                days @ 7..=365 => run::run("date", &["--date", &format!("{days} days ago"), "+%Y-%m-%d"], 5).map(|day| files::empty_before(day.trim()).into()),
+                days @ 7..=365 => run::run("date", &["--date", &format!("{days} days ago"), "+%Y-%m-%d"], 5).map(|day| files::empty_before(day.trim(), days).into()),
                 _ => Err("Unknown request".into()),
             },
             "storage.twins" => storage::twins(|step| self.browser.event("storage", &step)),
@@ -957,6 +958,9 @@ fn main() {
     }
     if std::env::args().nth(1).is_some_and(|arg| arg.starts_with("--open")) {
         exit(handover::send(&std::env::args().skip(1).collect::<Vec<_>>()).is_err().into());
+    }
+    if std::env::args().nth(1).as_deref() == Some("--reader") {
+        return reader::main();
     }
     if std::env::args().nth(1).as_deref() == Some("--mail") {
         crash::watch("mail");

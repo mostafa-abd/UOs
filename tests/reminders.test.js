@@ -178,3 +178,30 @@ test('late, the order and the words for a day', () => {
     [3, 2, 1],
   );
 });
+
+test('a reminder that was told is not told again in another time zone', () => {
+  const here = process.env.TZ;
+  try {
+    process.env.TZ = 'Africa/Cairo';
+    const items = [
+      { id: 1, text: 'A', date: '2026-12-25', time: 600, done: false },
+      { id: 2, text: 'B', date: '2026-12-25', done: false },
+    ];
+    const now = new Date(2026, 11, 25, 10, 1).getTime();
+    const { reminders, tell } = dueNow(items, now);
+    assert.equal(tell.length, 2);
+    for (const zone of ['America/New_York', 'Asia/Tokyo', 'Africa/Cairo']) {
+      process.env.TZ = zone;
+      assert.equal(dueNow(reminders, now + 86_400_000).tell.length, 0, zone);
+      assert.equal(nextTell(reminders), null, zone);
+    }
+    // At another time it is told again, and a list from before has the moment.
+    const [later] = reminders.map((item) => ({ ...item, time: 660 }));
+    assert.equal(dueNow([later], now + 86_400_000).tell.length, 1);
+    const old = { ...items[0], told: new Date(2026, 11, 25, 10).getTime() };
+    assert.equal(dueNow([old], now).tell.length, 0);
+  } finally {
+    if (here === undefined) delete process.env.TZ;
+    else process.env.TZ = here;
+  }
+});

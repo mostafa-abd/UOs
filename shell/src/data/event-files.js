@@ -13,6 +13,10 @@ import { zoneLines, zoneNamed } from './zone-files.js';
 /** A file can have the events of many years. */
 const MOST = 20_000;
 const LONGEST = 20_000;
+/** A length of a hundred years, in minutes. Nothing in a calendar is longer. */
+const LONGEST_TIME = 36_525 * 1440;
+const MOST_ALERTS = 50;
+const MOST_ZONES = 200;
 const OURS = '//Universal OS//';
 
 /* ---------- Lines ---------- */
@@ -50,6 +54,7 @@ function readTime(value, params, zones) {
   const parts = /^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)?(Z?))?$/.exec(value.trim());
   if (!parts) return null;
   const [, year, month, date, hour, minute, , utc] = parts;
+  if (Number(year) < 1000 || Number(hour ?? 0) > 24 || Number(minute ?? 0) > 59) return null;
   if (Number(month) > 12 || !Number(month) || Number(date) > 31 || !Number(date)) return null;
   const day = numberOfDay(`${year}-${month}-${date}`);
   if (hour === undefined) return { day, minutes: 0, isDay: true };
@@ -58,14 +63,14 @@ function readTime(value, params, zones) {
   return { day, minutes, ...(zone && { zone }), isDay: false };
 }
 
-/** "PT1H30M" or "-P1D" in minutes, or null. */
+/** "PT1H30M" or "-P1D" in minutes, or null. What is too long ends at the longest time. */
 export function readLength(text) {
   const parts = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(
     text.trim(),
   );
   if (!parts) return null;
   const [weeks, days, hours, minutes] = parts.slice(2, 6).map((part) => Number(part ?? 0));
-  const size = ((weeks * 7 + days) * 24 + hours) * 60 + minutes;
+  const size = Math.min(LONGEST_TIME, ((weeks * 7 + days) * 24 + hours) * 60 + minutes);
   return parts[1] === '-' ? -size : size;
 }
 
@@ -119,7 +124,7 @@ function alertFrom(lines) {
   if (!trigger || !/^(DISPLAY|AUDIO)$/i.test(get('ACTION')?.value ?? '')) return null;
   if (trigger.params.RELATED === 'END' || get('REPEAT')) return null;
   const length = readLength(trigger.value);
-  return length == null ? null : -length || 0;
+  return length == null || Math.abs(length) === LONGEST_TIME ? null : -length || 0;
 }
 
 /** `parts` are the lines of one event, and `alarms` the lines of each alarm in it. */
@@ -206,7 +211,7 @@ function eventFrom(lines, alarms, zones) {
   const extra = all.filter(({ key }) => !LINES.has(key)).map(({ line }) => line);
   for (const alarm of alarms) {
     const before = alertFrom(alarm);
-    if (before == null) extra.push(...alarm);
+    if (before == null || alerts.length >= MOST_ALERTS) extra.push(...alarm);
     else alerts.push(before);
   }
   event.alerts = [...new Set(alerts)];
@@ -256,7 +261,9 @@ export function readCalendar(text) {
   const names = new Set(
     found.flatMap(([lines]) => lines.map((one) => readLine(one)?.params.TZID).filter(Boolean)),
   );
-  for (const name of names) zones.known.set(name, zoneNamed(name, zones.lines.get(name)));
+  // To find a zone by its rules takes long. A file of a calendar has a few of them.
+  for (const name of [...names].slice(0, MOST_ZONES))
+    zones.known.set(name, zoneNamed(name, zones.lines.get(name)));
   result.events = found.map(([lines, list]) => eventFrom(lines, list, zones)).filter(Boolean);
   return result;
 }

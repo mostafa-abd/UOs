@@ -9,7 +9,7 @@
 import { between, isZone, ownZone } from './event-zones.js';
 import { t } from './language.js';
 import { twelveHours } from './region.js';
-import { addDays, daysBetween, doesRepeat, keyOfDay, numberOfDay } from './repeats.js';
+import { addDays, daysBetween, doesRepeat, keyOfDay, LAST_DAY, numberOfDay } from './repeats.js';
 
 export const repeats = {
   never: 'Never',
@@ -46,17 +46,29 @@ const USUAL_ALERTS = [10, 0];
 export const alertsOf = ({ alerts, allDay }) => alerts ?? (allDay ? [] : USUAL_ALERTS);
 
 /**
+ * One time of an event that repeats does not last longer than so many days, and not more of them
+ * than this are shown on one day. A file can have an event that lasts for years and begins every day.
+ */
+const LONGEST_TURN = 400;
+const MOST_AT_ONCE = 20;
+
+/**
  * The parts of one event on the days between two numbers of days. An event over midnight has one for
  * each day. `on` is the day of its row that a part belongs to, `first` is the day here on which that
  * one begins, and `isFirst` says that the part is its beginning.
  */
 function partsBetween(event, from, to) {
-  const length = event.last ? Math.max(0, numberOfDay(event.last) - numberOfDay(event.date)) : 0;
+  const whole = event.last ? Math.max(0, numberOfDay(event.last) - numberOfDay(event.date)) : 0;
+  const length = doesRepeat(event) ? Math.min(whole, LONGEST_TURN) : whole;
   const here = !event.allDay && event.zone && ownZone();
   const isAway = here && here !== event.zone && isZone(event.zone);
   const around = isAway ? 1 : 0;
   const parts = [];
-  for (const day of daysBetween(event, from - length - around, to + around)) {
+  const counts = new Map();
+  let free = to - from + 1;
+  // The last ones first: they are shown when there are too many.
+  for (const day of daysBetween(event, from - length - around, to + around).reverse()) {
+    if (free <= 0) break;
     let [begin, days, start, end] = [day, length, event.start, event.end];
     if (isAway) {
       const first = between(event.zone, here, day, event.start);
@@ -67,6 +79,10 @@ function partsBetween(event, from, to) {
       const isFirst = at === 0;
       const isLast = at === days;
       if (isLast && !isFirst && !event.allDay && !end) continue;
+      const count = (counts.get(begin + at) ?? 0) + 1;
+      if (count > MOST_AT_ONCE) continue;
+      counts.set(begin + at, count);
+      if (count === MOST_AT_ONCE) free--;
       parts.push({
         ...event,
         ...{ on: keyOfDay(day), first: keyOfDay(begin), day: keyOfDay(begin + at), isFirst },
@@ -77,7 +93,7 @@ function partsBetween(event, from, to) {
       });
     }
   }
-  return parts;
+  return parts.sort((a, b) => (a.on === b.on ? 0 : a.on < b.on ? -1 : 1));
 }
 
 /** All parts between two days, as a map from "2026-12-23" to a list that is in order. */
@@ -136,7 +152,7 @@ export function alertsBetween(events, from, to) {
 export function isOver(event, key) {
   if (doesRepeat(event)) {
     if (event.until) return addDays(event.until, 1) < key;
-    return Boolean(event.count) && !daysBetween(event, numberOfDay(key), 80_000).length;
+    return Boolean(event.count) && !daysBetween(event, numberOfDay(key), LAST_DAY, 1).length;
   }
   return (event.last ?? event.date) < key;
 }
@@ -156,9 +172,11 @@ export function layOut(events) {
   };
   for (const event of [...events].sort((a, b) => a.start - b.start || b.end - a.end)) {
     if (event.start >= groupEnd) close();
-    const taken = group.filter((entry) => entry.event.end > event.start);
+    const taken = new Set(
+      group.filter((entry) => entry.event.end > event.start).map((entry) => entry.column),
+    );
     let column = 0;
-    while (taken.some((entry) => entry.column === column)) column++;
+    while (taken.has(column)) column++;
     const entry = { event, column, columns: 1 };
     group.push(entry);
     placed.push(entry);

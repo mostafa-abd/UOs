@@ -13,20 +13,41 @@ const NAMES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 export const kinds = { daily: 'DAILY', weekly: 'WEEKLY', monthly: 'MONTHLY', yearly: 'YEARLY' };
 /** A rule that never fits, such as February 30, has an end too. */
 const MOST = 50_000;
+/** So far the times of a rule are counted one by one. One that goes on for longer has no end here. */
+const MOST_COUNTED = 10_000;
+/** A longer rule is not one that somebody chose. */
+const LONGEST_RULE = 1000;
+/** Nothing repeats more seldom. A file can have any number there. */
+const MOST_APART = 100_000;
+/** The days that have a name with four digits for the year: 1000-01-01 to 9999-12-31. */
+const FIRST_DAY = -354_285;
+export const LAST_DAY = 2_932_896;
 
 export function numberOfDay(key) {
   const [year, month, day] = key.split('-').map(Number);
   return Math.round(Date.UTC(year, month - 1, day) / DAY);
 }
-export const keyOfDay = (number) => new Date(number * DAY).toISOString().slice(0, 10);
+export const keyOfDay = (number) =>
+  new Date((Math.min(LAST_DAY, Math.max(FIRST_DAY, number)) || 0) * DAY).toISOString().slice(0, 10);
 export const addDays = (key, days) => keyOfDay(numberOfDay(key) + days);
 export const weekdayOf = (number) => (((number + 4) % 7) + 7) % 7;
 export const weekdayOfKey = (key) => weekdayOf(numberOfDay(key));
 
-const partsOf = (number) => {
-  const date = new Date(number * DAY);
-  return [date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()];
-};
+/** A day as [year, month, date]. Counted without a Date, because a rule can ask for very many. */
+export function partsOf(number) {
+  // The year begins with March here, so the odd day is its last one. An era has 400 years.
+  const days = number + 719_468;
+  const era = Math.floor(days / 146_097);
+  const inEra = days - era * 146_097;
+  const years = Math.floor(
+    (inEra - Math.floor(inEra / 1460) + Math.floor(inEra / 36_524) - Math.floor(inEra / 146_096)) /
+      365,
+  );
+  const inYear = inEra - (365 * years + Math.floor(years / 4) - Math.floor(years / 100));
+  const month = Math.floor((5 * inYear + 2) / 153);
+  const date = inYear - Math.floor((153 * month + 2) / 5) + 1;
+  return [years + era * 400 + (month > 9 ? 1 : 0), (month + 2) % 12, date];
+}
 const dayOf = (year, month, day) => Math.round(Date.UTC(year, month, day) / DAY);
 
 /* ---------- Rules as text ---------- */
@@ -43,17 +64,18 @@ export function readRule(text) {
   if (!Object.values(kinds).includes(freq)) return null;
   // Nobody makes these for a calendar, and a wrong day is worse than the nearest rule of ours.
   if (parts.BYYEARDAY || parts.BYWEEKNO) return null;
+  // Each one counts once, however often a file has it.
   const numbers = (name) =>
-    parts[name]
-      ?.split(',')
-      .map(Number)
-      .filter((number) => Number.isInteger(number) && number) ?? [];
-  const byDay = [...(parts.BYDAY ?? '').matchAll(/([+-]?\d+)?(SU|MO|TU|WE|TH|FR|SA)/g)].map(
-    ([, at, name]) => ({ at: Number(at ?? 0), day: NAMES.indexOf(name) }),
-  );
+    [...new Set(parts[name]?.split(',').map(Number))].filter(
+      (number) => Number.isInteger(number) && number && Math.abs(number) <= 366,
+    );
+  const names = [...(parts.BYDAY ?? '').matchAll(/([+-]?\d+)?(SU|MO|TU|WE|TH|FR|SA)/g)];
+  const byDay = [...new Map(names.map(([one, at, name]) => [one, [at, name]])).values()]
+    .map(([at, name]) => ({ at: Number(at ?? 0), day: NAMES.indexOf(name) }))
+    .filter(({ at }) => Math.abs(at) <= 53);
   return {
     freq,
-    interval: Math.max(1, Number.parseInt(parts.INTERVAL, 10) || 1),
+    interval: Math.min(MOST_APART, Math.max(1, Number.parseInt(parts.INTERVAL, 10) || 1)),
     count: Number.parseInt(parts.COUNT, 10) || null,
     until: parts.UNTIL ?? null,
     byDay,
@@ -76,7 +98,7 @@ export function ruleText({ repeat, every = 1, days, rule }) {
 
 /** The rule of a file as { repeat, every, days, count } or with a `rule`. `date` is the first day. */
 export function repeatFrom(text, date) {
-  const rule = readRule(text);
+  const rule = text.length > LONGEST_RULE ? null : readRule(text);
   if (!rule) {
     const near = Object.entries(kinds).find(([, freq]) => text.toUpperCase().includes(freq));
     return near ? { repeat: near[0] } : { repeat: 'never' };
@@ -140,9 +162,10 @@ function inMonth(rule, year, month, usual) {
 function* sets(rule, start, from) {
   const [year, month, day] = partsOf(start);
   const { freq, interval, byDay } = rule;
-  // Without a number of times, nobody has to count the years before.
-  const skip = (length) =>
-    rule.count ? 0 : Math.max(0, Math.floor((from - start) / (length * interval)) - 1);
+  // Nobody has to look at the years before.
+  const skip = (length) => Math.max(0, Math.floor((from - start) / (length * interval)) - 1);
+  const skipParts = (apart) => Math.max(0, Math.floor(apart / interval) - 1);
+  const [fromYear, fromMonth] = partsOf(from);
   if (freq === 'DAILY') {
     for (let at = skip(1); ; at++) {
       const now = start + at * interval;
@@ -167,14 +190,14 @@ function* sets(rule, start, from) {
     }
   }
   if (freq === 'MONTHLY') {
-    for (let at = 0; ; at++) {
+    for (let at = skipParts((fromYear - year) * 12 + fromMonth - month); ; at++) {
       const now = new Date(Date.UTC(year, month + at * interval, 1));
       const [itsYear, itsMonth] = [now.getUTCFullYear(), now.getUTCMonth()];
       const isIn = !rule.byMonth.length || rule.byMonth.includes(itsMonth);
       yield [dayOf(itsYear, itsMonth, 1), isIn ? inMonth(rule, itsYear, itsMonth, day) : []];
     }
   }
-  for (let at = 0; ; at++) {
+  for (let at = skipParts(fromYear - year); ; at++) {
     const now = year + at * interval;
     let months = rule.byMonth;
     // "The last Friday" without a month is one of the year, and nobody's calendar writes that.
@@ -197,8 +220,49 @@ function* fitting(rule, start, from) {
   }
 }
 
-/** The days of an event between two numbers of days, in order. */
-export function daysBetween(event, from, to) {
+/** The days of a rule from its start to a last one. The days long before `from` are left out. */
+function* upTo(rule, start, from, last, most = MOST) {
+  let turns = 0;
+  for (const [day, isReal] of fitting(rule, start, from)) {
+    if (!(day <= last) || ++turns > most) return;
+    if (isReal) yield day;
+  }
+}
+
+/** The last day of a rule with a number of times. */
+function lastOf(rule, start, count) {
+  const { freq, interval, byDay } = rule;
+  const isPlain = !rule.byMonth.length && !rule.byMonthDay.length && !rule.bySetPos.length;
+  if (freq === 'DAILY' && isPlain && !byDay.length) return start + (count - 1) * interval;
+  if (freq === 'WEEKLY' && isPlain) {
+    const back = (weekdayOf(start) - rule.weekStart + 7) % 7;
+    const chosen = byDay.length ? byDay.map(({ day }) => (day - rule.weekStart + 7) % 7) : [back];
+    const places = [...new Set(chosen)].sort((a, b) => a - b);
+    const early = places.filter((place) => place > back);
+    // The first day always counts, also when the rule does not name it.
+    if (count <= 1 + early.length) return count === 1 ? start : start - back + early[count - 2];
+    const left = count - 2 - early.length;
+    const weeks = 1 + Math.floor(left / places.length);
+    return start - back + weeks * 7 * interval + places[left % places.length];
+  }
+  let times = 0;
+  for (const day of upTo(rule, start, start, LAST_DAY, MOST_COUNTED))
+    if (++times >= count) return day;
+  return LAST_DAY;
+}
+
+/** Counting takes long for some rules, so it is done once for each event. */
+const counted = new WeakMap();
+function endOf(event, rule, start) {
+  if (!(event.count > 0)) return LAST_DAY;
+  const key = [event.date, event.count, ruleText(event)].join(' ');
+  if (counted.get(event)?.key !== key)
+    counted.set(event, { key, last: lastOf(rule, start, Math.floor(event.count)) });
+  return counted.get(event).last;
+}
+
+/** The days of an event between two numbers of days, in order. Not more than `most`. */
+export function daysBetween(event, from, to, most = Infinity) {
   const start = numberOfDay(event.date);
   const inRange = (day) => day >= from && day <= to;
   const gone = new Set(event.except ?? []);
@@ -207,14 +271,13 @@ export function daysBetween(event, from, to) {
   if (!event.repeat || event.repeat === 'never' || !kinds[event.repeat]) {
     if (inRange(start)) found.push(start);
   } else {
-    const rule = { ...readRule(ruleText(event)), count: event.count ?? null };
-    const last = Math.min(to, event.until ? numberOfDay(event.until) : to);
-    let [times, turns] = [0, 0];
-    for (const [day, isReal] of fitting(rule, start, from)) {
-      if (day > last || ++turns > MOST) break;
-      if (!isReal) continue;
-      if (rule.count && ++times > rule.count) break;
+    const rule = readRule(ruleText(event));
+    const until = event.until ? numberOfDay(event.until) : to;
+    const last = Math.min(to, until, endOf(event, rule, start));
+    for (const day of upTo(rule, start, from, last)) {
       if (day >= from) found.push(day);
+      // Those that are left out are taken away below.
+      if (found.length >= most + gone.size) break;
     }
   }
   const all = more.length ? [...new Set([...found, ...more])].sort((a, b) => a - b) : found;

@@ -5,6 +5,7 @@
 
 use crate::files::{existing, home, kind_of, move_into, why};
 use crate::run::Answer;
+use crate::safe;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;
@@ -130,7 +131,7 @@ pub fn set(choices: &Value) -> Answer<Value> {
     let text = json!(choices).to_string();
     if fs::read_to_string(note()).ok().as_deref() != Some(&text) {
         fs::create_dir_all(home().join(".config/universal-os")).map_err(why)?;
-        fs::write(note(), text).map_err(why)?;
+        safe::write(&note(), text.as_bytes(), 0o644).map_err(why)?;
     }
     *CHOSEN.lock().unwrap() = Some(choices);
     Ok(state())

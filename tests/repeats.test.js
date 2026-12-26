@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import {
   daysBetween,
   keyOfDay,
+  LAST_DAY,
   numberOfDay,
+  partsOf,
   readRule,
   repeatFrom,
   ruleText,
@@ -152,4 +154,57 @@ test('a rule that never fits has an end', () => {
   assert.deepEqual(first('FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30', '2026-01-05', 5, '2100-01-01'), [
     '2026-01-05',
   ]);
+});
+
+test('a day has the same year, month and date as in a calendar', () => {
+  for (let day = -350_000; day < 2_900_000; day += 97) {
+    const date = new Date(day * 86_400_000);
+    const parts = [date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()];
+    assert.deepEqual(partsOf(day), parts, String(day));
+  }
+  // Every number has a name with four digits for the year.
+  assert.equal(keyOfDay(1e20), '9999-12-31');
+  assert.equal(keyOfDay(LAST_DAY), '9999-12-31');
+  assert.equal(keyOfDay(-1e20), '1000-01-01');
+});
+
+test('a row with a number of times ends on the same day, from wherever one looks', () => {
+  const rules = [
+    ...['FREQ=DAILY;INTERVAL=3', 'FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,FR;WKST=SU', 'FREQ=WEEKLY'],
+    ...[
+      'FREQ=MONTHLY;BYDAY=-1FR',
+      'FREQ=YEARLY',
+      'FREQ=DAILY;BYMONTH=3',
+      'FREQ=MONTHLY;INTERVAL=5',
+    ],
+  ];
+  for (const rule of rules)
+    for (const count of [1, 2, 3, 40]) {
+      const event = { date: '2026-01-07', ...repeatFrom(`${rule};COUNT=${count}`, '2026-01-07') };
+      const all = days(event, '2026-01-01', '2300-01-01');
+      assert.equal(all.length, count, `${rule} ${count}`);
+      const last = numberOfDay(all.at(-1));
+      assert.deepEqual(daysBetween({ ...event }, last - 1, last + 9000).at(-1), last);
+      assert.deepEqual(daysBetween({ ...event }, last + 1, last + 9000), []);
+    }
+});
+
+test('rules with very large numbers are looked at quickly', () => {
+  const rules = [
+    ...['FREQ=DAILY;INTERVAL=3;COUNT=49000', 'FREQ=WEEKLY;BYDAY=MO,TU,WE;COUNT=900000'],
+    ...['FREQ=DAILY;BYMONTH=1,2;COUNT=9000', 'FREQ=MONTHLY;BYDAY=1MO', 'FREQ=YEARLY;INTERVAL=2'],
+    ...[`FREQ=DAILY;INTERVAL=${'9'.repeat(400)}`, `FREQ=YEARLY;INTERVAL=${'9'.repeat(400)}`],
+    `FREQ=MONTHLY;BYDAY=${'1MO,'.repeat(20_000)}`,
+  ];
+  const events = rules.flatMap((rule) =>
+    Array.from({ length: 60 }, () => ({
+      date: '1000-01-06',
+      ...repeatFrom(rule, '1000-01-06'),
+    })),
+  );
+  const start = performance.now();
+  for (let round = 0; round < 20; round++)
+    for (const event of events)
+      daysBetween(event, numberOfDay('2026-01-01'), numberOfDay('2026-01-31'));
+  assert.ok(performance.now() - start < 6000, `${performance.now() - start} ms`);
 });

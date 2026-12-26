@@ -140,7 +140,7 @@ Small pictures are where all desktops keep them, in `~/.cache/thumbnails`, so th
 
 ### Searching
 
-There is no index and no program in the background. `system/src/search/` walks the folders when somebody asks, with the lowest priority for the processor and the disk. It looks at all names first and then opens the files that can have words, the newest first. It reads text, web pages, RTF, Word, Excel, PowerPoint, LibreOffice and e-books itself, and PDF files with `pdftotext` in the closed room. Capital letters, accents and the forms of Arabic letters make no difference.
+There is no index and no program in the background. `system/src/search/` walks the folders when somebody asks, with the lowest priority for the processor and the disk. It looks at all names first and then opens the files that can have words, the newest first. It reads text, web pages, RTF, Word, Excel, PowerPoint, LibreOffice and e-books itself, and PDF files with `pdftotext` in the closed room. Documents come from everywhere, so they are read in a second process of the bridge (`system/src/reader.rs`, `--reader`), as are the signatures of programs: a file that nobody could foresee ends that process and not the desktop. It starts with the first file and ends half a minute after the last one. Capital letters, accents and the forms of Arabic letters make no difference.
 
 We measured it with 220,000 files on a virtual computer with two processors and a cold disk:
 

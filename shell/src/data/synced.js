@@ -53,6 +53,16 @@ export function eventsOf(text, calendar, home) {
   return joined(list, () => 0);
 }
 
+/** The same for a file that a server has. One that cannot be read shows nothing, and stays there. */
+function eventsIn(text, calendar, home) {
+  try {
+    return eventsOf(text, calendar, home);
+  } catch (error) {
+    console.warn('An event of a server cannot be read:', error);
+    return [];
+  }
+}
+
 /* ---------- Reading ---------- */
 
 function take(books) {
@@ -69,7 +79,7 @@ function take(books) {
       const home = `${book} ${place}`;
       const known = files.get(home);
       const file =
-        known?.text === text ? known : { text, events: eventsOf(text, calendars[at].id, home) };
+        known?.text === text ? known : { text, events: eventsIn(text, calendars[at].id, home) };
       nextFiles.set(home, file);
       for (const event of file.events) {
         nextHomes.set(event.id, home);

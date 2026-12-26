@@ -6,8 +6,8 @@
     "linux": "Install the Linux version",
     "wine": "Try the Windows version through Wine",
     "web": "Use the web version",
-    "alternative": "Use another program",
-    "none": "Cannot move"
+    "alternative": "Use another program, because the Windows version cannot work",
+    "none": "Cannot move, for the reason that is named"
   },
   "evidence": {
     "vendor": "The maker of the program or of its replacement says so",
@@ -273,7 +273,8 @@
         {
           "from": "%USERPROFILE%\\.vscode\\extensions",
           "to": null,
-          "what": "Extensions"
+          "what": "Extensions",
+          "again": true
         }
       ],
       "signIn": "again",
@@ -291,17 +292,36 @@
       "tested": false,
       "evidence": "vendor",
       "source": "https://code.claude.com/docs/en/desktop-linux",
+      "signIn": "again",
+      "signInNote": "Claude stores the sign-in in the key store of each system, and Anthropic provides no way to transfer it."
+    },
+    {
+      "id": "claude-code",
+      "name": "Claude Code",
+      "match": "^Claude Code\\b",
+      "found": "%USERPROFILE%\\.claude",
+      "way": "linux",
+      "target": "Claude Code",
+      "note": "It is the same program.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://code.claude.com/docs/en/setup",
       "data": [
         {
           "from": "%USERPROFILE%\\.claude",
           "to": "~/.claude",
-          "what": "Claude Code: settings, instructions, skills and earlier sessions"
+          "what": "Settings, instructions, skills and earlier sessions"
+        },
+        {
+          "from": "%USERPROFILE%\\.claude.json",
+          "to": "~/.claude.json",
+          "what": "Account and settings of each project",
+          "secret": true
         }
       ],
-      "signIn": "again",
-      "signInNote": "Claude stores the sign-in in the key store of each system, and Anthropic provides no way to transfer it.",
-      "dataNote": "Chats are in the account and come back after you sign in. Settings and sessions of Claude Code are transferred.",
-      "dataSource": "https://code.claude.com/docs/en/claude-directory"
+      "signIn": "kept",
+      "dataNote": "Windows and Linux keep the sign-in in the same file. It is transferred in a locked form.",
+      "dataSource": "https://code.claude.com/docs/en/authentication"
     },
     {
       "id": "antigravity",
@@ -532,8 +552,9 @@
         }
       ],
       "signIn": "again",
-      "dataNote": "Settings and SSH keys are transferred. Sign-ins stored by Windows are not, and lines that refer to Windows programs must be changed.",
-      "dataSource": "https://git-scm.com/docs/git-config"
+      "dataNote": "Settings and SSH keys are transferred, the keys in a locked form. Sign-ins stored by Windows are not, and lines that refer to Windows programs must be changed.",
+      "dataSource": "https://git-scm.com/docs/git-config",
+      "signInNote": "Your SSH keys are transferred. Sites that you use without a key ask you to sign in once."
     },
     {
       "id": "github-cli",
@@ -553,7 +574,7 @@
         }
       ],
       "signIn": "again",
-      "signInNote": "The sign-in is stored in the credential store of Windows. The command \"gh auth login\" creates a new one.",
+      "signInNote": "GitHub CLI can hand over its sign-in. You decide about this on the page \"Sign-ins\".",
       "dataNote": "Settings and aliases are transferred. The sign-in is not.",
       "dataSource": "https://cli.github.com/manual/gh_help_environment"
     },
@@ -1365,12 +1386,12 @@
       "id": "office",
       "name": "Microsoft Office and Microsoft 365",
       "match": "^Microsoft (365|Office)\\b",
-      "way": "web",
-      "target": "Microsoft 365 for the web",
-      "note": "Some features are missing. LibreOffice opens the same files without a connection.",
+      "way": "wine",
+      "target": "Microsoft Office and Microsoft 365",
+      "note": "No report about the Windows version has been checked yet. It must be installed again. LibreOffice opens the same files without a connection.",
       "tested": false,
-      "evidence": "vendor",
-      "source": "https://support.microsoft.com/en-us/office/which-browsers-work-with-office-for-the-web-ad1303e0-a318-47aa-b409-d3a5eb44e452",
+      "evidence": "none",
+      "source": null,
       "data": [
         {
           "from": "%LOCALAPPDATA%\\Microsoft\\Outlook",
@@ -1410,7 +1431,10 @@
       ],
       "signIn": "again",
       "dataNote": "Outlook data files, signatures and templates are saved. Mail that is on a server comes back after sign-in, but mail kept only in a PST file needs a program that opens it.",
-      "dataSource": "https://support.microsoft.com/en-us/office/introduction-to-outlook-data-files-pst-and-ost-222eaf92-a995-45d9-bde2-f331f60e2790"
+      "dataSource": "https://support.microsoft.com/en-us/office/introduction-to-outlook-data-files-pst-and-ost-222eaf92-a995-45d9-bde2-f331f60e2790",
+      "offer": "Microsoft 365 for the web or LibreOffice",
+      "offerSource": "https://support.microsoft.com/en-us/office/which-browsers-work-with-office-for-the-web-ad1303e0-a318-47aa-b409-d3a5eb44e452",
+      "installer": true
     },
     {
       "id": "teams",
@@ -1434,7 +1458,8 @@
       "tested": false,
       "evidence": "vendor",
       "source": "https://support.microsoft.com/en-us/onedrive/onedrive-system-requirements",
-      "signIn": "again"
+      "signIn": "again",
+      "reason": "It requires a driver of Windows."
     },
     {
       "id": "google-drive",
@@ -1446,19 +1471,22 @@
       "tested": false,
       "evidence": "vendor",
       "source": "https://support.google.com/drive/answer/2375082",
-      "signIn": "again"
+      "signIn": "again",
+      "reason": "It requires a driver of Windows."
     },
     {
       "id": "pikpak",
       "name": "PikPak",
       "match": "^PikPak\\b",
-      "way": "web",
-      "target": "PikPak in the browser",
-      "note": "The maker has no Linux version, but its website opens the same files.",
+      "way": "wine",
+      "target": "PikPak",
+      "note": "No report about the Windows version has been checked yet. The website of the maker opens the same files.",
       "tested": false,
-      "evidence": "vendor",
-      "source": "https://mypikpak.com/",
-      "signIn": "again"
+      "evidence": "none",
+      "source": null,
+      "signIn": "again",
+      "offer": "PikPak in the browser",
+      "offerSource": "https://mypikpak.com/"
     },
     {
       "id": "whatsapp",
@@ -1495,6 +1523,18 @@
       "signInNote": "The link to the phone is part of the browser. If it is not transferred, link the phone again."
     },
     {
+      "id": "chatgpt",
+      "name": "ChatGPT",
+      "match": "^ChatGPT$",
+      "way": "web",
+      "target": "ChatGPT in the browser",
+      "note": "The website offers the same service. This has not been verified on the website of the vendor.",
+      "tested": false,
+      "evidence": "none",
+      "source": null,
+      "signIn": "again"
+    },
+    {
       "id": "messenger",
       "name": "Messenger",
       "match": "^Messenger$",
@@ -1504,42 +1544,46 @@
       "tested": false,
       "evidence": "press",
       "source": "https://techcrunch.com/2025/12/15/facebook-messengers-desktop-app-is-no-more/",
-      "signIn": "again"
+      "signIn": "again",
+      "reason": "Its maker has closed the Windows version."
     },
     {
       "id": "figma",
       "name": "Figma",
       "match": "^Figma\\b",
-      "way": "web",
-      "target": "Figma in the browser",
-      "note": "The vendor supports it on Linux.",
+      "way": "wine",
+      "target": "Figma",
+      "note": "No report about the Windows version has been checked yet. The vendor supports the browser on Linux.",
       "tested": false,
-      "evidence": "vendor",
-      "source": "https://help.figma.com/hc/en-us/articles/360039827194-What-are-the-system-requirements-for-Figma",
-      "signIn": "again"
+      "evidence": "none",
+      "source": null,
+      "signIn": "again",
+      "offer": "Figma in the browser",
+      "offerSource": "https://help.figma.com/hc/en-us/articles/360039827194-What-are-the-system-requirements-for-Figma"
     },
     {
       "id": "canva",
       "name": "Canva",
       "match": "^Canva( [0-9]|$)",
-      "way": "web",
-      "target": "Canva in the browser",
-      "note": "This has not been verified on the website of the vendor.",
+      "way": "wine",
+      "target": "Canva",
+      "note": "No report about the Windows version has been checked yet. The web version has not been verified on the website of the vendor.",
       "tested": false,
       "evidence": "none",
       "source": null,
-      "signIn": "again"
+      "signIn": "again",
+      "offer": "Canva in the browser"
     },
     {
       "id": "capcut",
       "name": "CapCut",
       "match": "^CapCut\\b",
-      "way": "web",
-      "target": "CapCut Online",
-      "note": "The vendor offers a web version. Support for Linux has not been verified.",
+      "way": "wine",
+      "target": "CapCut",
+      "note": "No report about the Windows version has been checked yet. The vendor offers a web version.",
       "tested": false,
-      "evidence": "vendor",
-      "source": "https://www.capcut.com/tools/desktop-video-editor",
+      "evidence": "none",
+      "source": null,
       "data": [
         {
           "from": "%LOCALAPPDATA%\\CapCut\\User Data\\Projects",
@@ -1549,18 +1593,20 @@
       ],
       "signIn": "again",
       "dataNote": "Projects are saved, but nothing shows that the web version opens them. Export finished videos first.",
-      "dataSource": "https://www.minitool.com/news/capcut-project-file-location.html"
+      "dataSource": "https://www.minitool.com/news/capcut-project-file-location.html",
+      "offer": "CapCut Online",
+      "offerSource": "https://www.capcut.com/tools/desktop-video-editor"
     },
     {
       "id": "autocad",
       "name": "AutoCAD",
       "match": "^(Autodesk )?AutoCAD\\b",
-      "way": "web",
-      "target": "AutoCAD Web",
-      "note": "It has fewer tools than the full program, and the vendor names only Windows and Mac.",
+      "way": "wine",
+      "target": "AutoCAD",
+      "note": "No report about the Windows version has been checked yet. The web version has fewer tools than the full program.",
       "tested": false,
-      "evidence": "vendor",
-      "source": "https://help.autodesk.com/cloudhelp/ENU/AutoCAD-Web-Help/files/AutoCAD_Web_Help_FAQs_html.html",
+      "evidence": "none",
+      "source": null,
       "data": [
         {
           "from": "%APPDATA%\\Autodesk",
@@ -1575,18 +1621,21 @@
       ],
       "signIn": "again",
       "dataNote": "Settings are saved for the Windows version only. Drawings are normal files and open in the web version.",
-      "dataSource": null
+      "dataSource": null,
+      "offer": "AutoCAD Web",
+      "offerSource": "https://help.autodesk.com/cloudhelp/ENU/AutoCAD-Web-Help/files/AutoCAD_Web_Help_FAQs_html.html",
+      "installer": true
     },
     {
       "id": "apple-music",
       "name": "iTunes and Apple Music",
       "match": "^(iTunes|Apple Music)$",
-      "way": "web",
-      "target": "Apple Music on the web",
-      "note": "It cannot sync or back up an iPhone or iPad.",
+      "way": "wine",
+      "target": "iTunes and Apple Music",
+      "note": "No report about the Windows version has been checked yet. The web version cannot sync or back up an iPhone or iPad.",
       "tested": false,
-      "evidence": "vendor",
-      "source": "https://music.apple.com",
+      "evidence": "none",
+      "source": null,
       "data": [
         {
           "from": "%USERPROFILE%\\Music\\iTunes",
@@ -1611,18 +1660,21 @@
       ],
       "signIn": "again",
       "dataNote": "The library, music files and phone backups are saved, but only Apple programs can restore the backups.",
-      "dataSource": "https://support.apple.com/en-us/108809"
+      "dataSource": "https://support.apple.com/en-us/108809",
+      "offer": "Apple Music on the web",
+      "offerSource": "https://music.apple.com",
+      "installer": true
     },
     {
       "id": "photoshop",
       "name": "Adobe Photoshop",
       "match": "^Adobe Photoshop\\b(?! Lightroom)",
-      "way": "alternative",
-      "target": "Photopea or GIMP",
-      "note": "Both programs open PSD files, but not always without errors.",
+      "way": "wine",
+      "target": "Adobe Photoshop",
+      "note": "No report about the Windows version has been checked yet. The replacements open PSD files, but not always without errors.",
       "tested": false,
-      "evidence": "vendor",
-      "source": "https://www.photopea.com/learn/",
+      "evidence": "none",
+      "source": null,
       "data": [
         {
           "from": "%APPDATA%\\Adobe\\Adobe Photoshop 2026",
@@ -1642,18 +1694,21 @@
       ],
       "signIn": "again",
       "dataNote": "Settings, brushes and actions are saved for the Windows version only.",
-      "dataSource": null
+      "dataSource": null,
+      "offer": "Photopea or GIMP",
+      "offerSource": "https://www.photopea.com/learn/",
+      "installer": true
     },
     {
       "id": "lightroom",
       "name": "Adobe Lightroom",
       "match": "^Adobe (Photoshop )?Lightroom\\b",
-      "way": "alternative",
-      "target": "darktable",
-      "note": "Photos are transferred. Edits made in Lightroom are not transferred completely.",
+      "way": "wine",
+      "target": "Adobe Lightroom",
+      "note": "No report about the Windows version has been checked yet. darktable does not read all edits made in Lightroom.",
       "tested": false,
-      "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/darktable",
+      "evidence": "none",
+      "source": null,
       "data": [
         {
           "from": "%USERPROFILE%\\Pictures\\Lightroom",
@@ -1678,18 +1733,21 @@
       ],
       "signIn": "again",
       "dataNote": "The catalog is saved, but darktable cannot open it. Let Lightroom write the changes into XMP files first.",
-      "dataSource": "https://helpx.adobe.com/lightroom-classic/desktop/technical-support/workflow-issues/catalog-issues/catalog-faq-lightroom.html"
+      "dataSource": "https://helpx.adobe.com/lightroom-classic/desktop/technical-support/workflow-issues/catalog-issues/catalog-faq-lightroom.html",
+      "offer": "darktable",
+      "offerSource": "https://tracker.debian.org/pkg/darktable",
+      "installer": true
     },
     {
       "id": "illustrator",
       "name": "Adobe Illustrator",
       "match": "^Adobe Illustrator\\b",
-      "way": "alternative",
-      "target": "Inkscape",
-      "note": "Save drawings as SVG or PDF first.",
+      "way": "wine",
+      "target": "Adobe Illustrator",
+      "note": "No report about the Windows version has been checked yet. Save drawings as SVG or PDF first.",
       "tested": false,
-      "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/inkscape",
+      "evidence": "none",
+      "source": null,
       "data": [
         {
           "from": "%APPDATA%\\Adobe\\Adobe Illustrator 30 Settings",
@@ -1709,18 +1767,21 @@
       ],
       "signIn": "again",
       "dataNote": "Settings, brushes and swatches are saved for the Windows version only.",
-      "dataSource": null
+      "dataSource": null,
+      "offer": "Inkscape",
+      "offerSource": "https://tracker.debian.org/pkg/inkscape",
+      "installer": true
     },
     {
       "id": "premiere",
       "name": "Adobe Premiere",
       "match": "^Adobe Premiere\\b",
-      "way": "alternative",
-      "target": "Kdenlive or DaVinci Resolve",
-      "note": "Projects are not transferred. Finish or export them first.",
+      "way": "wine",
+      "target": "Adobe Premiere",
+      "note": "No report about the Windows version has been checked yet. Finish or export projects first.",
       "tested": false,
-      "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/kdenlive",
+      "evidence": "none",
+      "source": null,
       "data": [
         {
           "from": "%USERPROFILE%\\Documents\\Adobe\\Premiere Pro",
@@ -1735,18 +1796,21 @@
       ],
       "signIn": "again",
       "dataNote": "Projects and settings are saved, but only Premiere opens them.",
-      "dataSource": null
+      "dataSource": null,
+      "offer": "Kdenlive or DaVinci Resolve",
+      "offerSource": "https://tracker.debian.org/pkg/kdenlive",
+      "installer": true
     },
     {
       "id": "acrobat",
       "name": "Adobe Acrobat and Reader",
       "match": "^Adobe (Acrobat|Reader)\\b",
-      "way": "alternative",
-      "target": "Okular",
-      "note": "It reads PDF files. Editing pages needs another program.",
+      "way": "wine",
+      "target": "Adobe Acrobat and Reader",
+      "note": "No report about the Windows version has been checked yet. Okular reads PDF files.",
       "tested": false,
-      "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/okular",
+      "evidence": "none",
+      "source": null,
       "data": [
         {
           "from": "%APPDATA%\\Adobe\\Acrobat",
@@ -1756,14 +1820,17 @@
       ],
       "signIn": "again",
       "dataNote": "Settings, stamps and digital ID files are saved for the Windows version. PDF files open as they are.",
-      "dataSource": null
+      "dataSource": null,
+      "offer": "Okular",
+      "offerSource": "https://tracker.debian.org/pkg/okular",
+      "installer": true
     },
     {
       "id": "paintdotnet",
       "name": "Paint.NET",
       "match": "^Paint\\.NET\\b",
-      "way": "alternative",
-      "target": "Pinta",
+      "way": "wine",
+      "target": "Paint.NET",
       "note": "The vendor calls its own Wine package experimental.",
       "tested": false,
       "evidence": "vendor",
@@ -1777,18 +1844,19 @@
       ],
       "signIn": "none",
       "dataNote": "Palettes and plugins are saved for the Windows version only.",
-      "dataSource": null
+      "dataSource": null,
+      "offer": "Pinta"
     },
     {
       "id": "visual-studio",
       "name": "Visual Studio",
       "match": "^(Microsoft )?Visual Studio (Community|Professional|Enterprise|Build Tools|Installer)\\b",
-      "way": "alternative",
-      "target": "Visual Studio Code",
-      "note": "Projects that need Windows still need Windows to build.",
+      "way": "wine",
+      "target": "Visual Studio",
+      "note": "No report about the Windows version has been checked yet. Projects that need Windows still need Windows to build.",
       "tested": false,
-      "evidence": "vendor",
-      "source": "https://code.visualstudio.com/docs/setup/linux",
+      "evidence": "none",
+      "source": null,
       "data": [
         {
           "from": "%USERPROFILE%\\source\\repos",
@@ -1813,18 +1881,21 @@
       ],
       "signIn": "again",
       "dataNote": "The source code opens in any editor. Settings and extensions are for the Windows version only.",
-      "dataSource": null
+      "dataSource": null,
+      "offer": "Visual Studio Code",
+      "offerSource": "https://code.visualstudio.com/docs/setup/linux",
+      "installer": true
     },
     {
       "id": "sharex",
       "name": "ShareX",
       "match": "^ShareX\\b",
-      "way": "alternative",
-      "target": "Flameshot",
-      "note": "It takes screenshots and has drawing tools.",
+      "way": "wine",
+      "target": "ShareX",
+      "note": "No report about the Windows version has been checked yet. Flameshot takes screenshots and has drawing tools.",
       "tested": false,
-      "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/flameshot",
+      "evidence": "none",
+      "source": null,
       "data": [
         {
           "from": "%USERPROFILE%\\Documents\\ShareX",
@@ -1834,18 +1905,20 @@
       ],
       "signIn": "again",
       "dataNote": "Screenshots are normal pictures and are saved. Settings and upload accounts are for the Windows version only.",
-      "dataSource": "https://getsharex.com/docs/command-line-arguments"
+      "dataSource": "https://getsharex.com/docs/command-line-arguments",
+      "offer": "Flameshot",
+      "offerSource": "https://tracker.debian.org/pkg/flameshot"
     },
     {
       "id": "idm",
       "name": "Internet Download Manager",
       "match": "^Internet Download Manager\\b",
-      "way": "alternative",
-      "target": "uGet",
-      "note": "The browser buttons of the Windows program may not work through Wine.",
+      "way": "wine",
+      "target": "Internet Download Manager",
+      "note": "No report about the Windows version has been checked yet. Its browser buttons may not work.",
       "tested": false,
-      "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/uget",
+      "evidence": "none",
+      "source": null,
       "data": [
         {
           "from": "%APPDATA%\\IDM",
@@ -1855,42 +1928,47 @@
       ],
       "signIn": "unknown",
       "dataNote": "The list is saved for the Windows version only, and most settings are in the registry. Finish the downloads first.",
-      "dataSource": null
+      "dataSource": null,
+      "offer": "uGet",
+      "offerSource": "https://tracker.debian.org/pkg/uget"
     },
     {
       "id": "7zip",
       "name": "7-Zip",
       "match": "^7-Zip\\b",
-      "way": "alternative",
-      "target": "Ark",
-      "note": "The official Linux version has no window. Ark opens the same archives.",
+      "way": "wine",
+      "target": "7-Zip",
+      "note": "No report about the Windows version has been checked yet. Ark opens the same archives.",
       "tested": false,
-      "evidence": "vendor",
-      "source": "https://www.7-zip.org/download.html",
-      "signIn": "none"
+      "evidence": "none",
+      "source": null,
+      "signIn": "none",
+      "offer": "Ark",
+      "offerSource": "https://www.7-zip.org/download.html"
     },
     {
       "id": "cpu-z",
       "name": "CPU-Z",
       "match": "^CPUID CPU-Z\\b",
-      "way": "alternative",
-      "target": "CPU-X",
-      "note": "CPU-X shows the same facts about the computer.",
+      "way": "wine",
+      "target": "CPU-Z",
+      "note": "Reports differ: one says that version 1.94 works with Wine 5.18, others say that its driver cannot be loaded.",
       "tested": false,
-      "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/cpu-x",
-      "signIn": "none"
+      "evidence": "winehq",
+      "source": "https://www.winehq.org/pipermail/wine-bugs/2020-April/533960.html",
+      "signIn": "none",
+      "offer": "CPU-X"
     },
     {
       "id": "media-players",
       "name": "PotPlayer, KMPlayer and K-Lite",
       "match": "^(PotPlayer|KMPlayer|K-Lite .*Codec Pack)\\b",
-      "way": "alternative",
-      "target": "VLC",
-      "note": "VLC brings its own codecs.",
+      "way": "wine",
+      "target": "PotPlayer, KMPlayer and K-Lite",
+      "note": "WineHQ has a report that PotPlayer closes soon after it starts with Wine 7.0. VLC brings its own codecs.",
       "tested": false,
-      "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/vlc",
+      "evidence": "winehq",
+      "source": "https://www.winehq.org/pipermail/wine-bugs/2022-May/574281.html",
       "data": [
         {
           "from": "%APPDATA%\\PotPlayerMini64",
@@ -1900,30 +1978,33 @@
       ],
       "signIn": "none",
       "dataNote": "Only PotPlayer playlists and settings are saved, and VLC does not read them.",
-      "dataSource": null
+      "dataSource": null,
+      "offer": "VLC"
     },
     {
       "id": "qqplayer",
       "name": "QQPlayer",
       "match": "^QQ ?Player\\b",
-      "way": "alternative",
-      "target": "VLC",
-      "note": "There is no Linux version. VLC plays the same files.",
+      "way": "wine",
+      "target": "QQPlayer",
+      "note": "No report about the Windows version has been checked yet. VLC plays the same files.",
       "tested": false,
-      "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/vlc",
-      "signIn": "none"
+      "evidence": "none",
+      "source": null,
+      "signIn": "none",
+      "offer": "VLC",
+      "offerSource": "https://tracker.debian.org/pkg/vlc"
     },
     {
       "id": "mpv-net",
       "name": "mpv.net",
       "match": "^mpv\\.net\\b",
-      "way": "alternative",
-      "target": "mpv",
-      "note": "mpv.net is mpv with another window, only for Windows.",
+      "way": "wine",
+      "target": "mpv.net",
+      "note": "No report about the Windows version has been checked yet. mpv.net is mpv with another window.",
       "tested": false,
-      "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/mpv",
+      "evidence": "none",
+      "source": null,
       "data": [
         {
           "from": "%APPDATA%\\mpv.net",
@@ -1933,7 +2014,9 @@
       ],
       "signIn": "none",
       "dataNote": "The settings are saved. mpv uses the same kind of mpv.conf.",
-      "dataSource": "https://github.com/mpvnet-player/mpv.net/blob/main/docs/manual.md"
+      "dataSource": "https://github.com/mpvnet-player/mpv.net/blob/main/docs/manual.md",
+      "offer": "mpv",
+      "offerSource": "https://tracker.debian.org/pkg/mpv"
     },
     {
       "id": "netmod",
@@ -1954,8 +2037,9 @@
         }
       ],
       "signIn": "again",
-      "dataNote": "Export your servers in NetMod first, so that you can enter them in another app.",
-      "dataSource": "https://sourceforge.net/projects/netmodhttp/"
+      "dataNote": "Your servers are transferred in a locked form, but only NetMod reads them. Export them in NetMod first, so that you can enter them in another app.",
+      "dataSource": "https://sourceforge.net/projects/netmodhttp/",
+      "reason": "It requires a network driver of Windows."
     },
     {
       "id": "twinkle-tray",
@@ -1967,7 +2051,8 @@
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/ddcutil",
-      "signIn": "none"
+      "signIn": "none",
+      "reason": "Universal OS controls the brightness of the screen itself."
     },
     {
       "id": "x-mouse",
@@ -1988,29 +2073,34 @@
       ],
       "signIn": "none",
       "dataNote": "The settings are saved, but Input Remapper does not read them. Set the buttons again.",
-      "dataSource": null
+      "dataSource": null,
+      "reason": "Universal OS controls the mouse itself."
     },
     {
       "id": "after-effects",
       "name": "Adobe After Effects",
       "match": "^Adobe After Effects\\b",
-      "way": "none",
-      "target": null,
-      "note": "There is no Linux version, and no suitable replacement has been selected yet.",
+      "way": "wine",
+      "target": "Adobe After Effects",
+      "note": "No report about the Windows version has been checked yet. No suitable replacement has been selected yet.",
       "tested": false,
       "evidence": "none",
-      "source": null
+      "source": null,
+      "installer": true,
+      "signIn": "again"
     },
     {
       "id": "solidworks",
       "name": "SOLIDWORKS",
       "match": "^SOLIDWORKS\\b",
-      "way": "none",
-      "target": null,
-      "note": "The vendor supports Windows only.",
+      "way": "wine",
+      "target": "SOLIDWORKS",
+      "note": "The vendor supports Windows only. No report about the Windows version has been checked yet.",
       "tested": false,
-      "evidence": "vendor",
-      "source": "https://www.solidworks.com/support/system-requirements"
+      "evidence": "none",
+      "source": null,
+      "installer": true,
+      "signIn": "unknown"
     },
     {
       "id": "riot",
@@ -2021,7 +2111,8 @@
       "note": "The vendor supports Windows and Mac only.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://support.riotgames.com/en-us/league-of-legends/performance/minimum-and-recommended-system-requirements-league-of-legends"
+      "source": "https://support.riotgames.com/en-us/league-of-legends/performance/minimum-and-recommended-system-requirements-league-of-legends",
+      "reason": "It requires a driver of Windows that prevents cheating."
     },
     {
       "id": "roblox",
@@ -2032,18 +2123,20 @@
       "note": "There is no Linux version, and the Windows version blocks Wine.",
       "tested": false,
       "evidence": "press",
-      "source": "https://itsfoss.com/news/roblox-linux-end/"
+      "source": "https://itsfoss.com/news/roblox-linux-end/",
+      "reason": "It refuses to run outside Windows."
     },
     {
       "id": "battlenet",
       "name": "Battle.net",
       "match": "^Battle\\.net$",
-      "way": "none",
-      "target": null,
+      "way": "wine",
+      "target": "Battle.net",
       "note": "The newest WineHQ report found, with Wine 11.10, says it does not work.",
       "tested": false,
       "evidence": "winehq",
-      "source": "https://appdb.winehq.org/objectManager.php?sClass=version&iId=28855"
+      "source": "https://appdb.winehq.org/objectManager.php?sClass=version&iId=28855",
+      "signIn": "again"
     },
     {
       "id": "skype",
@@ -2054,7 +2147,8 @@
       "note": "Microsoft closed Skype in May 2025 and points to Teams.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://support.microsoft.com/en-us/skype/skype-is-retiring-in-may-2025-what-you-need-to-know"
+      "source": "https://support.microsoft.com/en-us/skype/skype-is-retiring-in-may-2025-what-you-need-to-know",
+      "reason": "Its maker has closed this service."
     },
     {
       "id": "ccleaner",
@@ -2065,15 +2159,29 @@
       "note": "It is not needed, because it cleans parts of Windows that do not exist on Universal OS.",
       "tested": false,
       "evidence": "none",
-      "source": null
+      "source": null,
+      "reason": "It cleans parts of Windows that do not exist on Universal OS."
     },
     {
       "id": "antivirus",
       "name": "Avast, AVG, McAfee and Norton",
-      "match": "^(Avast|AVG|McAfee|Norton)\\b",
+      "match": "^(Avast|AVG|McAfee|Norton|WebAdvisor by McAfee)\\b",
       "way": "none",
       "target": null,
       "note": "It protects Windows only. Its licence cannot be transferred.",
+      "tested": false,
+      "evidence": "none",
+      "source": null,
+      "reason": "It protects Windows only."
+    },
+    {
+      "id": "wsl",
+      "name": "Linux inside Windows (WSL)",
+      "match": "^(Ubuntu|Debian|Kali Linux|openSUSE|Fedora Linux)\\b",
+      "way": "none",
+      "target": null,
+      "reason": "It runs Linux inside Windows, and Universal OS is Linux itself. Copy your files out of it first.",
+      "note": "Its files are in one large file on the Windows drive, which is kept.",
       "tested": false,
       "evidence": "none",
       "source": null
@@ -2106,6 +2214,15 @@
     },
     {
       "match": "^(NVIDIA|AMD|Intel|Intel\\(R\\)|Realtek|Synaptics)\\b.*\\b(Drivers?|PhysX|Chipset|Management Engine|Graphics)\\b",
+      "note": "Drivers for Windows. Linux has its own",
+      "family": "^AppUp\\.IntelGraphicsExperience_"
+    },
+    {
+      "match": "^OpenAL$",
+      "note": "A library that other programs bring with them"
+    },
+    {
+      "match": "^(Dell Touchpad|Lenovo EasyCamera)$",
       "note": "Drivers for Windows. Linux has its own"
     }
   ],

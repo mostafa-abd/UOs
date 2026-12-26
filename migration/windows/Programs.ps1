@@ -7,16 +7,24 @@ $Link = 0x400
 # Programs make these again by themselves.
 $Caches = 'Cache', 'Code Cache', 'GPUCache', 'CachedData', 'CachedExtensionVSIXs', 'ShaderCache',
     'GrShaderCache', 'DawnCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'Crashpad', 'Crash Reports',
-    'cache2', 'startupCache'
+    'cache2', 'startupCache', 'CacheStorage', 'ScriptCache', 'component_crx_cache', 'extensions_crx_cache',
+    'WidevineCdm', 'GraphiteDawnCache', 'media_cache'
 
-# Files that open an account. "Move to Universal OS" never copies them.
-$SignInFiles = 'Cookies', 'Cookies-journal', 'Login Data', 'Login Data-journal', 'Login Data For Account',
-    'Login Data For Account-journal', 'Web Data', 'Web Data-journal', 'Local State', 'Session Storage',
-    'cookies.sqlite', 'cookies.sqlite-wal', 'cookies.sqlite-shm', 'key3.db', 'key4.db', 'logins.json',
-    'logins-backup.json', 'signons.sqlite', 'signedInUser.json', 'sessionstore.jsonlz4', 'sessionstore-backups',
+# Files of a browser that Windows keeps locked for this computer. They would open nowhere else.
+$BoundFiles = 'Login Data', 'Login Data-journal', 'Login Data For Account', 'Login Data For Account-journal',
+    'Web Data', 'Web Data-journal', 'Account Web Data', 'Account Web Data-journal', 'Local State'
+$CookieFiles = 'Cookies', 'Cookies-journal'
+
+# Files and folders that open an account. "Move to Universal OS" copies them only in a locked form.
+$SignInFiles = 'Local Storage', 'Session Storage', 'IndexedDB',
+    'cookies.sqlite', 'cookies.sqlite-wal', 'cookies.sqlite-shm', 'webappsstore.sqlite', 'webappsstore.sqlite-wal',
+    'webappsstore.sqlite-shm', 'key3.db', 'key4.db', 'logins.json', 'logins-backup.json', 'signons.sqlite',
+    'signedInUser.json', 'sessionstore.jsonlz4', 'sessionstore-backups',
     '.credentials.json', 'credentials.json', 'oauth_creds.json', 'auth.json', 'plugin-secrets.json',
     '.git-credentials', '.netrc', '_netrc', '.npmrc', '.pypirc', 'sitemanager.xml', 'recentservers.xml',
     'id_rsa', 'id_ecdsa', 'id_ed25519', 'id_dsa', '.ssh', '.gnupg', 'tdata'
+# All of these names at once, because every file is asked.
+$NamedFiles = New-Object 'Collections.Generic.HashSet[string]' ([string[]] ($BoundFiles + $CookieFiles + $SignInFiles + 'storage')), ([StringComparer]::OrdinalIgnoreCase)
 
 # --- What belongs to a program ------------------------------------------------
 
@@ -105,10 +113,10 @@ function Find-RegistryKey($Item) {
 function Get-Bundle($Known, [string[]] $Services) {
     $item = $Known.Program
     $rule = $Known.Rule
-    $way = $(if ($rule) { $rule.way } else { 'unknown' })
+    $way = $(if ($rule) { $rule.way } elseif ($item.Kind -eq 'web') { 'web' } else { 'unknown' })
     $data = @(Get-KnownData $rule)
     # A Linux version only understands the data the list knows about.
-    if ($way -ne 'linux') {
+    if ($way -ne 'linux' -and $item.Kind -ne 'web') {
         foreach ($guess in Find-DataFolder $item) {
             $known = $data | Where-Object { (Test-Inside $guess.Path $_.Path) -or (Test-Inside $_.Path $guess.Path) }
             if (-not $known) { $data += $guess }
@@ -124,13 +132,13 @@ function Get-Bundle($Known, [string[]] $Services) {
     [pscustomobject]@{
         Id = $(if ($rule) { $rule.id } else { ($item.Name -replace '[^A-Za-z0-9]+', '-').Trim('-').ToLowerInvariant() })
         Name = $item.Name; Version = $item.Version; Way = $way
-        Target = $(if ($rule) { $rule.target } else { $null })
+        Target = $(if ($rule) { $rule.target } elseif ($way -eq 'web') { $item.Name } else { $null })
         SignIn = $(if ($rule -and $rule.PSObject.Properties['signIn']) { $rule.signIn } else { 'unknown' })
         Folder = $(if ($takeProgram) { $item.Folder } else { $null })
         InstallFolder = $(if ($item.Kind -eq 'store') { $item.Runs } else { $item.Folder })
         Chance = $advice; Advice = $why
         Data = $data
-        Registry = @(if ($way -ne 'linux') { Find-RegistryKey $item | Sort-Object -Unique })
+        Registry = @(if ($way -notin 'linux', 'web') { Find-RegistryKey $item | Sort-Object -Unique })
     }
 }
 
@@ -146,12 +154,28 @@ function Test-Link($Entry) {
 
 function New-LeftOut([string] $From, [string] $Why) { [pscustomobject]@{ From = $From; Why = $Why } }
 
-# Every file under a path, without opening any. Says what it leaves out.
-function Get-FileList([string] $Path, [bool] $WithCaches, [bool] $WithoutSignIns) {
+# What a name says about a file or folder: 'locked' opens an account, 'bound' is locked by Windows.
+function Get-SignInKind([string] $Path) {
+    $name = [IO.Path]::GetFileName($Path)
+    if ($BoundFiles -contains $name) { return 'bound' }
+    # The cookies of a browser leave it only through its extension.
+    if ($CookieFiles -contains $name) { return $(if ($Path -match '\\User Data\\') { 'bound' } else { 'locked' }) }
+    if ($SignInFiles -contains $name) { return 'locked' }
+    # Firefox keeps the data of websites in a folder with a plain name.
+    if ($name -eq 'storage' -and (Test-Path -LiteralPath (Join-Path (Split-Path $Path) 'prefs.js'))) { return 'locked' }
+    return ''
+}
+
+# Every file under a path, without opening any. Says what it leaves out. With $Sort, what opens an
+# account stands apart in Locked. The paths in $Skip stay out. When $Path itself is one of them, only
+# the files directly in it are taken.
+function Get-FileList([string] $Path, [bool] $WithCaches, [bool] $Sort, [string[]] $Skip) {
     $result = [pscustomobject]@{
         Files = New-Object Collections.Generic.List[object]; Bytes = 0L
         LeftOut = New-Object Collections.Generic.List[object]; Caches = 0
+        Locked = New-Object Collections.Generic.List[object]; LockedBytes = 0L
     }
+    $flat = $Skip -contains $Path
     if (Test-Path -LiteralPath $Path -PathType Leaf) {
         $file = New-Object IO.FileInfo ($LongPath + $Path)
         $result.Files.Add($file)
@@ -168,11 +192,17 @@ function Get-FileList([string] $Path, [bool] $WithCaches, [bool] $WithoutSignIns
                 $name = $entry.FullName.Substring($LongPath.Length)
                 if ($bits -band $OnlineOnly) { $result.LeftOut.Add((New-LeftOut $name 'stored online only')) }
                 elseif (Test-Link $entry) { $result.LeftOut.Add((New-LeftOut $name 'a link to another place')) }
-                elseif ($WithoutSignIns -and $SignInFiles -contains $entry.Name) {
-                    $result.LeftOut.Add((New-LeftOut $name 'gives access to an account'))
+                elseif ($Skip -and $Skip -contains $name) { $result.LeftOut.Add((New-LeftOut $name 'was left out by your choice')) }
+                elseif ($Sort -and $NamedFiles.Contains($entry.Name) -and ($kind = Get-SignInKind $name)) {
+                    if ($kind -eq 'bound') { $result.LeftOut.Add((New-LeftOut $name 'is locked by Windows for this computer')); continue }
+                    $inside = Get-FileList $name $false $false
+                    $result.Locked.Add([pscustomobject]@{ From = $name; Files = $inside.Files })
+                    $result.LockedBytes += $inside.Bytes
+                    $result.LeftOut.AddRange($inside.LeftOut)
                 }
                 elseif ($entry -is [IO.DirectoryInfo]) {
-                    if (-not $WithCaches -and $Caches -contains $entry.Name) { $result.Caches++ } else { $queue.Push($entry.FullName) }
+                    if (-not $WithCaches -and $Caches -contains $entry.Name) { $result.Caches++ }
+                    elseif (-not $flat) { $queue.Push($entry.FullName) }
                 } else {
                     $result.Files.Add($entry)
                     $result.Bytes += $entry.Length
@@ -180,6 +210,7 @@ function Get-FileList([string] $Path, [bool] $WithCaches, [bool] $WithoutSignIns
             }
         } catch { $result.LeftOut.Add((New-LeftOut $current.Substring($LongPath.Length) 'could not be read')) }
     }
+    if ($flat) { $result.LeftOut.Add((New-LeftOut $Path 'can be downloaded again')) }
     return $result
 }
 

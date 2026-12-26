@@ -1,15 +1,27 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { openLocked } from './helpers/read-locked.js';
 
 const script = fileURLToPath(new URL('helpers/move-package.ps1', import.meta.url));
 const options = { skip: process.platform !== 'win32' && 'it runs in Windows' };
 const kinds = ['normal', 'trial', 'running', 'full', 'inside', 'used', 'badfile', 'stop', 'open'];
+const password = 'four words are enough';
 const roots = [];
 after(() => roots.forEach((root) => rmSync(root, { recursive: true, force: true })));
 
@@ -17,7 +29,7 @@ let made;
 /** Packs a small made-up computer in each of these ways, and gives what is in the packages. */
 function pack(kind) {
   made ??= makeAll();
-  const { root, results } = made;
+  const { root, results, sizes, pieces } = made;
   const folder = join(root, kind, 'Universal OS Move');
   const move = existsSync(join(folder, 'move.json'))
     ? JSON.parse(readFileSync(join(folder, 'move.json'), 'utf8'))
@@ -27,18 +39,18 @@ function pack(kind) {
         .filter((entry) => entry.isFile())
         .map((entry) => relative(folder, join(entry.parentPath, entry.name)).replaceAll(sep, '/'))
     : [];
-  return { root, result: results[kinds.indexOf(kind)], folder, move, names };
+  return { root, sizes, pieces, result: results[kinds.indexOf(kind)], folder, move, names };
 }
 
 function makeAll() {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'uos-move-')));
   roots.push(root);
   const words = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Root', root];
-  const run = spawnSync('powershell.exe', [...words, '-Case', kinds.join(',')], {
+  const run = spawnSync('powershell.exe', [...words, '-Case', kinds.join(','), '-Word', password], {
     encoding: 'utf8',
   });
   assert.equal(run.stderr, '');
-  return { root, results: JSON.parse(run.stdout) };
+  return { root, ...JSON.parse(run.stdout) };
 }
 
 /** What every package must keep to, whatever is in it. */
@@ -53,7 +65,8 @@ function checkPackage({ folder, move, names }) {
   for (const line of lines) {
     const bytes = readFileSync(join(folder, line.slice(66)));
     assert.equal(createHash('sha256').update(bytes).digest('hex'), line.slice(0, 64), line);
-    if (!line.includes('  signin/')) assert.doesNotMatch(bytes.toString(), /secret-/, line);
+    // Nothing that opens an account lies there as it is.
+    assert.doesNotMatch(bytes.toString(), /secret-/, line);
   }
   const paths = move.files.map(({ from }) => from);
   assert.equal(new Set(paths).size, paths.length);
@@ -83,7 +96,10 @@ test('a real move: files stay in place, programs and sign-ins come along', optio
     'c/Old stuff/a.txt',
     'c/Old stuff/b.txt',
     'c/Program Files/Lost',
+    'c/Users/Name/.claude',
+    'c/Users/Name/.claude.json',
     'c/Users/Name/.tool',
+    'c/Users/Name/.vscode',
     'c/Users/Name/AppData',
     'c/Users/Name/Documents',
     'c/Users/Name/Downloads',
@@ -105,18 +121,37 @@ test('a real move: files stay in place, programs and sign-ins come along', optio
   const programs = Object.fromEntries(move.programs.map((program) => [program.id, program]));
   assert.deepEqual(
     [programs.edge.expect, programs.edge.signin, programs.edge.parts.length],
-    ['ready', 'signin/edge.uosmove', 3],
+    ['ask', [{ in: 'signin/edge-1.uosmove', profile: 'Home', folder: 'Default' }], 2],
+  );
+  assert.deepEqual(
+    programs.edge.parts.map(({ to }) => to),
+    ['~/.config/microsoft-edge/Default/Bookmarks', '~/.config/microsoft-edge/Profile 1/Bookmarks'],
   );
   assert.deepEqual(
     [programs.vlc.keep, programs.vlc.data, programs.vlc.expect],
     [false, false, 'no'],
   );
-  assert.equal(programs.sharex.expect, 'no');
-  // It opens an account, so it is named and not copied.
-  assert.deepEqual([programs.telegram.expect, programs.telegram.parts], ['ask', []]);
-  const lost = move.left.find(({ program }) => program === 'telegram');
-  assert.equal(lost.to, '~/.local/share/TelegramDesktop/tdata');
-  assert.ok(move.left.some(({ from }) => from.endsWith('Notes\\Network\\Cookies')));
+  assert.deepEqual([programs['x-mouse'].way, programs['x-mouse'].expect], ['alternative', 'no']);
+  // A replacement is only an offer. What nobody tried is not called ready.
+  const paint = programs.paintdotnet;
+  assert.deepEqual([paint.way, paint.offer, paint.expect], ['wine', 'Pinta', 'ask']);
+  assert.deepEqual([programs.notes.way, programs.notes.expect], ['unknown', 'ask']);
+  assert.match(programs['skype-store'].why, /Microsoft Store/);
+  // Two names for one folder are one program with the data of both.
+  assert.equal(programs.thrice, undefined);
+  assert.deepEqual([programs.twice.name, programs.twice.parts.length], ['Twice, Thrice', 3]);
+  // Everything of Telegram opens the account, so it is only in the locked folder.
+  assert.deepEqual([programs.telegram.expect, programs.telegram.parts], ['ready', []]);
+  assert.deepEqual(
+    [programs['github-cli'].expect, programs['claude-code'].expect],
+    ['ready', 'ready'],
+  );
+  const bound = move.left.find(({ from }) => from.endsWith('Notes\\Local State'));
+  assert.match(bound.why, /locked by Windows/);
+  const again = move.left.find(({ why }) => why === 'can be downloaded again');
+  assert.ok(again.from.endsWith('.vscode\\extensions'));
+  assert.ok(names.some((name) => /vscode.*extensions\.json$/.test(name)));
+  assert.ok(!names.some((name) => name.endsWith('x.js')));
   // The other drive stays, so its program is not copied.
   assert.equal(programs['big-game'].parts[0].in, null);
 });
@@ -135,8 +170,116 @@ test('a trial copies what was chosen, and nothing else', options, () => {
   ]);
   for (const file of placed) assert.ok(existsSync(join(all.folder, file.in)), file.in);
   assert.ok(names.some((name) => name.endsWith('/Documents/old/note.txt')));
-  assert.ok(move.left.some(({ from }) => from.endsWith('old\\.npmrc')));
+  assert.equal(move.programs.find(({ id }) => id === 'edge').expect, 'ready');
+  assert.equal(move.programs.find(({ id }) => id === 'github-cli').expect, 'ask');
+  assert.ok(move.left.some(({ from }) => from === 'GitHub CLI'));
+  assert.ok(
+    move.left.some(({ from, why }) => from.endsWith('projects') && /your choice/.test(why)),
+  );
+  assert.ok(!names.some((name) => name.includes('talk.jsonl')));
   assert.ok(move.programs.find(({ id }) => id === 'big-game').parts[0].in);
+});
+
+test('what opens an account is in the package only in a locked form', options, () => {
+  const all = pack('normal');
+  const { root } = all;
+  const items = openLocked(join(all.folder, 'locked'), password);
+  const seen = items.map(({ program, kind = 'file', folder, from, to, data }) => [
+    `${program} ${kind} ${folder ?? '-'} ${data}`,
+    short(from, root),
+    to,
+  ]);
+  const edge = '~/.config/microsoft-edge';
+  const data = 'c/Users/Name/AppData';
+  const notes = `~/.local/share/universal-os/windows/notes/drive_${root[0].toLowerCase()}`;
+  const find = (start) => seen.find(([text]) => text.startsWith(start));
+  assert.deepEqual(seen.map(([text]) => text).toSorted(), [
+    'claude-code file - secret-account',
+    'claude-code file - secret-claude',
+    'edge file Default secret-db',
+    'edge file Default secret-local',
+    'edge file Profile 1 secret-work',
+    'edge passwords Profile 1 secret-csv',
+    'github-cli token - secret-token',
+    'notes file - secret-notes',
+    'telegram file - secret-telegram',
+  ]);
+  assert.deepEqual(find('edge file Profile 1').slice(1), [
+    `${data}/Local/Microsoft/Edge/User Data/Profile 1/Local Storage/leveldb/3.log`,
+    `${edge}/Profile 1/Local Storage/leveldb/3.log`,
+  ]);
+  assert.equal(find('claude-code file - secret-claude')[2], '~/.claude/.credentials.json');
+  assert.equal(find('telegram')[2], '~/.local/share/TelegramDesktop/tdata/key');
+  assert.ok(find('notes')[2].startsWith(notes) && find('notes')[2].endsWith('/Network/Cookies'));
+  assert.deepEqual([find('github-cli')[2], find('edge passwords')[2]], [null, null]);
+  // In a trial, chosen files are looked through too. Nobody owns them.
+  const trial = openLocked(join(pack('trial').folder, 'locked'), password);
+  const mine = trial
+    .filter(({ program }) => program === null)
+    .map(({ to, data }) => `${to} ${data}`);
+  assert.deepEqual(mine.toSorted(), [
+    '~/Documents/old/.npmrc secret-npm',
+    '~/Documents/old/id_rsa secret-key',
+  ]);
+  assert.equal(trial.filter(({ kind }) => kind === 'token').length, 0);
+});
+
+test('a wrong password and a changed locked file are refused', options, () => {
+  const folder = join(pack('normal').folder, 'locked');
+  assert.throws(() => openLocked(folder, 'four words are wrong'), /password is wrong/);
+  const copy = join(roots[0], 'changed');
+  /** Opens a copy of the folder after something happened to it. */
+  const after = (change) => {
+    rmSync(copy, { recursive: true, force: true });
+    cpSync(folder, copy, { recursive: true });
+    change((name) => join(copy, name));
+    return () => openLocked(copy, password);
+  };
+  assert.doesNotThrow(after(() => {}));
+  const flip = (place) => (at) => {
+    const bytes = readFileSync(at('0001'));
+    bytes[place < 0 ? bytes.length + place : place] ^= 1;
+    writeFileSync(at('0001'), bytes);
+  };
+  // In the mark, the salt, the IV, the data and the HMAC.
+  assert.throws(after(flip(0)), /Not a locked file/);
+  for (const place of [9, 30, 45, -40, -1]) assert.throws(after(flip(place)), /was changed/, place);
+  const cut = (count) => (at) =>
+    writeFileSync(at('0002'), readFileSync(at('0002')).subarray(0, -count));
+  assert.throws(after(cut(1)), /Not a locked file/);
+  assert.throws(after(cut(16)), /Not a locked file|was changed/);
+  const swap = (at) => {
+    copyFileSync(at('0001'), at('x'));
+    copyFileSync(at('0002'), at('0001'));
+    copyFileSync(at('x'), at('0002'));
+  };
+  assert.throws(after(swap), /not the file the index names/);
+  // Every file starts in its own way, so equal files do not look equal.
+  const starts = readdirSync(folder).map((name) => readFileSync(join(folder, name)));
+  assert.equal(new Set(starts.map((bytes) => bytes.toString('hex', 24, 40))).size, starts.length);
+  assert.equal(new Set(starts.map((bytes) => bytes.toString('hex', 8, 24))).size, 1);
+});
+
+test('without a password, what opens an account is only named', options, () => {
+  const { move, names } = pack('open');
+  assert.ok(!names.some((name) => name.startsWith('locked/')));
+  const lost = move.left.find(({ program }) => program === 'telegram');
+  assert.equal(lost.to, '~/.local/share/TelegramDesktop/tdata');
+  const telegram = move.programs.find(({ id }) => id === 'telegram');
+  assert.match(`${telegram.expect} ${telegram.why}`, /^ask Choose a password/);
+  assert.ok(move.left.some(({ from }) => from.endsWith('Notes\\Network\\Cookies')));
+});
+
+test('every program knows its size, and a large folder is a piece of its own', options, () => {
+  const { sizes, pieces, root } = pack('normal');
+  assert.deepEqual(
+    pieces.map((path) => short(path, root)),
+    ['c/Users/Name/.claude/projects'],
+  );
+  // Without the locked files, with them, and as a trial.
+  assert.deepEqual(sizes['claude-code'], [13, 40, 40]);
+  assert.deepEqual(sizes['big-game'], [0, 0, 3]);
+  assert.deepEqual(sizes.vscode, [0, 0, 0]);
 });
 
 test('what could go wrong is said before anything is written', options, () => {

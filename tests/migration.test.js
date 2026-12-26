@@ -76,6 +76,9 @@ const names = {
   WhatsApp: 'whatsapp',
   'WhatsApp Web': 'whatsapp-web',
   Claude: 'claude',
+  'Claude Code': 'claude-code',
+  ChatGPT: 'chatgpt',
+  'Ubuntu 24.04.1 LTS': 'wsl',
   'Antigravity 2.42.0': 'antigravity',
   'Antigravity IDE (User)': 'antigravity-ide',
   'Postman x64 12.31.2': 'postman',
@@ -132,6 +135,7 @@ const names = {
   CCleaner: 'ccleaner',
   'Avast Free Antivirus': 'antivirus',
   'McAfee LiveSafe': 'antivirus',
+  'WebAdvisor by McAfee': 'antivirus',
 };
 
 const parts = [
@@ -148,6 +152,10 @@ const parts = [
   'NVIDIA Graphics Driver 546.33',
   'NVIDIA PhysX System Software 9.21.0713',
   'Realtek High Definition Audio Driver',
+  'Intel® Graphics Command Center',
+  'OpenAL',
+  'Dell Touchpad',
+  'Lenovo EasyCamera',
 ];
 
 const unknown = [
@@ -171,6 +179,11 @@ test('every program has the fields the scanner needs', () => {
     assert.ok(map.evidence[entry.evidence], entry.id);
     assert.equal(entry.target === null, entry.way === 'none', entry.id);
     assert.equal(entry.source === null, entry.evidence === 'none', entry.id);
+    // Only a named reason says that something cannot work. A replacement is an offer beside it.
+    if (['alternative', 'none'].includes(entry.way)) assert.ok(entry.reason, entry.id);
+    if (entry.way === 'wine') assert.ok(entry.target === entry.name && !entry.reason, entry.id);
+    else assert.equal(entry.offer, undefined, entry.id);
+    if (entry.found) assert.match(entry.found, /^%USERPROFILE%\\\S/, entry.id);
     assert.ok(entry.signIn === undefined || map.signIns[entry.signIn], entry.id);
     if (entry.source) assert.ok(new URL(entry.source).protocol === 'https:', entry.id);
   }

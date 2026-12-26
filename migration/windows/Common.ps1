@@ -43,6 +43,7 @@ function Get-ServicePath {
 # A first guess from the outside. Only a real try shows whether a copy works.
 function Get-CopyAdvice($Program, [string[]] $Services) {
     if ($Program.Kind -eq 'store') { return 'no', 'Store packages do not run in Wine.' }
+    if ($Program.Kind -eq 'web') { return 'no', 'It is a website in a window of its own.' }
     if (-not $Program.Folder -or -not (Test-Path -LiteralPath $Program.Folder -PathType Container)) {
         return 'unknown', 'Its folder was not found.'
     }
@@ -70,9 +71,11 @@ function Get-DesktopProgram {
                 $key.GetValue('ReleaseType') -or
                 -not $key.GetValue('UninstallString')
             if ($name -and -not $hidden -and $name -notmatch '\bKB\d{6,}\b') {
+                # A website that a browser put into the list of programs.
+                $isWeb = "$($key.GetValue('UninstallString'))" -match ' --uninstall-app-id='
                 [pscustomobject]@{
-                    Name = $name; Version = "$($key.GetValue('DisplayVersion'))"; Kind = 'desktop'
-                    Folder = Get-ProgramFolder $key
+                    Name = $name; Version = "$($key.GetValue('DisplayVersion'))"; Kind = $(if ($isWeb) { 'web' } else { 'desktop' })
+                    Folder = $(if ($isWeb) { $null } else { Get-ProgramFolder $key })
                     Publisher = "$($key.GetValue('Publisher'))".Trim()
                 }
             }
@@ -100,8 +103,10 @@ function Get-StoreProgram {
             if ("$($package.SignatureKind)" -eq 'System' -or $package.Name -match $builtIn) { continue }
             $title = $titles[$package.PackageFamilyName]
             if ($title) {
+                # Edge names a website that it installs after its address: web.example.com-1A2B3C4D
+                $isWeb = $package.Name -match '^[a-z0-9-]+(\.[a-z0-9-]+)+-[0-9A-F]{8}$'
                 [pscustomobject]@{
-                    Name = $title; Version = "$($package.Version)"; Kind = 'store'; Folder = $null; Publisher = ''
+                    Name = $title; Version = "$($package.Version)"; Kind = $(if ($isWeb) { 'web' } else { 'store' }); Folder = $null; Publisher = ''
                     Family = $package.PackageFamilyName; Runs = $package.InstallLocation
                 }
             }
@@ -212,8 +217,19 @@ function Get-KnownProgram($Map) {
     $options = [Text.RegularExpressions.RegexOptions] 'IgnoreCase, CultureInvariant'
     $rules = @($Map.programs | ForEach-Object { @{ Test = New-Object regex $_.match, $options; Entry = $_ } })
     $parts = @($Map.parts | ForEach-Object { New-Object regex $_.match, $options })
-    foreach ($program in @(Get-DesktopProgram) + @(Get-StoreProgram) | Sort-Object Name, Kind -Unique) {
+    # The title of a Store program is in the language of Windows, its family is not.
+    $families = @($Map.parts | Where-Object { $_.PSObject.Properties['family'] } | ForEach-Object { New-Object regex $_.family, $options })
+    $installed = @(@(Get-DesktopProgram) + @(Get-StoreProgram) | Sort-Object Name, Kind -Unique)
+    # Some programs are in no list of Windows. Their data shows that they are used.
+    $hidden = @(foreach ($rule in $rules) {
+        if (-not $rule.Entry.PSObject.Properties['found'] -or ($installed | Where-Object { $rule.Test.IsMatch($_.Name) })) { continue }
+        if (Test-Path -LiteralPath ([Environment]::ExpandEnvironmentVariables($rule.Entry.found))) {
+            [pscustomobject]@{ Name = $rule.Entry.name; Version = ''; Kind = 'desktop'; Folder = $null; Publisher = '' }
+        }
+    })
+    foreach ($program in $installed + $hidden) {
         $isPart = [bool] ($parts | Where-Object { $_.IsMatch($program.Name) })
+        if ($program.PSObject.Properties['Family'] -and ($families | Where-Object { $_.IsMatch($program.Family) })) { $isPart = $true }
         $rule = $rules | Where-Object { $_.Test.IsMatch($program.Name) } | Select-Object -First 1
         [pscustomobject]@{
             Program = $program; IsPart = $isPart; Rule = $(if ($rule) { $rule.Entry } else { $null })
@@ -221,15 +237,36 @@ function Get-KnownProgram($Map) {
     }
 }
 
+# The profiles of a browser: the folders with settings, without the ones for guests.
+function Get-ProfileFolder([string] $UserData) {
+    foreach ($folder in Get-ChildItem -LiteralPath $UserData -Directory -ErrorAction SilentlyContinue) {
+        if ($folder.Name -in 'Guest Profile', 'System Profile') { continue }
+        if (Test-Path -LiteralPath "$($folder.FullName)\Preferences" -PathType Leaf) { $folder.Name }
+    }
+}
+
 # The places where the list says a program keeps its data, if they are there.
 function Get-KnownData($Rule) {
     if ($null -eq $Rule -or -not $Rule.PSObject.Properties['data']) { return }
+    $profiles = @{}
     foreach ($place in $Rule.data) {
         $path = [Environment]::ExpandEnvironmentVariables($place.from)
-        if (Test-Path -LiteralPath $path) {
+        $names = @($null)
+        if ($path -match '^(.+\\User Data)\\Default\\') {
+            # The list names the first profile. The others look the same.
+            $all = $Matches[1]
+            if (-not $profiles.ContainsKey($all)) { $profiles[$all] = @(Get-ProfileFolder $all) }
+            $names = $profiles[$all]
+        }
+        foreach ($name in $names) {
+            $from = $place.from; $to = $place.to
+            if ($name) { $from = $from.Replace('\Default\', "\$name\"); $to = $to.Replace('/Default/', "/$name/") }
+            $path = [Environment]::ExpandEnvironmentVariables($from)
+            if (-not (Test-Path -LiteralPath $path)) { continue }
             [pscustomobject]@{
-                Path = $path; From = $place.from; To = $place.to; What = $place.what; Guess = $false
+                Path = $path; From = $from; To = $to; What = $place.what; Guess = $false; Profile = $name
                 Secret = [bool] $place.PSObject.Properties['secret']  # it opens an account
+                Again = [bool] $place.PSObject.Properties['again']  # it can be downloaded again
             }
         }
     }

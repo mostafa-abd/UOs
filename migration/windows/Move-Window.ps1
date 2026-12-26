@@ -53,10 +53,11 @@ function T([string] $Text) {
     return $words
 }
 
-# Paths and names stay from left to right inside an Arabic sentence.
+# Paths and names stay from left to right inside an Arabic sentence, and the sentence goes on after
+# them from right to left. A name in Arabic letters needs no help.
 function Get-Fixed([string] $Text) {
-    if ($State.Language -eq 'ar') { return [char] 0x200E + $Text + [char] 0x200E }
-    return $Text
+    if ($State.Language -ne 'ar' -or $Text -match '[\u0600-\u06FF]') { return $Text }
+    return -join [char[]] (@(0x200E) + $Text.ToCharArray() + @(0x200E, 0x200F))
 }
 
 function Get-SizeText([double] $Bytes) {

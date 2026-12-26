@@ -143,7 +143,7 @@ test('what could go wrong is said before anything is written', options, () => {
   for (const [kind, text] of [
     ['running', /Close these programs first: Notes/],
     ['full', /not enough space/],
-    ['inside', /cannot be inside/],
+    ['inside', /cannot be created inside/],
     ['used', /not empty/],
     ['badfile', /does not contain sign-ins/],
   ]) {

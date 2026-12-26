@@ -18,6 +18,8 @@ mod memory;
 #[allow(dead_code)]
 #[path = "../universal-os-lock/paint.rs"]
 mod paint;
+#[path = "../../picture.rs"]
+mod picture;
 mod pictures;
 mod stage;
 #[allow(dead_code)]
@@ -26,9 +28,9 @@ mod wayland;
 
 use cards::{Act, Card, Column, Place};
 use edges::Edges;
-use glass::Picture;
 use letters::Fonts;
 use memory::{Buffer, Link, Offers, Output};
+use picture::Picture;
 use serde_json::{json, Value};
 use stage::{Mode, Stage};
 use std::collections::VecDeque;
@@ -917,7 +919,7 @@ impl App {
         };
         self.show_small(request, &picture);
         std::thread::spawn(move || {
-            let bytes = pictures::write_png(&picture, dots);
+            let bytes = picture::write_png(&picture, dots);
             // Under another name first, so nobody opens half a picture.
             let part = format!("{path}.part");
             let written = std::fs::write(&part, bytes).and_then(|()| std::fs::rename(&part, &path));
@@ -940,7 +942,7 @@ impl App {
         let factor = (200.0 / width).min(150.0 / height).min(1.0 / scale);
         let size = [width * factor, height * factor].map(|side| side.round().clamp(48.0, 220.0));
         let dots = size.map(|side| (side * scale).round() as usize);
-        let small = pictures::shrink(picture, dots[0].min(picture.width), dots[1].min(picture.height));
+        let small = picture::shrink(picture, dots[0].min(picture.width), dots[1].min(picture.height));
         let mut words = Picture { width: dots[0], height: dots[1], pixels: vec![if picture.pixels[0] >> 24 == 0 { 0 } else { 0xff80_8080 }; dots[0] * dots[1]] };
         let (left, top) = ((dots[0] - small.width) / 2, (dots[1] - small.height) / 2);
         for (row, line) in small.pixels.chunks_exact(small.width).enumerate() {
@@ -1026,7 +1028,7 @@ impl App {
 fn keep_behind(behind: &Picture, output: &Output, [x, y, width, height]: [i32; 4]) {
     let folder = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".into());
     let path = format!("{folder}/universal-os/behind-{}.png", if y == 0 { "top" } else { "corner" });
-    if std::fs::write(&path, pictures::write_png(behind, 1.0)).is_ok() {
+    if std::fs::write(&path, picture::write_png(behind, 1.0)).is_ok() {
         tell(&json!({ "event": "behind", "path": path, "area": [output.place[0] + x, output.place[1] + y, width, height] }));
     }
 }

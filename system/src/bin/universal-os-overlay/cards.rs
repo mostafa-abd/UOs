@@ -1,8 +1,9 @@
 //! Cards above all windows: messages, the small picture after a screenshot and the tools for it.
 //! The shell draws what is written on them. This draws the glass below and moves them.
 
-use crate::glass::{self, Frost, Look, Picture};
+use crate::glass::{self, Frost, Look};
 use crate::memory::{Link, Output, Papers, Sheet};
+use crate::picture::Picture;
 use crate::tell;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};

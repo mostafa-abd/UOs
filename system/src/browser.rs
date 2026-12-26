@@ -252,6 +252,9 @@ impl Browser {
                         return;
                     }
                     self.allow(false, false);
+                    // A page that stopped answers nothing, also not that it has a new host. An empty
+                    // one does, and the desktop opens after that, as at the start.
+                    self.send("Page.navigate", json!({ "url": FIRST_PAGE }));
                     let old = std::mem::take(&mut *self.script.lock().unwrap());
                     self.send("Page.removeScriptToEvaluateOnNewDocument", json!({ "identifier": old }));
                     self.give_host();

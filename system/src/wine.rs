@@ -46,6 +46,7 @@ static RECORDS: Mutex<()> = Mutex::new(());
 pub fn listen(mut on_news: impl FnMut(Value)) {
     let (sender, news) = channel();
     *NEWS.lock().unwrap() = Some(sender);
+    given::resume();
     news.into_iter().for_each(|value| on_news(value));
 }
 

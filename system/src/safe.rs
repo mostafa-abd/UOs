@@ -3,11 +3,23 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{Result, Write};
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+
+/// The name for the next version of a file, next to it. Nobody sees it, no other work of this program
+/// has the same one, and it is short, also where the name of the file itself is as long as it can be.
+pub fn beside(file: &Path) -> PathBuf {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    file.with_file_name(format!(".universal-os-{}-{}.new", std::process::id(), LAST.fetch_add(1, Ordering::Relaxed)))
+}
 
 /// The new text arrives on the disk first, and only then takes the name of the old one. `mode` counts
 /// for the new file, whatever the old one had.
 pub fn write(file: &Path, bytes: &[u8], mode: u32) -> Result<()> {
+    // Two at once would write into the same new one.
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap();
     let mut name = file.file_name().unwrap_or_default().to_owned();
     name.push(".new");
     let new = file.with_file_name(name);

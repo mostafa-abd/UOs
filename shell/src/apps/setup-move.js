@@ -115,6 +115,8 @@ export async function countSizes(paths = topOf(list()).map(({ from }) => from)) 
 /* ---------- The room ---------- */
 
 export const roomFits = () => Boolean(move.room?.fits);
+/** Not while it is counted. */
+export const lacksRoom = () => move.room?.fits === false;
 
 /** Asked again after every choice. Only the last answer counts. */
 export async function countRoom(isNew = true) {

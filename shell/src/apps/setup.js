@@ -5,7 +5,7 @@
  */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
-import { isTurned, t } from '../core/language.js';
+import { inRow, t } from '../core/language.js';
 import { defaults, prefs, setPref } from '../core/prefs.js';
 import { country } from '../core/region.js';
 import { call, installed, onStatus, onSystem, status, system } from '../core/system.js';
@@ -45,6 +45,7 @@ import {
   movePages,
   countRoom,
   moveReady,
+  lacksRoom,
   roomFits,
   roomPart,
   windowsPart,
@@ -233,8 +234,9 @@ const pages = {
   summary: () => {
     const disk = chosenDisk();
     const warning = warningFor(disk, answers.mode);
+    const isTooLarge = answers.mode === 'replace' && lacksRoom();
     return {
-      title: 'Ready to Install',
+      title: isTooLarge ? 'More Space Is Required' : 'Ready to Install',
       text: 'Read this carefully. This is the last question.',
       html:
         `<div class="setup-warning" role="alert">${symbol('info', 2)}<div><b>${warning.title}</b><p>${esc(warning.text)}</p></div></div>` +
@@ -244,15 +246,7 @@ const pages = {
           value('Account', `${esc(answers.name.trim())} (${esc(answers.user)})`),
           value('Disk encryption', answers.encrypt ? 'On, with a recovery key' : 'Off'),
           value('Language', languages[prefs.language].name),
-          value(
-            'Keyboards',
-            esc(
-              keyboards()
-                .map(layoutName)
-                .map(t)
-                .join(isTurned() ? '، ' : ', '),
-            ),
-          ),
+          value('Keyboards', esc(inRow(keyboards().map(layoutName)))),
           value('Time zone', esc(answers.zone.replaceAll('_', ' '))),
         ),
       next: warning.button,

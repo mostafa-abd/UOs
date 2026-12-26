@@ -148,7 +148,9 @@ mod tests {
     use super::*;
 
     fn message(member: &str, body: Value) -> Message {
-        Message { member: member.into(), body: body.as_array().unwrap().clone(), ..Message::default() }
+        let mut message = Message::default();
+        (message.member, message.body) = (member.into(), body.as_array().unwrap().clone());
+        message
     }
 
     fn ask(member: &str, body: Value, given: Option<&str>) -> (Answer<Vec<Arg>>, Vec<Value>) {

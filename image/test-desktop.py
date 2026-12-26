@@ -450,6 +450,36 @@ def locked(machine):
     machine.close_all()
 
 
+def chats(machine):
+    """A service stands beside the list of Messages, goes with it, and its notifications are in the list."""
+    settings(machine, 'apps', installed=['wa'])
+    settings(machine, 'settings', messagesBeside=True, messagesAwake=[])
+    found = machine.page("""
+      act('messages:new-sms', 'Words from another app');
+      await until(() => one('.window[data-window="messages"]'));
+      await wait(1500);
+      const text = one('.window[data-window="messages"]').innerText;
+      act('messages:open-service', 'wa');
+      const win = await until(async () => (await call('windows.list')).find(({ app }) => app.includes('web.whatsapp.com')), 60000);
+      await wait(4000);
+      const box = one('.window[data-window="messages"]').getBoundingClientRect();
+      return { text, app: win?.app, part: box.width / innerWidth, beside: one('.window[data-window="messages"]').classList.contains('beside') };
+    """, 120)
+    machine.shot('chats')
+    check('a new message can begin in another app', 'phone' in found['text'], found['text'])
+    check('the service opens beside the list', bool(found['app']) and found['beside'] and found['part'] < 0.4, found)
+    zones = machine.page("return call('windows.zones')")
+    check('the service has the rest of the screen', zones == ['rightTwoThirds'], zones)
+    machine.python(saver.START, 'gdbus', 'call', '--session', '--dest', 'org.freedesktop.Notifications', '--object-path', '/org/freedesktop/Notifications',
+        '--method', 'org.freedesktop.Notifications.Notify', 'Brave', '0', '', 'Ada', 'web.whatsapp.com\n\nSee you at ten', '[]', "{'desktop-entry': <'brave-browser'>}", '8000')
+    time.sleep(2)
+    row = machine.page("return one('.window[data-window=\"messages\"] [data-key=\"wa\"]')?.innerText")
+    check('the list says who wrote', 'Ada: See you at ten' in (row or ''), row)
+    left = machine.page("act('window:close', 'messages'); await wait(5000); return call('windows.list')", 30)
+    check('the service closes with Messages', not left, left)
+    machine.close_all()
+
+
 def reports(machine):
     """A program stops by itself. The report is shown, and has no names and places."""
     machine.user('mkdir -p "Private Papers"')
@@ -610,7 +640,7 @@ def arabic(machine):
         machine.page(f"act('window:close', '{name}')")
 
 
-PARTS = [every_page, every_app, files, disk_image, notes, drawing, music, automations, words, emoji, right_click, services, airplane, activity, reach, arabic, locked, reports]
+PARTS = [every_page, every_app, files, disk_image, notes, drawing, music, automations, words, emoji, right_click, services, airplane, activity, reach, chats, arabic, locked, reports]
 
 
 def main():

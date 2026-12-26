@@ -174,6 +174,8 @@ class Machine(saver.Machine):
     def close_all(self):
         # Something that was written and not kept asks first, and Delete is the first answer.
         self.page('''
+          // A panel would stay above the next window and take what is typed.
+          act('layer:close');
           for (let time = 0; time < 5 && one('#windows .window'); time += 1) {
             all('#windows .window').forEach((node) => act('window:close', node.dataset.window));
             await wait(500);
@@ -719,8 +721,9 @@ def sound_check(machine):
         now = machine.page("act('sound-check:undo', '0'); await wait(3000); return (await call('sound-check.look')).output")
         check('and undoes that', now == {'volume': 40, 'muted': True}, now)
         machine.page("await call('sound-check.level', 'output', 40, false)")
+    # Nothing at all, as long as nothing was ever used.
     uses = machine.page("return call('uses.now')")
-    check('nothing listens', not uses['microphone'], uses)
+    check('nothing listens', not (uses or {}).get('microphone'), uses)
     machine.close_all()
 
 

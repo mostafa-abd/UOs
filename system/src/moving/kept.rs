@@ -34,17 +34,21 @@ pub fn old_place() -> PathBuf {
     "/run/universal-os/old-windows".into()
 }
 
-/// Asks the keeper to open the partition of Windows there, if the installer has kept one. Whether it
-/// did is seen afterwards, and the page says so.
+/// Asks the keeper to open the partition of Windows there, if the installer has kept one, and the other
+/// drives inside this computer. Whether it did is seen afterwards, and the page says so.
 pub fn open_old() {
     static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
-    if !super::package::has_choices() || is_open(&old_place()) {
+    let has_windows = super::package::has_choices();
+    if !has_windows && !super::package::has_rest() {
         return;
     }
     let mut last = LAST.lock().unwrap();
     if last.is_none_or(|last| last.elapsed().as_secs() >= 10) {
-        if let Err(reason) = crate::socket::ask(crate::owner::KEEPER, &json!({ "ask": "windows-open" }), |_| ()) {
-            eprintln!("The partition of Windows was not opened: {reason}");
+        let own = has_windows && !is_open(&old_place());
+        for ask in own.then_some("windows-open").into_iter().chain(["windows-drives"]) {
+            if let Err(reason) = crate::socket::ask(crate::owner::KEEPER, &json!({ "ask": ask }), |_| ()) {
+                eprintln!("The drives of Windows were not opened ({ask}): {reason}");
+            }
         }
         *last = Some(std::time::Instant::now());
     }

@@ -34,6 +34,7 @@
 //! { "ask": "add-browser", "browser" }       brings a browser or a tool, see browsers.rs
 //! { "ask": "windows" }                      the Windows from before that still waits, see windows.rs
 //! { "ask": "windows-open", "on" }           shows its files, only for reading
+//! { "ask": "windows-drives" }               opens the other drives of that computer, only for reading, see drives.rs
 //! { "ask": "windows-compare", "on" }        compares every file that is kept, "off" stops it
 //! { "ask": "windows-erase", "part", "serial", "size", "password" }   the last yes
 //! { "ask": "windows-back", "part", "serial", "size", "password" }    back to Windows, and restarts
@@ -93,6 +94,7 @@ mod driver_tables;
 #[allow(dead_code)]
 #[path = "../../drivers.rs"]
 mod drivers;
+mod drives;
 #[allow(dead_code)]
 #[path = "../../hardware.rs"]
 mod hardware;
@@ -178,10 +180,10 @@ fn parse_facts(text: &str) -> Option<Facts> {
 }
 
 /// Changes the computer for everybody.
-const FOR_ADMINS: [&str; 24] = [
+const FOR_ADMINS: [&str; 25] = [
     "base-load", "base-start", "base-cancel", "key", "use-key", "back", "fix-drivers", "drivers-automatic", "driver-code", "firmware", "family", "family-set", "family-more",
     "updates-set", "files-set", "files-forget", "trouble", "trouble-log", "add-browser",
-    "windows", "windows-open", "windows-compare", "windows-erase", "windows-back",
+    "windows", "windows-open", "windows-drives", "windows-compare", "windows-erase", "windows-back",
 ];
 
 pub fn is_encrypted() -> bool {
@@ -329,13 +331,14 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
         }
         "add-browser" => browsers::add(text("browser")).map(done),
         // The files went to the home folder of the first account.
-        "windows" | "windows-open" | "windows-compare" | "windows-erase" | "windows-back" if uid != FIRST => Err(format!("Only {} can do that", facts.name)),
+        "windows" | "windows-open" | "windows-drives" | "windows-compare" | "windows-erase" | "windows-back" if uid != FIRST => Err(format!("Only {} can do that", facts.name)),
         "windows" => windows::state(&asker),
         "windows-compare" => windows::compare(&asker, request["on"] == true).map(done),
-        "windows-open" | "windows-erase" | "windows-back" => {
+        "windows-open" | "windows-drives" | "windows-erase" | "windows-back" => {
             let _one = CHANGES.lock().unwrap();
             match ask {
                 "windows-open" => windows::open(&asker, request["on"] != false),
+                "windows-drives" => drives::open(&asker),
                 "windows-erase" => windows::erase(facts, &asker, request),
                 _ => windows::back(&asker, request),
             }

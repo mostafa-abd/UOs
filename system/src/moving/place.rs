@@ -242,6 +242,11 @@ pub struct Put {
     pub links: Vec<PathBuf>,
 }
 
+/// Deletes a copy that nobody can go on with. A link goes itself, and not what it leads to.
+fn clear(new: &Path) -> Answer<()> {
+    if new.symlink_metadata().is_ok_and(|about| about.is_dir()) { fs::remove_dir_all(new) } else { fs::remove_file(new) }.map_err(why)
+}
+
 /// It takes its place as a whole, a folder or a file.
 pub fn put(source: &Source, to: &Path, on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<Put> {
     let Files { all: files, left, links } = source.files()?;
@@ -252,6 +257,11 @@ pub fn put(source: &Source, to: &Path, on_bytes: &mut dyn FnMut(u64) -> bool) ->
         return Ok(done);
     }
     let new = beside(to);
+    // Only a folder of real files can be one that a power cut has left. Whoever writes there, such as a
+    // Windows program in its own space, could have put a link in its place.
+    if exists(&new) && (is_folder != new.symlink_metadata().is_ok_and(|about| about.is_dir()) || is_folder && files_at(&new, Path::new("")).is_err()) {
+        clear(&new)?;
+    }
     let name = |path: &Path| path.components().fold(source.windows.path.trim_end_matches('\\').to_owned(), |name, part| name + "\\" + &part.as_os_str().to_string_lossy());
     // The files that are not there yet. Some can be there from before a power cut.
     let open = || files.iter().filter_map(|(path, sum)| {
@@ -281,7 +291,7 @@ pub fn put(source: &Source, to: &Path, on_bytes: &mut dyn FnMut(u64) -> bool) ->
                 return Err(is_too_much());
             }
             if reason != STOPPED {
-                let _ = if is_folder { fs::remove_dir_all(&new) } else { fs::remove_file(&new) };
+                let _ = clear(&new);
             }
             return Err(reason);
         }
@@ -492,6 +502,23 @@ pub mod tests {
         assert_eq!(take_needed(), Some(6 << 20));
         assert!(!small.join("a").exists() && !small.join("b").exists());
         assert!(walk(&small, Path::new("")).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_link_in_the_place_of_an_unfinished_copy_is_not_followed() {
+        let (made, package, sums) = made("link-beside");
+        let (to, away) = (made.home().join("a"), made.0.join("away"));
+        fs::create_dir_all(away.join("in")).unwrap();
+        std::os::unix::fs::symlink(&away, beside(&to)).unwrap();
+        put(&at(&package, &sums, "data/a/1"), &to, &mut go).unwrap();
+        assert!(to.join("in/two").is_file() && !to.is_symlink());
+        // The same with a link inside of it.
+        fs::remove_dir_all(&to).unwrap();
+        fs::create_dir(beside(&to)).unwrap();
+        std::os::unix::fs::symlink(away.join("in"), beside(&to).join("in")).unwrap();
+        put(&at(&package, &sums, "data/a/1"), &to, &mut go).unwrap();
+        assert!(to.join("in/two").is_file() && !to.join("in").is_symlink());
+        assert!(fs::read_dir(away.join("in")).unwrap().count() == 0 && fs::read_dir(&away).unwrap().count() == 1);
     }
 
     #[test]

@@ -1057,6 +1057,9 @@ pub fn adopt(id: &str, name: &str, fill: impl FnOnce(&Path, &str) -> Answer<Brou
         }
         space.prepare()?;
     }
+    if !space.wait_until_quiet(60) {
+        space.stop();
+    }
     let drive = space.drive().ok_or("Wine could not make a space for this program")?;
     let brought = fill(&space.wine().join("drive_c"), &person(&drive).ok_or("Wine could not make a space for this program")?)?;
     if let Some(registry) = &brought.registry {
@@ -1091,6 +1094,18 @@ pub fn adopted_drive(id: &str) -> Option<(PathBuf, String)> {
     let space = Space::new(&format!("moved-{id}")).ok()?;
     let user = person(&space.drive()?)?;
     Some((space.wine().join("drive_c"), user))
+}
+
+/// The same for whoever writes there. As long as the first value lives, no program can start in the
+/// space, so nothing puts a link in the way after somebody has looked for one.
+pub fn closed_drive(id: &str) -> Answer<(Work, PathBuf, String)> {
+    let space = Space::new(&format!("moved-{id}"))?;
+    let work = Work::begin(&format!("win-{}", space.name))?;
+    if !space.wait_until_quiet(6) {
+        return Err("Please close this program first".into());
+    }
+    let (drive, user) = adopted_drive(id).ok_or("The space of this program is not there")?;
+    Ok((work, drive, user))
 }
 
 /// Whether a program that moved here has its space.

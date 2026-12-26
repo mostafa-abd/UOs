@@ -420,21 +420,21 @@ pub fn profile(to: &browsers::Browser, source: &str, folder: &str, name: &str) -
     Ok(chosen)
 }
 
-/// Where a protected file belongs, when its program is there.
-fn place_of(package: &Package, item: &Item, items: &Value, open: &std::collections::HashSet<String>) -> Answer<PathBuf> {
+/// Puts a protected file where it belongs, when its program is there.
+fn put_item(package: &Package, locked: &Locked, item: &Item, items: &Value, open: &std::collections::HashSet<String>) -> Answer<()> {
     let to = item.to.as_ref().ok_or("This place cannot be used")?;
-    let Some(program) = package.programs.iter().find(|program| program.id == item.program) else { return place::below(&home(), to) };
+    let Some(program) = package.programs.iter().find(|program| program.id == item.program) else { return locked.put(item, &place::below(&home(), to)?) };
     if !is_settled(&items[&program.id]) {
         return Err("This program has not been transferred yet".into());
     }
     match way(program) {
         Way::Store(app) if open.contains(app) => Err("Please close this program first".into()),
-        Way::Store(app) => place::below(&home(), &place::for_flatpak(app, &metadata(app), to)),
+        Way::Store(app) => locked.put(item, &place::below(&home(), &place::for_flatpak(app, &metadata(app), to))?),
         Way::Wine => {
-            let (drive, user) = wine::adopted_drive(&program.id).ok_or("The space of this program is not there")?;
-            place::below(&drive, &on_drive_c(&item.from, &package.user, &user).ok_or("This place cannot be used")?)
+            let (_closed, drive, user) = wine::closed_drive(&program.id)?;
+            locked.put(item, &place::below(&drive, &on_drive_c(&item.from, &package.user, &user).ok_or("This place cannot be used")?)?)
         }
-        _ => place::below(&home(), to),
+        _ => locked.put(item, &place::below(&home(), to)?),
     }
 }
 
@@ -485,7 +485,7 @@ fn bring_locked(package: &Package, locked: &Locked) {
                 all.clone().and_then(|all| if all.contains(&item.blob) { Ok(()) } else { Err(WITH_SIGN_INS.into()) })
             }
             (Kind::File, Some(_)) => Err(WITH_SIGN_INS.into()),
-            (Kind::File, None) => place_of(package, item, &known["items"], &open).and_then(|to| locked.put(item, &to)),
+            (Kind::File, None) => put_item(package, locked, item, &known["items"], &open),
         };
         if result.is_ok() {
             changed.insert(item.program.as_str());
@@ -762,10 +762,12 @@ fn place_windows(package: &Package, stock: &Stock, program: &Program, on_bytes: 
 
 /// Looks once more for what was on no drive before.
 fn again(package: &Package, stock: &Stock, program: &Program, only: &[String], on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<Came> {
-    match (way(program), wine::adopted_drive(&program.id)) {
-        (Way::Wine, Some((drive, user))) => place_on_drive(package, stock, program, (&drive, &user), only, on_bytes),
-        (Way::Wine, None) => Err("The space of this program is not there".into()),
-        (way, _) => place_data(package, stock, program, &way, &home(), Some(only), on_bytes),
+    match way(program) {
+        Way::Wine => {
+            let (_closed, drive, user) = wine::closed_drive(&program.id)?;
+            place_on_drive(package, stock, program, (&drive, &user), only, on_bytes)
+        }
+        way => place_data(package, stock, program, &way, &home(), Some(only), on_bytes),
     }
 }
 

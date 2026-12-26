@@ -49,12 +49,12 @@ function* literals(node) {
 /** Messages of the system, such as why something did not work. Not its tests and its journal. */
 function* messagesOf(source) {
   const code = source
-    .split('#[cfg(test)]')[0]
+    .replace(/#\[cfg\(test\)\]\s*(?:pub(?:\(\w+\))? )?mod \w+ \{[^]*$/, '')
     .replace(/^\s*\/\/.*$/gm, '')
     .replace(/eprintln!\(.*$/gm, '');
   for (const [, text] of code.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)) {
     const message = text.replace(/\{[^{}]*\}/g, '{}');
-    const isSentence = /^[A-Z{]/.test(message) && message.match(/[a-z]{2,}/g)?.length > 2;
+    const isSentence = /^[A-Z{“]/.test(message) && message.match(/[a-z]{2,}/g)?.length > 2;
     if (isSentence && message.includes(' ') && !/[\\<>=;]|\/usr|--|^\{\}[:/.]/.test(message))
       yield message;
   }

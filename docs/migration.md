@@ -59,7 +59,7 @@ What Windows has locked for one computer is not copied, and the window says so. 
 ## The journey
 
 1. **Choose.** "Move to Universal OS" shows your files and programs, and creates the package.
-2. **Install next to Windows.** The installer shrinks the Windows partition and uses the free space. It never erases Windows first.
+2. **Install in the place of Windows.** In the installer, choose "Replace Windows". It makes the Windows partition smaller, installs Universal OS in the space behind it, and leaves all other partitions as they are. Before the last button you see how much space is required and what takes the most of it. Windows and all its files remain, and you can go back to it. The installer refuses, with the reason, when it cannot do this safely, for example with BitLocker or Fast Startup.
 3. **Copy the files.** Windows is opened read-only. Every file is copied, compared by checksum, and listed in a report. A file that fails is named, never skipped in silence. Files outside the personal folders are shown too, so you can choose them.
 4. **Bring over the rest.** Bookmarks, wallpaper, language, keyboard layout and Wi-Fi networks. Wi-Fi passwords are copied only if you agree.
 5. **Bring the programs with their data**, from the plan. You see each choice first and can change it:
@@ -67,7 +67,7 @@ What Windows has locked for one computer is not copied, and the window says so. 
    - **The Windows program itself, with its data.** The program, its data and its registry keys keep their folders in a private Wine space. If it does not start, the maker's installer is used, and the data stays.
    - **The whole old Windows**, on a strong computer: it starts inside the Windows space, with every program and login as it was.
    - **Steam games** are copied and then checked by Steam, so most of a game is not downloaded again.
-6. **Confirm.** The Windows partition stays untouched until you say that everything is there. Only then does the system offer to use its space, and it asks again before it erases anything.
+6. **Confirm.** The Windows partition stays until you remove it yourself with "Remove Windows". This window first compares every file that you keep with its copy and names everything that is missing, different or cannot be read. Windows can only be removed when nothing is open. Then its space joins the system. This cannot be undone.
 
 **To go back**, choose Windows when the computer starts. Until you confirm, removing Universal OS gives the space back to Windows.
 

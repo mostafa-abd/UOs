@@ -365,10 +365,15 @@ fn lock(path: &str, about: &Value) -> Answer<Value> {
     let recovery = Key::read(about["key"].as_str().unwrap_or_default())?;
     let turn = Turn::begin(&full, "lock")?;
     let keys = Keys { password, recovery: recovery.passphrase() };
+    // What the system keeps about its files elsewhere goes into it before.
+    let outside = [pictures::take_into(&full)?, text::take_into(&full)?, drawing::take_into(&full)?].concat();
     let result = convert::lock(&ground(), &full, &keys, &STOP, &|part| turn.progress(part));
     if is_locked(&full) {
         remember(&full, Stay::read(&about["stay"]));
         recent::forget_below(&full);
+        for place in outside {
+            let _ = std::fs::remove_file(&place).or_else(|_| std::fs::remove_dir_all(&place));
+        }
     }
     result.map_err(said).map(|()| Value::Null)
 }
@@ -562,6 +567,13 @@ pub fn state(full: &Path) -> Option<&'static str> {
     }
     // Nothing is looked up while no folder is open, so a long list stays fast.
     (MAYBE_OPEN.load(Ordering::Relaxed) && is_open(full)).then_some("open")
+}
+
+/// Whether a path of the page leads into a folder that is locked now. What is in it cannot be found,
+/// but it is not gone.
+pub fn is_closed_around(path: &str) -> bool {
+    let around = Path::new(path).ancestors().skip(1).filter_map(Path::to_str).find_map(|above| files::existing(above).ok());
+    around.is_some_and(|folder| is_locked(&folder))
 }
 
 /// The open folder with a password in which something lies.
@@ -797,11 +809,23 @@ pub mod tests {
         }
         assert_eq!(ask("look", "Documents/Secret", Value::Null).unwrap()["files"], 1);
         let key = ask("key", "", Value::Null).unwrap();
+        // Text that is not saved, and a picture that was changed.
+        let unsaved = json!({ "id": 78, "path": "Documents/Secret/plan.txt", "text": "a better plan" });
+        text::keep(78, &unsaved).unwrap();
+        let picture = |text: &str| files::base64(format!("\u{89}PNG\r\n\u{1a}\n{text}").chars().map(|letter| letter as u8).collect::<Vec<_>>().as_slice());
+        std::fs::write(home.join("Documents/Secret/cat.png"), "the first cat").unwrap();
+        pictures::call("pictures.save", &["Documents/Secret/cat.png".into(), picture("cat").into()]).unwrap();
+        let is_kept_outside = || text::kept().unwrap().as_array().unwrap().iter().any(|text| text["id"] == 78);
+        assert!(is_kept_outside());
         assert!(ask("lock", "Documents/Secret", json!({ "password": "short", "key": key })).is_err());
         assert!(ask("lock", "Documents/Secret", json!({ "password": PASSWORD, "key": "BCDEF" })).is_err());
         ask("lock", "Documents/Secret", json!({ "password": PASSWORD, "key": key, "stay": 5 })).unwrap();
         assert_eq!(look("Documents", "Secret")["lock"], "locked");
         assert_eq!(files::list("Documents/Secret", true), Err(CLOSED.into()));
+        // It went into the folder, and nothing new is kept outside while the folder is locked.
+        assert!(!is_kept_outside() && text::keep(78, &unsaved) == Err(CLOSED.into()) && !is_kept_outside());
+        assert_eq!(text::save("Documents/Secret/plan.txt", "x", ""), Err(CLOSED.into()));
+        assert!(drawing::call("drawing.keep", &[5.into(), json!({ "path": "Documents/Secret/cat.png", "layers": [{ "file": "1-1.png" }] })]) == Err(CLOSED.into()));
         assert!(search::tests::paths("Documents", json!({ "words": ["plan"], "hidden": true })).is_empty(), "a closed folder is not searched");
         assert_eq!(search::start(1, &json!({ "in": "Documents/Secret", "words": ["plan"], "by": "all" }), &|_| ()), Err(CLOSED.into()));
         assert_eq!(known("Documents/Secret").unwrap()["stay"], 5);
@@ -827,6 +851,11 @@ pub mod tests {
         assert_eq!((look("Documents", "Private 1%")["lock"].clone(), look("Documents", "Private 1%")["tags"].clone()), ("open".into(), json!(["red"])));
         assert_eq!(read_text("Documents/Private 1%/plan.txt").unwrap(), "the plan");
         assert_eq!(leaving(), [home.join(path)]);
+        assert!(is_kept_outside(), "it comes back with its folder");
+        text::forget(78).unwrap();
+        assert_eq!(pictures::call("pictures.changed", &["Documents/Private 1%/cat.png".into()]).unwrap(), true);
+        pictures::call("pictures.revert", &["Documents/Private 1%/cat.png".into()]).unwrap();
+        assert_eq!(read_text("Documents/Private 1%/cat.png").unwrap(), "the first cat");
         looked_at_while_open(home, path);
         // The copy has the same password, and is a folder of its own.
         ask("open", "Private 1%", json!({ "key": key })).unwrap();

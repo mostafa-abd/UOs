@@ -12,6 +12,8 @@ import {
   writeText,
 } from '../shell/src/core/text.js';
 
+const { comingBack } = await import('../shell/src/data/text-files.js');
+
 test('a file that is opened and saved is the same, byte for byte', () => {
   for (const raw of [
     '',
@@ -146,4 +148,16 @@ test('a name without an end becomes a text file', () => {
   assert.equal(withEnd('Plan'), 'Plan.txt');
   assert.equal(withEnd('notes.md'), 'notes.md');
   assert.equal(withEnd('v1. first'), 'v1. first.txt');
+});
+
+test('unsaved text comes back once, also when its folder is opened later', () => {
+  const kept = [{ id: 1, text: 'a' }, { id: 2, text: '' }, { id: 3, text: 'c' }, { id: 4 }, null];
+  const ids = (...about) => comingBack(kept, ...about).map(({ id }) => id);
+  assert.deepEqual(ids([], new Set()), [1, 2, 3]);
+  assert.deepEqual(
+    ids([1], new Set()),
+    [2, 3],
+    'one that is in a window does not get a second one',
+  );
+  assert.deepEqual(ids([1], new Set([3])), [2], 'one that was closed or saved stays away');
 });

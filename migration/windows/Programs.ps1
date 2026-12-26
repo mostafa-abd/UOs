@@ -166,10 +166,10 @@ function Get-FileList([string] $Path, [bool] $WithCaches, [bool] $WithoutSignIns
             foreach ($entry in (New-Object IO.DirectoryInfo $current).EnumerateFileSystemInfos()) {
                 $bits = [int] $entry.Attributes
                 $name = $entry.FullName.Substring($LongPath.Length)
-                if ($bits -band $OnlineOnly) { $result.LeftOut.Add((New-LeftOut $name 'only online')) }
-                elseif (Test-Link $entry) { $result.LeftOut.Add((New-LeftOut $name 'a link')) }
+                if ($bits -band $OnlineOnly) { $result.LeftOut.Add((New-LeftOut $name 'stored online only')) }
+                elseif (Test-Link $entry) { $result.LeftOut.Add((New-LeftOut $name 'a link to another place')) }
                 elseif ($WithoutSignIns -and $SignInFiles -contains $entry.Name) {
-                    $result.LeftOut.Add((New-LeftOut $name 'opens an account'))
+                    $result.LeftOut.Add((New-LeftOut $name 'gives access to an account'))
                 }
                 elseif ($entry -is [IO.DirectoryInfo]) {
                     if (-not $WithCaches -and $Caches -contains $entry.Name) { $result.Caches++ } else { $queue.Push($entry.FullName) }
@@ -208,7 +208,7 @@ function Copy-Tree([string] $From, $Files, [string] $Folder, [string] $Inside, $
             [void] [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
             $before = Get-Hash $file.FullName
             [IO.File]::Copy($file.FullName, $target, $false)
-            if ((Get-Hash $target) -ne $before) { throw 'The copy is not the same as the original.' }
+            if ((Get-Hash $target) -ne $before) { throw 'The copy is not identical to the original.' }
             $name = "$Inside\$relative".Replace('\', '/')
             $Sums.Add("$before  $name")
         } catch {

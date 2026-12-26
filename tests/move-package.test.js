@@ -145,7 +145,7 @@ test('what could go wrong is said before anything is written', options, () => {
     ['full', /not enough space/],
     ['inside', /cannot be inside/],
     ['used', /not empty/],
-    ['badfile', /not a file with sign-ins/],
+    ['badfile', /does not contain sign-ins/],
   ]) {
     const { result, names } = pack(kind);
     assert.match(result.error ?? '', text, kind);
@@ -156,7 +156,7 @@ test('what could go wrong is said before anything is written', options, () => {
 test('a copy that was stopped is not a package, and a busy file is named', options, () => {
   const stopped = pack('stop');
   assert.match(stopped.result.error, /Stopped/);
-  assert.equal(stopped.move, null);
+  assert.deepEqual(stopped.names, [], 'nothing half is left');
   const busy = pack('open');
   assert.equal(busy.result.error, undefined);
   checkPackage(busy);

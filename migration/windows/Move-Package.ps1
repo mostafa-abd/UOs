@@ -15,26 +15,26 @@ function Get-Expectation($Item, [bool] $HasSignIns) {
     $way = $Item.Way; $signIn = $Item.SignIn
     if (-not $Item.Keep) { return 'no', 'You chose to leave it behind.' }
     if ($way -eq 'none') { return 'no', 'There is no way to run it on Universal OS yet.' }
-    if ($way -eq 'alternative') { return 'no', 'It is only for Windows. Another program does its work.' }
+    if ($way -eq 'alternative') { return 'no', 'It is available for Windows only. Another program replaces it.' }
     if ($way -eq 'unknown') {
-        if (-not $Item.Copied) { return 'no', 'It is not known yet, and its files cannot be copied.' }
-        return 'ask', 'It is not known yet. Its Windows version is tried, and may need its installer or a sign-in.'
+        if (-not $Item.Copied) { return 'no', 'This program is not known yet, and its files cannot be copied.' }
+        return 'ask', 'This program is not known yet. Its Windows version will be tried and may require its installer or a sign-in.'
     }
-    if ($way -eq 'wine' -and -not $Item.Copied) { return 'ask', 'Its Windows version has to be installed again.' }
+    if ($way -eq 'wine' -and -not $Item.Copied) { return 'ask', 'Its Windows version must be installed again.' }
     if ($signIn -eq 'none') {
-        if ($way -eq 'wine') { return 'ready', 'It needs no account. Its Windows version is used, which was not tried here yet.' }
-        return 'ready', 'It needs no account.'
+        if ($way -eq 'wine') { return 'ready', 'It requires no account. Its Windows version is used, which has not been tested on Universal OS yet.' }
+        return 'ready', 'It requires no account.'
     }
     if ($SignInBrowsers -contains $Item.Id) {
-        if ($HasSignIns) { return 'ready', 'Its sign-ins come along. Some websites can still ask you again.' }
+        if ($HasSignIns) { return 'ready', 'Its sign-ins are transferred. Some websites may still ask you to sign in again.' }
         return 'ask', 'Save the sign-ins of this browser with the extension, or sign in again.'
     }
-    if (-not $Item.Data) { return 'ask', 'You chose to leave its data behind, so it starts empty.' }
+    if (-not $Item.Data) { return 'ask', 'You chose to leave its data behind, so it starts without data.' }
     if ($Item.SignInNote) { return 'ask', $Item.SignInNote }
-    if ($way -eq 'web') { return 'ask', 'It opens in the browser. Sign in there if it asks.' }
-    if ($signIn -eq 'kept') { return 'ask', 'What opens the account stays on the Windows drive and is not copied.' }
-    if ($signIn -eq 'again') { return 'ask', 'Windows keeps this sign-in for this computer only.' }
-    return 'ask', 'It is not known yet whether it asks you to sign in.'
+    if ($way -eq 'web') { return 'ask', 'It opens in the browser. Sign in there if you are asked to.' }
+    if ($signIn -eq 'kept') { return 'ask', 'The files that give access to the account remain on the Windows drive and are not copied.' }
+    if ($signIn -eq 'again') { return 'ask', 'Windows stores this sign-in for this computer only.' }
+    return 'ask', 'It is not known yet whether you will need to sign in.'
 }
 
 # Every program with what comes along. One entry for one id, also when Windows lists it twice.
@@ -66,7 +66,7 @@ function Get-MoveProgram($Map) {
             Id = $id; Name = $bundle.Name; Version = $bundle.Version; Way = $bundle.Way; Target = $bundle.Target
             SignIn = $bundle.SignIn; SignInNote = $note; Bundle = $bundle; Copied = [bool] $bundle.Folder
             Folders = @($bundle.InstallFolder | Where-Object { $_ })
-            Keep = $true; Data = $true; Decided = $false; Bytes = -1L
+            Keep = $true; Data = $true; Decided = $false; Sizes = $null
         }
     }
     return @($items.Values)
@@ -118,6 +118,29 @@ function Get-ProgramPart($Item, [string] $System, [bool] $Trial) {
     }
 }
 
+# Counts every part once, so that each choice can show its size at once.
+function Measure-Program($Item, [string] $System, [scriptblock] $Stop) {
+    $all = $Item.PSObject.Copy()
+    $all.Keep = $true; $all.Data = $true
+    $sizes = @(foreach ($part in @(Get-ProgramPart $all $System $false)) {
+        if (& $Stop) { return }
+        if ($part.Secret -or $part.Kind -eq 'registry') { continue }
+        $bytes = (Get-FileList $part.From ($part.Kind -eq 'program') $true).Bytes
+        [pscustomobject]@{ Kind = $part.Kind; Stays = $part.Stays; Bytes = $bytes }
+    })
+    $Item.Sizes = $sizes
+}
+
+# The space a program needs in the package. -1: not counted yet.
+function Get-ProgramBytes($Item, [bool] $Trial) {
+    if ($null -eq $Item.Sizes) { return -1L }
+    $sum = 0L
+    foreach ($size in $Item.Sizes) {
+        if ($Item.Keep -and ($Item.Data -or $size.Kind -eq 'program') -and ($Trial -or -not $size.Stays)) { $sum += $size.Bytes }
+    }
+    return $sum
+}
+
 # Programs that still run while a folder of theirs is copied. It may be half written.
 function Get-RunningProgram($List) {
     $processes = @(Get-RunningProcess)
@@ -158,7 +181,7 @@ function Invoke-MoveDisk([string] $Action, [string] $File, [int] $Megabytes) {
         Verb = 'RunAs'; WindowStyle = 'Hidden'; Wait = $true
     }
     try {
-        try { Start-Process @options } catch { throw 'Windows did not give the right to make a virtual disk.' }
+        try { Start-Process @options } catch { throw 'Windows did not grant permission to create a virtual disk.' }
         $result = [IO.File]::ReadAllText($answer)
         if ($result -notmatch '^ok ?([A-Z]:)?$') { throw "The virtual disk could not be used. $result" }
         return $Matches[1]
@@ -261,34 +284,76 @@ function Write-FileEntry($One, $Move, [string] $Folder, $Sums, $Left, [scriptblo
     return $entry
 }
 
-<# Writes the package into a new folder. $Move holds:
-     Programs, Files    what Get-MoveProgram and Get-FileChoice gave, with the decisions
-     SignIns            id of a browser -> the file its extension saved
-     System, User       the drive of Windows ("C:") and the folder of the user
-     Folder, Trial      the new folder, and whether files are copied too
-   $Each is called before every file with its path and size. What it throws ends the copy. #>
-function Write-MovePackage($Move, [scriptblock] $Each) {
-    $folder = $Move.Folder.TrimEnd('\')
-    if ((Test-Path -LiteralPath $folder) -and (Get-ChildItem -LiteralPath $folder -Force | Select-Object -First 1)) {
-        throw 'This folder is not empty. Choose another place.'
+# What can be wrong before anything is written. $Target is the new folder or the new virtual disk.
+function Get-CheckedMove($Move, [string] $Target, [scriptblock] $Each) {
+    if (Test-Path -LiteralPath "$Target\move.json") { throw 'This location already contains a package. Choose another location.' }
+    if ((Test-Path -LiteralPath $Target) -and (Get-ChildItem -LiteralPath $Target -Force | Select-Object -First 1)) {
+        throw 'This folder is not empty. Choose another location.'
     }
     $list = @(Get-CopyList $Move.Programs $Move.Files $Move.System $Move.Trial)
     $running = @(Get-RunningProgram $list)
     if ($running.Count) { throw "Close these programs first: $(($running | ForEach-Object { $_.Name }) -join ', ')" }
     foreach ($one in $list) {
-        if ($one.Copy -and $one.Path -notmatch '^HK' -and (Test-Inside $folder $one.Path)) {
-            throw 'The package cannot be inside a folder that is copied. Choose another place.'
+        if ($one.Copy -and $one.Path -notmatch '^HK' -and (Test-Inside $Target $one.Path)) {
+            throw 'The package cannot be created inside a folder that is copied. Choose another location.'
         }
     }
     foreach ($file in $Move.SignIns.Values) {
-        if (-not (Test-SignInFile $file)) { throw "This is not a file with sign-ins: $file" }
+        if (-not (Test-SignInFile $file)) { throw "This file does not contain sign-ins: $file" }
     }
     $need = Measure-CopyList $list $Each
-    $free = (New-Object IO.DriveInfo $folder.Substring(0, 2)).AvailableFreeSpace
+    $free = (New-Object IO.DriveInfo $Target.Substring(0, 2)).AvailableFreeSpace
     if ($free -lt $need + $Spare) {
-        throw "There is not enough space. $(Format-Size ($need + $Spare)) is needed and $(Format-Size $free) is free."
+        throw "There is not enough space. $(Format-Size ($need + $Spare)) is required and $(Format-Size $free) is available."
     }
+    return [pscustomobject]@{ List = $list; Need = $need }
+}
 
+# Takes back a package that was not finished. Only for a folder that this program made or found empty.
+function Remove-HalfPackage([string] $Folder) {
+    $all = New-Object IO.DirectoryInfo "$LongPath$Folder"
+    if (-not $all.Exists) { return }
+    foreach ($file in $all.EnumerateFiles('*', 'AllDirectories')) { $file.Attributes = 'Normal' }
+    $all.Delete($true)
+}
+
+<# Writes the package into a new folder. $Move holds:
+     Programs, Files    what Get-MoveProgram and Get-FileChoice gave, with the decisions
+     SignIns            id of a browser -> the file its extension saved
+     System, User       the drive of Windows ("C:") and the folder of the user
+     Folder, Trial      the new folder, and whether files are copied too
+   $Each is called before every file with its path and size. What it throws ends the copy.
+   $Checked is what Get-CheckedMove gave, if it was asked before. #>
+function Write-MovePackage($Move, [scriptblock] $Each, $Checked) {
+    $folder = $Move.Folder.TrimEnd('\')
+    if (-not $Checked) { $Checked = Get-CheckedMove $Move $folder $Each }
+    try { Write-CheckedPackage $Move $folder $Checked $Each } catch {
+        $why = $_
+        try { Remove-HalfPackage $folder } catch { }
+        throw $why
+    }
+}
+
+# Writes the package of a trial to a new virtual disk, and closes the disk again.
+function Write-MoveDisk($Move, [string] $File, [scriptblock] $Each, $Checked) {
+    if (-not $Checked) { $Checked = Get-CheckedMove $Move $File $Each }
+    # The file grows only with what is in it, so there is room to spare for many small files.
+    $megabytes = [int] [Math]::Ceiling($Checked.Need / 1MB * 1.2) + 2048
+    $drive = Invoke-MoveDisk make $File $megabytes
+    $done = $null
+    try {
+        $Move.Folder = "$drive\$PackageName"
+        $done = Write-MovePackage $Move $Each $Checked
+    } finally {
+        try { [void] (Invoke-MoveDisk close $File 0) } finally { if (-not $done) { [IO.File]::Delete($File) } }
+    }
+    $done.Folder = $File
+    return $done
+}
+
+function Write-CheckedPackage($Move, [string] $folder, $Checked, [scriptblock] $Each) {
+    $list = $Checked.List
+    $need = $Checked.Need
     New-PrivateFolder $folder
     $sums = New-Object Collections.Generic.List[string]
     $left = New-Object Collections.Generic.List[object]
@@ -309,7 +374,7 @@ function Write-MovePackage($Move, [scriptblock] $Each) {
         if ($one.File) { $files.Add((Write-FileEntry $one $Move $folder $sums $left $Each)); continue }
         if ($one.Part.Secret) {
             # It can be put in place from the old drive, where it still is.
-            $left.Add([pscustomobject]@{ From = $one.Path; Why = 'opens an account'; Program = $one.Program.Id; To = $one.Part.To })
+            $left.Add([pscustomobject]@{ From = $one.Path; Why = 'gives access to an account'; Program = $one.Program.Id; To = $one.Part.To })
             continue
         }
         $entry = Write-ProgramPart $one.Part $one.All $folder $sums $left $Each

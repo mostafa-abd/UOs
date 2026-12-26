@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const read = (name) => readFileSync(new URL(`../migration/${name}`, import.meta.url), 'utf8');
+const arabic = JSON.parse(read('windows/ar.json'));
+const page = read('windows/Move-Window.ps1');
+const writer = read('windows/Move-Package.ps1');
+const find = (text, pattern) => [...text.matchAll(pattern)].map((match) => match[1]);
+
+test('every text of the window has an Arabic one', () => {
+  const map = JSON.parse(read('app-map.json'));
+  const used = [
+    ...find(page, /\bT '([^']+)'/g),
+    ...find(page, /\$Pages = (.+)/g).flatMap((line) => find(line, /'([^']+)'/g)),
+    ...find(page, /\$States = (.+)/g).flatMap((line) => find(line, /'([^']+)'/g)),
+    // Why a program is expected to be signed in, or not.
+    ...find(writer, /return '(?:ready|ask|no)', '([^']+)'/g),
+    ...map.programs.map(({ signInNote }) => signInNote).filter(Boolean),
+    // What can go wrong.
+    ...find(writer, /throw '([^']+)'/g),
+    ...find(read('windows/Programs.ps1') + writer, /New-LeftOut \S+ '([^']+)'/g),
+    ...['Desktop', 'Documents', 'Downloads', 'Pictures', 'Music', 'Videos', 'Saved Games'],
+  ];
+  assert.ok(used.length > 150);
+  assert.deepEqual(
+    [...new Set(used)].filter((text) => !arabic[text]),
+    [],
+  );
+});
+
+test('an Arabic text has the same places for names and sizes', () => {
+  // Windows PowerShell does not tell "Left" from "left" here.
+  const names = Object.keys(arabic).map((text) => text.toLowerCase());
+  assert.equal(new Set(names).size, names.length);
+  const places = (text) => find(text, /(\{\d\})/g).toSorted();
+  for (const [text, words] of Object.entries(arabic)) {
+    assert.deepEqual(places(words), places(text), text);
+    if (/[a-z]/i.test(text)) assert.match(words, /[\u0600-\u06ff]/, text);
+  }
+});
+
+test('the window has no network and starts from the file next to it', () => {
+  const files = ['Move-Window', 'Move-Work', 'Move-Package', 'Move-Files', 'New-MoveDisk'];
+  for (const name of files) {
+    const text = read(`windows/${name}.ps1`);
+    assert.doesNotMatch(
+      text,
+      /Invoke-(WebRequest|RestMethod)|Net\.WebClient|HttpClient|Start-BitsTransfer/,
+      name,
+    );
+    assert.doesNotMatch(text, /[^ -~\s]/, `${name} is read as ASCII by Windows PowerShell`);
+  }
+  assert.match(read('windows/Move to Universal OS.cmd'), /-STA .*-File "%~dp0Move-Window\.ps1"/);
+});
+
+test('a new virtual disk has no letter before it is formatted', () => {
+  const text = read('windows/New-MoveDisk.ps1');
+  assert.match(text, /Mount-DiskImage .*-NoDriveLetter/);
+  assert.ok(text.indexOf('Format-Volume') < text.indexOf('-AssignDriveLetter'));
+  assert.equal(text.match(/-AssignDriveLetter/g).length, 1);
+  assert.doesNotMatch(text, /automount/i);
+});
+
+const options = { skip: process.platform !== 'win32' && 'needs Windows PowerShell' };
+const helper = fileURLToPath(new URL('helpers/move-window.ps1', import.meta.url));
+const show = (...words) => {
+  const start = ['-STA', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', helper, ...words];
+  const run = spawnSync('powershell.exe', start, { encoding: 'utf8' });
+  assert.equal(run.stderr, '');
+  return JSON.parse(run.stdout);
+};
+
+test('every page is there in both languages', options, () => {
+  const pages = show();
+  assert.equal(Object.keys(pages).length, 18);
+  for (const [name, texts] of Object.entries(pages)) {
+    assert.ok(texts.length > 8, name);
+    if (!name.endsWith('-ar')) continue;
+    // An English sentence on an Arabic page is a text that nobody translated.
+    const plain = texts.filter((text) => /^[A-Z][a-z]+ [a-z]+ [a-z]+/.test(text));
+    assert.deepEqual(plain, [], name);
+  }
+  const files = pages['2-files-en'];
+  assert.ok(files.includes('C:\\Family trip.mp4'));
+  assert.ok(files.includes('2.3 GB, not decided, therefore kept'));
+  assert.ok(pages['5-summary-en'].some((text) => text.startsWith('C:\\Family trip.mp4')));
+  assert.equal(pages['7-end-en'].filter((text) => text.startsWith('-  ')).length, 3);
+});
+
+test('the buttons lead from the choice to a finished package', options, () => {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'uos-window-')));
+  try {
+    const done = show('-Pack', root);
+    assert.deepEqual(done.Seen, ['less than 1 MB, kept', 'less than 1 MB, stays behind', 1]);
+    assert.deepEqual([done.Error, done.Files, done.Page], [null, 1, 'Summary']);
+    assert.match(done.Again, /already contains a package/);
+    const move = JSON.parse(readFileSync(join(done.Folder, 'move.json'), 'utf8'));
+    assert.deepEqual(
+      move.files.map(({ keep, decided, place }) => [keep, decided, place]),
+      [
+        [true, true, 'package'],
+        [false, true, 'stays'],
+      ],
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

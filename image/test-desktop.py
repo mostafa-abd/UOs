@@ -698,7 +698,7 @@ def sound_check(machine):
     """A virtual computer may have no sound card. The check has to tell what is there."""
     facts = machine.page("return call('sound-check.look')")
     check('the sound answers', facts['answers'] is True, facts)
-    read = "one('.sound-step')?.innerText ?? ''"
+    read = "(one('.sound-step')?.innerText ?? '')"
     if facts['output']:
         machine.page("await call('sound-check.level', 'output', 40, true)")
     text = machine.page(f"""
@@ -854,7 +854,7 @@ def files_of_apps(machine):
     found, answer = ask('save', "one('#layer .file-dialog [name=name]').value = 'old.txt'; press(); await wait(500); press();")
     check('an app saves over a file after a question', '/Trial/Apps/old.txt' in answer, [found, answer])
     found, answer = ask('cancel', "one('#layer .file-dialog [data-action=\"layer:close\"]').click();")
-    check('Cancel reaches the app', answer.startswith('-6 -'), [found, answer])
+    check('Cancel reaches the app', '-6 -' in answer.splitlines(), [found, answer])
 
 
 def unknown_programs(machine):
@@ -900,6 +900,7 @@ def arabic(machine):
         machine.page(f"act('window:open', '{name}'); await wait(1500)")
         machine.shot(f'arabic-{name}')
         machine.page(f"act('window:close', '{name}')")
+    settings(machine, 'settings', language='en')
 
 
 COLORS = {'red': (200, 30, 40), 'blue': (30, 60, 200)}
@@ -947,11 +948,10 @@ def close_terminals(machine):
 
 
 def show_desktop(machine):
+    machine.page("act('window:open', 'files'); await wait(2500)")
     for name in ('red', 'blue'):
         open_window(machine, name)
         time.sleep(2)
-    machine.page("act('window:open', 'files'); await wait(2500)")
-    machine.page("const win = (await call('windows.list')).find(({ title }) => title === 'blue'); await call('windows.act', win.id, 'show'); await wait(1500)")
     before, seen = windows_of(machine), places_of(machine, 'show-desktop-1')
     check('the windows are there', set(seen) == set(COLORS), seen)
     toggle = "act('desktop:show'); await wait(2500); return document.body.classList.contains('desktop-shown')"

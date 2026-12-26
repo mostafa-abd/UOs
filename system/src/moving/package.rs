@@ -4,6 +4,7 @@
 
 use crate::disks;
 use crate::files::{home, why};
+use crate::long_name;
 use crate::run::Answer;
 use ring::digest::{Context, SHA256};
 use serde_json::{json, Value};
@@ -304,6 +305,52 @@ fn decides<'a>(files: &'a [Kept], drive: char, parts: &[String]) -> Option<&'a K
     around.max_by_key(|(_, (_, outer))| outer.len()).map(|(kept, _)| kept)
 }
 
+/// "Sam (2)", or "plan (2).doc".
+fn numbered(path: &Path, number: usize) -> PathBuf {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let end = name.rfind('.').filter(|dot| *dot > 0 && name.len() - dot <= 16).unwrap_or(name.len());
+    path.with_file_name(format!("{} ({number}){}", &name[..end], &name[end..]))
+}
+
+/// Two folders of Windows can have the same new place, or one inside of the other. Files with the same
+/// name would then take turns for ever, so one of them gets a place of its own, the same in every round.
+fn part_places(files: &mut [Kept]) {
+    let from: Vec<_> = files.iter().map(|kept| windows_parts(&kept.from)).collect();
+    let inside = |inner: usize, outer: usize| {
+        let ((a, inner), (b, outer)) = (from[inner].as_ref()?, from[outer].as_ref()?);
+        (a == b && inner.len() > outer.len() && is_in(inner, outer)).then(|| inner[outer.len()..].iter().collect::<PathBuf>())
+    };
+    // An entry inside of another one that also goes to its place in there.
+    let belongs = |files: &[Kept], inner: usize, outer: usize| {
+        let (Some(to), Some(own)) = (&files[outer].to, &files[inner].to) else { return false };
+        own.starts_with(to) && inside(inner, outer).is_some_and(|rest| to.join(rest) == *own)
+    };
+    let mut order: Vec<usize> = (0..files.len()).filter(|at| files[*at].keep && files[*at].to.is_some()).collect();
+    let around: Vec<Option<usize>> = (0..files.len()).map(|at| {
+        order.iter().copied().filter(|other| belongs(files, at, *other)).max_by_key(|other| from[*other].as_ref().map_or(0, |(_, parts)| parts.len()))
+    }).collect();
+    // The deepest place first: then the folder around gives way, and the many in it stay.
+    order.sort_by_key(|at| std::cmp::Reverse(files[*at].to.as_ref().map_or(0, |to| to.components().count())));
+    let mut taken: Vec<(usize, PathBuf)> = Vec::new();
+    for at in &order {
+        let Some(wanted) = files[*at].to.clone() else { continue };
+        let is_free = |place: &Path| {
+            let fitted = long_name::fit_path(place);
+            taken.iter().all(|(other, taken)| belongs(files, *other, *at) && place == wanted || !fitted.starts_with(taken) && !taken.starts_with(&fitted))
+        };
+        let place = std::iter::once(wanted.clone()).chain((2..).map(|number| numbered(&wanted, number))).find(|place| is_free(place)).unwrap_or(wanted.clone());
+        taken.push((*at, long_name::fit_path(&place)));
+        files[*at].to = Some(place);
+    }
+    // What belongs into a folder goes where the folder goes.
+    order.reverse();
+    for at in order {
+        if let Some((outer, rest)) = around[at].and_then(|outer| Some((outer, inside(at, outer)?))) {
+            files[at].to = files[outer].to.as_ref().map(|to| to.join(rest));
+        }
+    }
+}
+
 const LEFT_OUT: &str = "You chose to leave it out";
 const AGAIN: &str = "It can be downloaded again";
 
@@ -381,7 +428,8 @@ fn parse(root: &Path, all: Value) -> Answer<Package> {
             None => lost.push(from.to_owned()),
         }
     }
-    let files: Vec<Kept> = all["files"].as_array().into_iter().flatten().map(read_kept).collect::<Answer<_>>()?;
+    let mut files: Vec<Kept> = all["files"].as_array().into_iter().flatten().map(read_kept).collect::<Answer<_>>()?;
+    part_places(&mut files);
     let known = known_of(&files, known);
     Ok(Package {
         root: root.to_owned(),
@@ -545,7 +593,7 @@ impl Package {
             })
         });
         let files = self.files.iter().filter(|file| file.keep).map(|file| {
-            let to = file.to.as_ref().map(|to| format!("~/{}", crate::long_name::fit_path(to).display()));
+            let to = file.to.as_ref().map(|to| format!("~/{}", long_name::fit_path(to).display()));
             let (bytes, count) = if self.has_inner(file) { (0, 0) } else { (file.bytes, file.count) };
             json!({ "from": file.from, "to": to, "bytes": bytes, "count": count, "place": if file.inside.is_some() { "package" } else { "stays" } })
         });

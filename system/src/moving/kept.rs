@@ -806,6 +806,31 @@ mod tests {
         (made, package)
     }
 
+    #[test]
+    fn two_folders_with_the_same_new_place_stay_apart() {
+        let entries = json!([
+            entry("Sam", true, Some("From Windows/Sam")), entry("Sam\\Trip", true, Some("From Windows/Sam/Trip")), entry("Sam\\Other", true, Some("Other")),
+            entry("Users\\Sam\\Contacts", true, Some("From Windows/Sam/Contacts")), entry("Users\\Sam\\Trip", true, Some("From Windows/Sam/Trip")),
+            entry("a\\plan.doc", true, Some("plan.doc")), entry("b\\plan.doc", true, Some("plan.doc"))
+        ]);
+        let files = ["Sam/Contacts/x", "Sam/Trip/a", "Sam/Other/b", "Users/Sam/Contacts/x", "Users/Sam/Trip/a", "a/plan.doc", "b/plan.doc"];
+        let round = Round::new("same-place", entries, &[], &files);
+        let first = round.run();
+        assert_eq!((names(&first["left"]), &first["complete"]), (vec![], &json!(true)));
+        let home = round.home();
+        assert_eq!(home.len(), files.len(), "{home:?}");
+        let text = |path: &str| fs::read_to_string(round.made.home().join(path)).unwrap();
+        assert_eq!((text("From Windows/Sam (2)/Contacts/x"), text("From Windows/Sam (2)/Trip/a")), ("Sam/Contacts/x".into(), "Sam/Trip/a".into()));
+        assert_eq!((text("From Windows/Sam/Contacts/x"), text("plan.doc"), text("plan (2).doc")), ("Users/Sam/Contacts/x".into(), "a/plan.doc".into(), "b/plan.doc".into()));
+        // Each path in the note leads to its files, and every round says the same.
+        for path in first["paths"].as_array().unwrap() {
+            assert!(round.made.home().join(&path["to"].as_str().unwrap()[2..]).exists(), "{path}");
+        }
+        assert_eq!(round.run()["paths"], first["paths"]);
+        assert_eq!(round.home(), home);
+        assert_eq!(fs::read_to_string(round.made.0.join("note/kept.sha256")).unwrap().lines().count(), files.len());
+    }
+
     const CLOUD: &str = "unsupported reparse tag 0x9000601a";
 
     #[test]

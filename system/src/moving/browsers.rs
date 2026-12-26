@@ -2,7 +2,8 @@
 //! the program that started it speak to it. Sign-ins only leave a browser through the extension that
 //! the person added to it, and passwords through the export of the browser itself.
 
-use super::pipe::Pipe;
+use super::locked::{is_profile, Item, Kind, Locked};
+use super::pipe::{wipe, Pipe};
 use super::{package::safe, signin};
 use crate::engine;
 use crate::files::{home, why};
@@ -74,10 +75,26 @@ impl Browser {
         json!({ "id": self.id, "name": self.name, "installed": self.is_installed(), "open": self.runs(), "speaks": self.speaks })
     }
 
+    /// Whether it is here and only files can bring it something.
+    pub fn takes_files(&self) -> bool {
+        !self.speaks && self.is_installed()
+    }
+
+    fn folder(&self) -> PathBuf {
+        home().join(self.data)
+    }
+
     /// Opens a window for the person, with a page if there is one.
     pub fn show(&self, url: Option<&str>) -> Answer<()> {
+        self.show_in("", url)
+    }
+
+    /// The same in one of its profiles.
+    pub fn show_in(&self, profile: &str, url: Option<&str>) -> Answer<()> {
         let page = url.filter(|url| url.starts_with("https://") || url.starts_with("http://"));
-        let more: Vec<&str> = page.into_iter().collect();
+        let is_there = is_profile(profile) && self.folder().join(profile).is_dir();
+        let profile = Some(format!("--profile-directory={profile}")).filter(|_| is_there && self.id != "firefox");
+        let more: Vec<&str> = profile.as_deref().into_iter().chain(page).collect();
         match self.id {
             "brave" => crate::run::start(engine::START, &more),
             _ if self.is_flatpak() => crate::run::start("flatpak", &[&["run", "--user", self.place], &more[..]].concat()),
@@ -87,7 +104,7 @@ impl Browser {
     }
 
     /// Starts it without a window and with the data of the person, only when it is closed.
-    fn begin(&self, helper: bool) -> Answer<Pipe> {
+    fn begin(&self, helper: bool, profile: &str) -> Answer<Pipe> {
         if !self.speaks {
             return Err(format!("{} does not allow other programs to add anything to it", self.name));
         }
@@ -97,7 +114,8 @@ impl Browser {
         if self.runs() {
             return Err(OPEN.into());
         }
-        let mut args = vec!["--no-startup-window"];
+        let profile = format!("--profile-directory={profile}");
+        let mut args = vec!["--no-startup-window", &profile];
         if helper {
             args.push("--enable-unsafe-extension-debugging");
         }
@@ -177,7 +195,7 @@ fn read(browser: &Browser) -> Answer<Value> {
     if !browser.speaks {
         return Err(format!("{} does not allow other programs to read from it. Please use the extension in that browser", browser.name));
     }
-    let mut pipe = browser.begin(true)?;
+    let mut pipe = browser.begin(true, FIRST)?;
     let found = with_helper(browser, &mut pipe, |pipe, target| pipe.run_in(target, "uosRead()", 60))?;
     pipe.end()?;
     Ok(found)
@@ -298,7 +316,7 @@ pub fn between(from: &str, to: &str, parts: Parts) -> Answer<Value> {
         return Err(OPEN.into());
     }
     let all = read(from)?;
-    let mut pipe = to.begin(true)?;
+    let mut pipe = to.begin(true, FIRST)?;
     let done = add(to, &mut pipe, &all, parts)?;
     pipe.end()?;
     Ok(done)
@@ -306,20 +324,22 @@ pub fn between(from: &str, to: &str, parts: Parts) -> Answer<Value> {
 
 /// What an opened file with sign-ins gives a browser. The browser is started once more after it, and
 /// only what is still there then counts.
-pub fn take_in(mut all: Value, to: &str, parts: Parts) -> Answer<Value> {
+pub fn take_in(mut all: Value, to: &Browser, profile: &str, parts: Parts, passwords: Option<&[u8]>) -> Answer<Value> {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |time| time.as_secs_f64());
     let (cookies, ended) = signin::cookies(&mut all, now);
     let result = (|| {
-        let to = find(to)?;
-        let mut pipe = to.begin(true)?;
+        let mut pipe = to.begin(true, profile)?;
         let mut done = add(to, &mut pipe, &all, parts)?;
+        if let Some(list) = passwords {
+            done["passwords"] = add_passwords(&mut pipe, list)?;
+        }
         if parts.sign_ins {
             signin::put(&mut pipe, &cookies)?;
         }
         pipe.end()?;
         if parts.sign_ins {
             done["ended"] = ended.into();
-            done["sites"] = check_twice(to, &cookies)?.into();
+            done["sites"] = check_twice(to, profile, &cookies)?.into();
         }
         done["extensions"] = signin::extensions(&all, all["browser"].as_str().unwrap_or_default()).into();
         Ok(done)
@@ -330,9 +350,9 @@ pub fn take_in(mut all: Value, to: &str, parts: Parts) -> Answer<Value> {
 }
 
 /// Right after its start a browser can still be reading its files, so an empty answer is asked again.
-fn check_twice(browser: &Browser, cookies: &[Value]) -> Answer<Vec<Value>> {
+fn check_twice(browser: &Browser, profile: &str, cookies: &[Value]) -> Answer<Vec<Value>> {
     let kept = |sites: &[Value]| sites.iter().filter_map(|site| site["kept"].as_u64()).sum::<u64>();
-    let mut pipe = browser.begin(false)?;
+    let mut pipe = browser.begin(false, profile)?;
     let mut sites = signin::check(&mut pipe, cookies)?;
     for _ in 0..5 {
         if kept(&sites) as usize >= cookies.len() {
@@ -346,6 +366,160 @@ fn check_twice(browser: &Browser, cookies: &[Value]) -> Answer<Vec<Value>> {
     }
     pipe.end()?;
     Ok(sites)
+}
+
+/* ---------- Passwords ---------- */
+
+/// The rows of a file with values between commas, as each browser exports it. A value in quotes can
+/// hold commas, line ends and doubled quotes.
+fn rows(text: &str) -> Vec<Vec<String>> {
+    let (mut all, mut row, mut value) = (Vec::new(), Vec::new(), String::with_capacity(256));
+    let (mut is_quoted, mut letters) = (false, text.trim_start_matches('\u{feff}').chars().peekable());
+    while let Some(letter) = letters.next() {
+        match letter {
+            '"' if is_quoted && letters.peek() == Some(&'"') => { letters.next(); value.push('"') }
+            '"' if is_quoted => is_quoted = false,
+            _ if is_quoted => value.push(letter),
+            '"' if value.is_empty() => is_quoted = true,
+            ',' => row.push(std::mem::take(&mut value)),
+            '\r' if letters.peek() == Some(&'\n') => {}
+            '\n' => {
+                row.push(std::mem::take(&mut value));
+                all.push(std::mem::take(&mut row));
+            }
+            _ => value.push(letter),
+        }
+    }
+    if !value.is_empty() || !row.is_empty() {
+        row.push(value);
+        all.push(row);
+    }
+    all
+}
+
+/// What the page of the password manager takes.
+fn passwords(list: &[u8]) -> Answer<Vec<Value>> {
+    let text = std::str::from_utf8(list).map_err(|_| "The file with passwords cannot be read")?;
+    let mut rows = rows(text).into_iter();
+    let head = rows.next().unwrap_or_default();
+    let place = |names: &[&str]| head.iter().position(|name| names.contains(&name.trim().to_ascii_lowercase().as_str()));
+    let (Some(url), Some(name), Some(password)) = (place(&["url"]), place(&["username"]), place(&["password"])) else {
+        return Err("The file with passwords cannot be read".into());
+    };
+    let note = place(&["note", "notes"]);
+    Ok(rows.filter(|row| row.len() > 1).map(|mut row| {
+        let mut take = |at: Option<usize>| at.and_then(|at| row.get_mut(at)).map(std::mem::take).unwrap_or_default();
+        let one = json!({ "url": take(Some(url)), "username": take(Some(name)), "password": take(Some(password)), "note": take(note), "useAccountStore": false });
+        row.into_iter().for_each(|text| wipe(&mut text.into_bytes()));
+        one
+    }).collect())
+}
+
+/// Adds passwords through the page of the browser for them, as if the person had typed each one there.
+/// They are on no disk before the browser has locked them.
+fn add_passwords(pipe: &mut Pipe, list: &[u8]) -> Answer<Value> {
+    let all = passwords(list)?;
+    let page = pipe.ask("Target.createTarget", json!({ "url": "chrome://password-manager/passwords", "background": true }))?;
+    let target = page["targetId"].as_str().unwrap_or_default().to_owned();
+    let is_ready = (0..50).any(|_| {
+        let ready = pipe.run_in(&target, "typeof chrome.passwordsPrivate?.addPassword === 'function'", 10).is_ok_and(|ready| ready == true);
+        if !ready {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        ready
+    });
+    let count = all.len();
+    let mut added = 0;
+    let mut done = if is_ready { Ok(()) } else { Err("The password manager of the browser did not answer".to_owned()) };
+    for part in all.chunks(50) {
+        if done.is_err() {
+            break;
+        }
+        let part = Value::from(part.to_vec());
+        let code = format!("(async (all) => {{ let added = 0; for (const one of all) try {{ await chrome.passwordsPrivate.addPassword(one); added += 1; }} catch {{}} return added; }})({part})");
+        done = pipe.run_in(&target, &code, 120).map(|count| added += count.as_u64().unwrap_or(0) as usize);
+        wipe(&mut code.into_bytes());
+        super::pipe::forget(part);
+    }
+    all.into_iter().for_each(super::pipe::forget);
+    let _ = pipe.ask("Target.closeTarget", json!({ "targetId": target }));
+    done.map(|()| json!({ "added": added, "refused": count - added }))
+}
+
+/* ---------- Profiles ---------- */
+
+const FIRST: &str = "Default";
+
+/// The profile here for one of an old browser. Each gets its own, so that two accounts of the same
+/// site do not take the place of each other. `known` is what was chosen before.
+fn choose_profile(known: &Value, to: &str, source: &str, folder: &str, is_there: impl Fn(&str) -> bool) -> String {
+    if let Some(before) = known[format!("{to}/{source}/{folder}")].as_str().filter(|name| is_profile(name)) {
+        return before.to_owned();
+    }
+    let taken: Vec<&str> = known.as_object().into_iter().flatten().filter(|(key, _)| key.starts_with(&format!("{to}/"))).filter_map(|(_, name)| name.as_str()).collect();
+    if folder == FIRST && !taken.contains(&FIRST) {
+        return FIRST.into();
+    }
+    let is_free = |name: &str| !taken.contains(&name) && !is_there(name);
+    if source == to && is_free(folder) {
+        return folder.into();
+    }
+    (1..).map(|number| format!("Profile {number}")).find(|name| is_free(name)).unwrap_or_default()
+}
+
+/// Makes the profile for one of the old browser, if there is none yet, and says which one it is.
+pub fn profile_for(known: &mut Value, to: &Browser, source: &str, folder: &str, name: &str) -> Answer<String> {
+    let data = to.folder();
+    let chosen = choose_profile(known, to.id, source, folder, |name| data.join(name).exists());
+    known[format!("{}/{source}/{folder}", to.id)] = chosen.as_str().into();
+    if chosen != FIRST {
+        let own = if name.is_empty() { folder } else { name };
+        let name = match find(source) {
+            Ok(old) if old.id != to.id => format!("{own} ({})", old.name),
+            _ => own.to_owned(),
+        };
+        engine::begin_profile(&data.join(&chosen), &name).map_err(why)?;
+        if to.id == "brave" && stays() {
+            engine::go_on_where_it_stopped(true).map_err(why)?;
+        }
+    }
+    Ok(chosen)
+}
+
+/// What sites have saved in the old browser goes into a profile that has nothing of that yet, as a
+/// whole or not at all. Returns the numbers of the files that are in place.
+pub fn put_site_data(locked: &Locked, source: &str, folder: &str, to: &Browser, profile: &str) -> Answer<Vec<String>> {
+    put_site_data_in(locked, source, folder, &to.folder().join(profile))
+}
+
+fn put_site_data_in(locked: &Locked, source: &str, folder: &str, profile: &Path) -> Answer<Vec<String>> {
+    let mut groups: std::collections::BTreeMap<String, Vec<(&Item, PathBuf)>> = Default::default();
+    for item in locked.items.iter().filter(|item| item.kind == Kind::File && item.program == source && item.folder == folder) {
+        let parts: Vec<_> = item.to.iter().flat_map(|to| to.components()).map(|part| part.as_os_str().to_string_lossy().into_owned()).collect();
+        let start = parts.iter().position(|part| part == folder).ok_or("This place cannot be used")?;
+        let [top, rest @ ..] = &parts[start + 1..] else { return Err("This place cannot be used".into()) };
+        groups.entry(top.clone()).or_default().push((item, rest.iter().collect()));
+    }
+    let mut done = Vec::new();
+    for (top, items) in groups {
+        let (place, new) = (profile.join(&top), profile.join(format!(".{top}.moving")));
+        // It may be here from before a power cut.
+        let mark = profile.join(format!(".{top}.moved"));
+        if !mark.exists() {
+            if place.symlink_metadata().is_ok() {
+                return Err("This browser already contains data of websites, and it stays as it is".into());
+            }
+            for (item, rest) in &items {
+                locked.put(item, &if rest.as_os_str().is_empty() { new.clone() } else { new.join(rest) })?;
+            }
+            crate::safe::write(&mark, b"", 0o600).and_then(|()| fs::rename(&new, &place)).map_err(why)?;
+            crate::safe::settle(profile);
+        } else if new.symlink_metadata().is_ok() && place.symlink_metadata().is_err() {
+            fs::rename(&new, &place).map_err(why)?;
+        }
+        done.extend(items.iter().map(|(item, _)| item.blob.clone()));
+    }
+    Ok(done)
 }
 
 /* ---------- Staying signed in ---------- */
@@ -398,7 +572,7 @@ mod tests {
     fn chrome_and_edge_are_left_alone() {
         let parts = Parts { bookmarks: true, history: true, sign_ins: false };
         for id in ["chrome", "edge", "firefox"] {
-            assert!(find(id).unwrap().begin(true).is_err());
+            assert!(find(id).unwrap().begin(true, FIRST).is_err());
             assert!(between("brave", id, parts).unwrap_err().contains("does not allow"));
         }
         assert!(between("brave", "brave", parts).is_err());
@@ -464,12 +638,12 @@ mod tests {
         engine::prepare();
         set_stay(true).unwrap();
         let every = Parts { bookmarks: true, history: true, sign_ins: true };
-        let done = take_in(signin::open(&file, "a made-up word").unwrap(), "brave", every).unwrap();
+        let done = take_in(signin::open(&file, "a made-up word").unwrap(), find("brave").unwrap(), FIRST, every, None).unwrap();
         println!("taken in: {done}");
         for turn in 1..=3 {
             find("brave").unwrap().show(Some(&format!("http://site.localhost:8099/turn-{turn}"))).unwrap();
             std::thread::sleep(std::time::Duration::from_secs(8));
-            assert!(matches!(find("brave").unwrap().begin(false), Err(reason) if reason == OPEN));
+            assert!(matches!(find("brave").unwrap().begin(false, FIRST), Err(reason) if reason == OPEN));
             close_brave();
         }
         // Without it, what lasts only as long as the browser is open is gone.
@@ -480,5 +654,74 @@ mod tests {
         println!("from Firefox: {:?}", between("firefox", "brave", Parts { sign_ins: false, ..every }));
         println!("once more: {:?}", between("firefox", "brave", Parts { sign_ins: false, ..every }));
         println!("in Brave: {}", read(find("brave").unwrap()).unwrap());
+        two_profiles(&file, every);
+    }
+
+    /// A second profile of Edge, with what its sites have saved and with passwords.
+    fn two_profiles(file: &Path, every: Parts) {
+        use super::super::locked::tests::{entry, folder};
+        let brave = find("brave").unwrap();
+        let list = "name,url,username,password,note\nx,https://x.example/,sam,\"made,up\"\"word\",\ny,https://y.example/,,made-up-two,\nbad,,,,\n";
+        let site = entry("0001", "edge", Some("~/.config/microsoft-edge/Profile 3/Local Storage/note"), b"of a site", json!({ "folder": "Profile 3" }));
+        let secret = entry("0002", "edge", None, list.as_bytes(), json!({ "folder": "Profile 3", "kind": "passwords" }));
+        let locked = folder(&home().join("locked"), &[(site, b"of a site"), (secret, list.as_bytes())]).unwrap();
+        let mut known = json!({ "brave/edge/Default": "Default" });
+        let profile = profile_for(&mut known, brave, "edge", "Profile 3", "Work").unwrap();
+        println!("the profile: {profile}, its data: {:?}", put_site_data(&locked, "edge", "Profile 3", brave, &profile));
+        let done = take_in(signin::open(file, "a made-up word").unwrap(), brave, &profile, every, Some(&locked.secret(&locked.items[1]).unwrap())).unwrap();
+        println!("into it: passwords {}, sites {}", done["passwords"], done["sites"]);
+        println!("once more: {}", take_in(json!({}), brave, &profile, Parts { bookmarks: false, history: false, sign_ins: false }, Some(list.as_bytes())).unwrap());
+        let state: Value = serde_json::from_str(&fs::read_to_string(brave.folder().join("Local State")).unwrap()).unwrap();
+        println!("its name: {}, the file of the site: {:?}", state["profile"]["info_cache"][&profile]["name"], fs::read_to_string(brave.folder().join(&profile).join("Local Storage/note")));
+        println!("in the first profile: {:?}", signin::check(&mut brave.begin(false, FIRST).unwrap(), &[json!({ "name": "wide", "domain": ".wide.example", "url": "https://wide.example/", "path": "/", "value": "made-up-secret" })]).unwrap());
+    }
+
+    #[test]
+    fn a_file_with_passwords_is_read_as_browsers_write_it() {
+        let read = |text: &str| passwords(text.as_bytes()).unwrap();
+        let one = read("name,url,username,password,note\r\nShop,https://shop.example/,sam,\"a,\"\"b\nc\",\"\"\r\n");
+        assert_eq!(one, [json!({ "url": "https://shop.example/", "username": "sam", "password": "a,\"b\nc", "note": "", "useAccountStore": false })]);
+        // Firefox has other columns, and the last line may have no end.
+        let two = read("\u{feff}\"url\",\"username\",\"password\",\"httpRealm\"\n\"https://a.example\",\"كلمة\",\"p\",\n\"https://b.example\",\"\",\"q\",");
+        assert_eq!((two.len(), &two[0]["username"], &two[1]["password"]), (2, &json!("كلمة"), &json!("q")));
+        assert!(passwords(b"a,b\n1,2\n").is_err() && passwords(b"").is_err() && passwords(&[0xff, 0xfe]).is_err());
+    }
+
+    #[test]
+    fn each_old_profile_gets_one_of_its_own() {
+        let nothing = |_: &str| false;
+        let mut known = json!({});
+        let mut go = |source: &str, folder: &str, is_there: &dyn Fn(&str) -> bool| {
+            let chosen = choose_profile(&known, "brave", source, folder, is_there);
+            known[format!("brave/{source}/{folder}")] = chosen.as_str().into();
+            chosen
+        };
+        assert_eq!(go("edge", "Default", &nothing), "Default");
+        assert_eq!(go("edge", "Profile 1", &nothing), "Profile 1");
+        assert_eq!(go("chrome", "Default", &|name| name == "Profile 2"), "Profile 3");
+        assert_eq!(go("brave", "Profile 5", &nothing), "Profile 5");
+        assert_eq!(go("chrome", "Default", &|_| true), "Profile 3");
+    }
+
+    #[test]
+    fn data_of_sites_goes_only_into_an_empty_profile() {
+        use super::super::locked::tests::{entry, folder};
+        let made = super::super::package::tests::Made::new("site-data", &json!({ "version": 1 }), &[]);
+        let to = |name: &str| format!("~/.config/microsoft-edge/Profile 1/{name}");
+        let edge = |blob: &str, name: &str| entry(blob, "edge", Some(&to(name)), b"x", json!({ "folder": "Profile 1" }));
+        let locked = folder(&made.0.join("locked"), &[(edge("1", "Local Storage/leveldb/CURRENT"), b"x"), (edge("2", "IndexedDB/a/b"), b"x")]).unwrap();
+        let profile = made.home().join("Default");
+        fs::create_dir_all(&profile).unwrap();
+        assert_eq!(put_site_data_in(&locked, "edge", "Profile 1", &profile).unwrap(), ["2", "1"]);
+        assert!(profile.join("Local Storage/leveldb/CURRENT").is_file() && profile.join("IndexedDB/a/b").is_file());
+        // Again after a power cut: what the browser changed since then stays.
+        fs::write(profile.join("IndexedDB/a/b"), "new").unwrap();
+        assert_eq!(put_site_data_in(&locked, "edge", "Profile 1", &profile).unwrap().len(), 2);
+        assert_eq!(fs::read(profile.join("IndexedDB/a/b")).unwrap(), b"new");
+        let used = made.home().join("Used");
+        fs::create_dir_all(used.join("Local Storage")).unwrap();
+        fs::create_dir_all(used.join("IndexedDB")).unwrap();
+        assert!(put_site_data_in(&locked, "edge", "Profile 1", &used).is_err());
+        assert_eq!(fs::read_dir(&used).unwrap().count(), 2);
     }
 }

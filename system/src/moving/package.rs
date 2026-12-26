@@ -59,6 +59,15 @@ pub struct Part {
     pub inside: Option<PathBuf>,
 }
 
+/// The file with the sign-ins of one profile of a browser.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SignIn {
+    pub inside: PathBuf,
+    /// The name that the person gave it, and the name of its folder in Windows.
+    pub profile: String,
+    pub folder: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct Program {
     pub id: String,
@@ -67,7 +76,10 @@ pub struct Program {
     pub way: String,
     pub target: String,
     pub parts: Vec<Part>,
-    pub sign_in: Option<PathBuf>,
+    /// In the package: the closed files with its sign-ins.
+    pub sign_ins: Vec<SignIn>,
+    /// A program of Linux that could take its place, if the Windows version does not work.
+    pub offer: String,
     pub expect: String,
     pub why: String,
 }
@@ -94,6 +106,10 @@ pub struct Package {
     pub programs: Vec<Program>,
     /// What Windows could not copy, and what belongs to no program here.
     pub lost: Vec<String>,
+    /// Programs whose data the person does not want, so nothing of them is missing.
+    pub without: Vec<String>,
+    /// Only a list from the installer, without a folder of files.
+    pub is_alone: bool,
 }
 
 fn text(value: &Value) -> String {
@@ -132,9 +148,19 @@ fn read_program(value: &Value) -> Answer<Program> {
     if id.is_empty() || id.len() > 60 || id.starts_with('-') || !id.bytes().all(good) {
         return Err(NOT_SAFE.into());
     }
-    let sign_in = inside(&value["signin"], "signin")?;
     let data = value["data"] == true;
     let mut parts = value["parts"].as_array().into_iter().flatten().map(read_part).collect::<Answer<Vec<_>>>()?;
+    // One file for each profile of the browser, or one alone.
+    let sign_ins = match &value["signin"] {
+        Value::Array(all) => all.iter().map(|one| {
+            let folder = text(&one["folder"]);
+            if !folder.is_empty() && !super::locked::is_profile(&folder) {
+                return Err(NOT_SAFE.to_owned());
+            }
+            Ok(inside(&one["in"], "signin")?.map(|inside| SignIn { inside, profile: text(&one["profile"]), folder }))
+        }).filter_map(Result::transpose).collect::<Answer<Vec<_>>>()?,
+        one => inside(one, "signin")?.map(|inside| SignIn { inside, profile: String::new(), folder: String::new() }).into_iter().collect(),
+    };
     // Without its data, only the program itself comes along.
     parts.retain(|part| data || part.kind == "program");
     Ok(Program {
@@ -144,7 +170,8 @@ fn read_program(value: &Value) -> Answer<Program> {
         way: text(&value["way"]),
         target: text(&value["target"]),
         parts,
-        sign_in: sign_in.filter(|_| data),
+        sign_ins: if data { sign_ins } else { Vec::new() },
+        offer: text(&value["offer"]),
         expect: text(&value["expect"]),
         why: text(&value["why"]),
     })
@@ -182,14 +209,83 @@ fn read_small(path: &Path, largest: u64) -> Answer<String> {
     Ok(all)
 }
 
-fn parse(root: &Path, list: &str) -> Answer<Package> {
+/// Where the installer writes down what the person chose there. It has the form of the list in a
+/// package, and also names what is on the partition of Windows and in no package.
+const CHOICES: &str = "/var/lib/universal-os/windows/move.json";
+
+fn json_of(list: &str) -> Answer<Value> {
     // Windows PowerShell writes a mark at the start of a file.
-    let all: Value = serde_json::from_str(list.trim_start_matches('\u{feff}')).map_err(|_| NOT_SAFE)?;
+    serde_json::from_str(list.trim_start_matches('\u{feff}')).map_err(|_| NOT_SAFE.into())
+}
+
+/// The answers from the installer count instead of those in the package. What only the installer knows
+/// is still on the partition of Windows.
+fn with_choices(mut all: Value, choices: &Value) -> Value {
+    let number = |list: &Value| text(&list["from"]["serial"]).to_ascii_uppercase().replace('-', "");
+    if choices["version"] != 1 || (number(&all) != number(choices) && !number(&all).is_empty()) {
+        return all;
+    }
+    let is_same = |one: &Value, other: &Value, key: &str| one[key].as_str().zip(other[key].as_str()).is_some_and(|(one, other)| one.to_lowercase() == other.to_lowercase());
+    let not_packed = |one: &Value| {
+        let mut one = one.clone();
+        one["place"] = "stays".into();
+        one["in"] = Value::Null;
+        one
+    };
+    for (list, key, answers) in [("files", "from", ["keep", "to"]), ("programs", "id", ["keep", "data"])] {
+        if !all[list].is_array() {
+            all[list] = json!([]);
+        }
+        let Some(own) = all[list].as_array_mut() else { continue };
+        for choice in choices[list].as_array().into_iter().flatten() {
+            let parts: Vec<Value> = choice["parts"].as_array().into_iter().flatten().map(not_packed).collect();
+            let Some(one) = own.iter_mut().find(|one| is_same(one, choice, key)) else {
+                let mut one = not_packed(choice);
+                if list == "programs" {
+                    one["parts"] = parts.into();
+                    one["signin"] = Value::Null;
+                }
+                own.push(one);
+                continue;
+            };
+            for answer in answers.into_iter().filter(|answer| choice.get(answer).is_some()) {
+                one[answer] = choice[answer].clone();
+            }
+            // Data that was chosen only in the installer is in no package.
+            if let Some(there) = one["parts"].as_array_mut() {
+                let new: Vec<Value> = parts.into_iter().filter(|part| !there.iter().any(|one| is_same(one, part, "from"))).collect();
+                there.extend(new);
+            }
+        }
+    }
+    all
+}
+
+fn choices_at(path: &Path) -> Option<Value> {
+    let file = open_plain(path).ok()?;
+    let owner = std::os::unix::fs::MetadataExt::uid(&file.metadata().ok()?);
+    if owner != 0 && owner != unsafe { libc::getuid() } {
+        return None;
+    }
+    json_of(&read_small(path, LARGEST_LIST).ok()?).ok()
+}
+
+/// Without a package, this list is the only one: everything is still on the partition of Windows.
+fn only_choices(choices: Value) -> Answer<Package> {
+    let nothing = json!({ "version": choices["version"], "made": choices["made"], "from": choices["from"], "left": choices["left"] });
+    let mut package = parse(Path::new(CHOICES).parent().unwrap_or(Path::new("/")), with_choices(nothing, &choices))?;
+    package.is_alone = true;
+    Ok(package)
+}
+
+fn parse(root: &Path, all: Value) -> Answer<Package> {
     match all["version"].as_u64() {
         Some(1) => {}
         Some(_) => return Err("This package was created by a newer version. Please update Universal OS first".into()),
         None => return Err(NOT_SAFE.into()),
     }
+    let given_up = |value: &&Value| value["keep"] == false || value["data"] == false;
+    let without = all["programs"].as_array().into_iter().flatten().filter(given_up).map(|value| text(&value["id"])).collect();
     let mut programs = Vec::new();
     for value in all["programs"].as_array().into_iter().flatten().filter(|value| value["keep"] != false) {
         let program = read_program(value)?;
@@ -238,6 +334,8 @@ fn parse(root: &Path, list: &str) -> Answer<Package> {
         files: all["files"].as_array().into_iter().flatten().map(read_kept).collect::<Answer<_>>()?,
         programs,
         lost,
+        without,
+        is_alone: false,
     })
 }
 
@@ -298,14 +396,25 @@ pub fn sum_of(mut file: impl Read, mut on_bytes: impl FnMut(u64)) -> std::io::Re
 
 impl Package {
     pub fn open(root: &Path) -> Answer<Self> {
+        Self::open_with(root, None)
+    }
+
+    fn open_with(root: &Path, choices: Option<&Value>) -> Answer<Self> {
         // The folder itself could be a link to anywhere.
         if !root.symlink_metadata().map_err(why)?.is_dir() {
             return Err(NOT_SAFE.into());
         }
-        parse(root, &read_small(&root.join(LIST), LARGEST_LIST)?)
+        let all = json_of(&read_small(&root.join(LIST), LARGEST_LIST)?)?;
+        parse(root, match choices {
+            Some(choices) => with_choices(all, choices),
+            None => all,
+        })
     }
 
     pub fn sums(&self) -> Answer<Sums> {
+        if self.is_alone {
+            return Ok(Sums::new());
+        }
         parse_sums(&read_small(&self.root.join(SUMS), LARGEST_SUMS)?)
     }
 
@@ -321,6 +430,9 @@ impl Package {
 
     /// Whether what is there is what the list says, by names alone. Fast, so it comes first.
     pub fn check_names(&self) -> Answer<(usize, u64)> {
+        if self.is_alone {
+            return Ok((0, 0));
+        }
         let sums = self.sums()?;
         let there = walk(&self.root, Path::new(""))?;
         let own = |path: &Path| path == Path::new(LIST) || path == Path::new(SUMS);
@@ -357,7 +469,7 @@ impl Package {
         let programs = self.programs.iter().map(|program| {
             json!({
                 "id": program.id, "name": program.name, "data": program.data, "way": program.way, "target": program.target,
-                "signin": program.sign_in.is_some(), "expect": program.expect, "why": program.why,
+                "signin": !program.sign_ins.is_empty(), "offer": program.offer, "expect": program.expect, "why": program.why,
                 "bytes": program.parts.iter().filter_map(|part| part.inside.as_deref()).map(size).sum::<u64>(),
             })
         });
@@ -368,7 +480,7 @@ impl Package {
         json!({
             "place": self.root, "made": self.made, "trial": self.trial, "mark": self.mark(),
             "from": { "drive": self.drive.to_string(), "serial": self.serial },
-            "programs": programs.collect::<Vec<_>>(), "files": files.collect::<Vec<_>>(),
+            "locked": super::locked::is_there(self), "programs": programs.collect::<Vec<_>>(), "files": files.collect::<Vec<_>>(),
         })
     }
 }
@@ -403,13 +515,18 @@ pub fn places(mounts: &str) -> Vec<PathBuf> {
 }
 
 /// The folder of a package below one of these places. The first good one counts.
+#[cfg(test)]
 fn look(places: impl IntoIterator<Item = PathBuf>) -> Answer<Option<Package>> {
+    look_with(places, None)
+}
+
+fn look_with(places: impl IntoIterator<Item = PathBuf>, choices: Option<&Value>) -> Answer<Option<Package>> {
     let mut problem = None;
     for root in places.into_iter().map(|place| place.join(FOLDER)) {
         if root.join(LIST).symlink_metadata().is_err() {
             continue;
         }
-        match Package::open(&root) {
+        match Package::open_with(&root, choices) {
             Ok(package) => return Ok(Some(package)),
             Err(reason) => problem = Some(reason),
         }
@@ -420,7 +537,17 @@ fn look(places: impl IntoIterator<Item = PathBuf>) -> Answer<Option<Package>> {
 pub fn find() -> Answer<Option<Package>> {
     let outside = disks::roots().into_iter().map(|(_, place)| place);
     let mounts = places(&fs::read_to_string("/proc/self/mountinfo").unwrap_or_default());
-    look([super::kept::old_place(), home(), home().join("Downloads")].into_iter().chain(outside).chain(mounts))
+    let choices = choices_at(Path::new(CHOICES));
+    let all = [super::kept::old_place(), home(), home().join("Downloads")].into_iter().chain(outside).chain(mounts);
+    match look_with(all, choices.as_ref())? {
+        None => choices.map(only_choices).transpose(),
+        found => Ok(found),
+    }
+}
+
+/// Whether the installer has written down that Windows is still there.
+pub fn has_choices() -> bool {
+    Path::new(CHOICES).exists()
 }
 
 #[cfg(test)]
@@ -518,6 +645,46 @@ pub mod tests {
     }
 
     #[test]
+    fn the_answers_from_the_installer_count() {
+        let made = Made::new("choices", &list(), &[("data/vlc/1/vlcrc", "a=1")]);
+        let choices = json!({
+            "version": 1, "from": { "drive": "C", "serial": "AABBCCDD", "user": "C:\\Users\\Sam" },
+            "files": [{ "from": "c:\\users\\sam\\downloads", "keep": false, "to": null }, { "from": "C:\\Film", "keep": true, "to": "~/From Windows/C/Film", "place": "package", "in": "files/C/Film" }],
+            "programs": [
+                { "id": "vlc", "keep": true, "data": true, "parts": [{ "kind": "data", "from": "C:\\x" }, { "kind": "data", "from": "C:\\more", "to": "~/more", "in": "data/vlc/9" }] },
+                { "id": "obs", "name": "OBS", "keep": true, "data": true, "way": "linux", "signin": "signin/x", "parts": [{ "kind": "data", "from": "C:\\obs", "to": "~/.config/obs", "in": "data/obs/1" }] }]
+        });
+        // Only the package.
+        let alone = Package::open(&made.package()).unwrap();
+        assert!(alone.files[0].keep && alone.files.len() == 1 && alone.programs.len() == 1);
+        // Both, with different answers.
+        let both = Package::open_with(&made.package(), Some(&choices)).unwrap();
+        assert!(!both.files[0].keep && both.files[1].keep && both.files[1].inside.is_none());
+        let froms: Vec<_> = both.programs[0].parts.iter().map(|part| (part.from.as_str(), part.inside.is_some())).collect();
+        assert_eq!(froms, [("C:\\x", true), ("C:\\more", false), ("C:\\Users\\Sam\\key", false)]);
+        assert!(both.programs[1].id == "obs" && both.programs[1].parts[0].inside.is_none() && both.programs[1].sign_ins.is_empty());
+        assert_eq!(both.mark(), alone.mark());
+        let mut other = choices.clone();
+        other["programs"][0]["keep"] = false.into();
+        assert_eq!(Package::open_with(&made.package(), Some(&other)).unwrap().programs[0].id, "obs");
+        // The choices for another Windows say nothing about this one.
+        other["from"]["serial"] = "11112222".into();
+        assert_eq!(Package::open_with(&made.package(), Some(&other)).unwrap().programs[0].id, "vlc");
+        // Only the list of the installer.
+        let only = only_choices(choices.clone()).unwrap();
+        assert_eq!((only.files.len(), only.programs.len(), only.serial.as_str()), (2, 2, "AABBCCDD"));
+        assert!(only.sums().unwrap().is_empty() && only.check(|_, _| ()).unwrap() == 0 && only.programs.iter().flat_map(|one| &one.parts).all(|part| part.inside.is_none()));
+        // It is a file like any other one: it can lead nowhere.
+        let mut bad = choices;
+        bad["files"][1]["to"] = "~/../x".into();
+        assert!(only_choices(bad.clone()).is_err() && Package::open_with(&made.package(), Some(&bad)).is_err());
+        let file = made.0.join("choices.json");
+        fs::write(&file, bad.to_string()).unwrap();
+        symlink(&file, made.0.join("link.json")).unwrap();
+        assert!(choices_at(&file).is_some() && choices_at(&made.0.join("link.json")).is_none() && choices_at(&made.0.join("none")).is_none());
+    }
+
+    #[test]
     fn a_changed_package_is_refused() {
         let made = Made::new("changed", &list(), &[("data/vlc/1/vlcrc", "a=1"), ("data/vlc/1/more", "b")]);
         let package = Package::open(&made.package()).unwrap();
@@ -540,7 +707,7 @@ pub mod tests {
         let refused = |change: &dyn Fn(&mut Value)| {
             let mut all = list();
             change(&mut all);
-            parse(&made.package(), &all.to_string()).is_err()
+            parse(&made.package(), all).is_err()
         };
         assert!(!refused(&|_| ()));
         assert!(refused(&|all| all["version"] = 2.into()));
@@ -549,6 +716,9 @@ pub mod tests {
         assert!(refused(&|all| all["programs"][0]["parts"][0]["in"] = "data/../../x".into()));
         assert!(refused(&|all| all["programs"][0]["id"] = "../vlc".into()));
         assert!(refused(&|all| all["programs"][0]["signin"] = "/etc/x".into()));
+        assert!(!refused(&|all| all["programs"][0]["signin"] = json!([{ "in": "signin/edge-1.uosmove", "profile": "Work", "folder": "Profile 1" }])));
+        assert!(refused(&|all| all["programs"][0]["signin"] = json!([{ "in": "signin/x", "folder": "../x" }])));
+        assert!(refused(&|all| all["programs"][0]["signin"] = json!([{ "in": "data/x" }])));
         assert!(refused(&|all| all["programs"][1] = all["programs"][0].clone()));
         assert!(refused(&|all| all["files"][0]["to"] = "/etc".into()));
         assert!(refused(&|all| all["left"][0]["to"] = "~/../../etc/x".into()));

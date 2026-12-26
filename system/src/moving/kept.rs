@@ -26,6 +26,23 @@ pub fn old_place() -> PathBuf {
     "/run/universal-os/old-windows".into()
 }
 
+/// Asks the keeper to open the partition of Windows there, if the installer has kept one. Whether it
+/// did is seen afterwards, and the page says so.
+pub fn open_old() {
+    static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+    let mounts = fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    if !super::package::has_choices() || super::package::places(&mounts).contains(&old_place()) {
+        return;
+    }
+    let mut last = LAST.lock().unwrap();
+    if last.is_none_or(|last| last.elapsed().as_secs() >= 10) {
+        if let Err(reason) = crate::socket::ask(crate::owner::KEEPER, &json!({ "ask": "windows-open" }), |_| ()) {
+            eprintln!("The partition of Windows was not opened: {reason}");
+        }
+        *last = Some(std::time::Instant::now());
+    }
+}
+
 pub fn folder() -> PathBuf {
     home().join(".local/share/universal-os/move")
 }

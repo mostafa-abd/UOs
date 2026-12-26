@@ -106,7 +106,17 @@ pub fn go_on_where_it_stopped(on: bool) -> io::Result<()> {
     if runs() {
         return Err(io::Error::other("Close Brave first"));
     }
-    go_on_in(&data().join("Default"), on)
+    // Also in the profiles that came from another browser.
+    let others = fs::read_dir(data()).into_iter().flatten().flatten().filter(|entry| entry.file_name().to_string_lossy().starts_with("Profile ")).map(|entry| entry.path());
+    std::iter::once(data().join("Default")).chain(others).try_for_each(|profile| go_on_in(&profile, on))
+}
+
+/// Makes a profile with a name of its own for what comes from another browser.
+pub fn begin_profile(folder: &Path, name: &str) -> io::Result<()> {
+    if folder.join("Preferences").exists() {
+        return Ok(());
+    }
+    begin(folder, &json!({ "profile": { "name": name, "using_default_name": false } }))
 }
 
 fn go_on_in(profile: &Path, on: bool) -> io::Result<()> {

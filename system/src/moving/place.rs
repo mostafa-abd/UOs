@@ -217,6 +217,29 @@ pub fn put_file(from: &Path, to: &Path, wanted: Option<&str>, on_bytes: &mut dyn
     Ok((sum, aside))
 }
 
+/// Puts a file in place whose content does not come from another file: `write` hands it over in parts,
+/// and `wanted` is the checksum that it must have. Nothing of it is written anywhere else.
+pub fn put_with(to: &Path, size: u64, wanted: &str, write: &mut dyn FnMut(&mut dyn FnMut(&[u8]) -> Answer<()>) -> Answer<()>) -> Answer<Option<PathBuf>> {
+    if sum_at(to).as_deref() == Some(wanted) {
+        return Ok(None);
+    }
+    if room(to) < size + RESERVE {
+        return Err(FULL.into());
+    }
+    make_folder(to.parent().unwrap_or(to))?;
+    let new = beside(to, ".", ".moving");
+    let _ = fs::remove_file(&new);
+    let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new).map_err(why)?;
+    let done = write(&mut |part| file.write_all(part).map_err(why)).and_then(|()| file.sync_all().map_err(why)).and_then(|()| {
+        if sum_at(&new).as_deref() == Some(wanted) { Ok(()) } else { Err("The copy is not identical to the original. The disk may be damaged".into()) }
+    }).and_then(|()| set_aside(to)).and_then(|aside| fs::rename(&new, to).map(|()| aside).map_err(why));
+    if done.is_err() {
+        let _ = fs::remove_file(&new);
+    }
+    settle(to.parent().unwrap_or(to));
+    done
+}
+
 pub fn is_full(reason: &str) -> bool {
     reason == FULL || reason == "The disk is full"
 }

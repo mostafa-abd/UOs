@@ -5,6 +5,7 @@
 
 use super::package::{windows_parts, Package, Part, Program, Sums};
 use super::place::{self, Source};
+use super::locked::{self, Item, Kind, Locked};
 use super::{browsers, kept, registry};
 use crate::files::{home, why};
 use crate::run::Answer;
@@ -14,7 +15,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// The programs that Flathub has, by their name in the package.
@@ -38,6 +39,9 @@ const PAGES: [(&str, &str); 13] = [
     ("canva", "https://www.canva.com/"), ("capcut", "https://www.capcut.com/"), ("autocad", "https://web.autocad.com/"), ("apple-music", "https://music.apple.com/"),
 ];
 
+/// Tools for the terminal, which the keeper brings from Debian, and where each one is then.
+const TOOLS: [(&str, &str); 3] = [("git", "/usr/bin/git"), ("github-cli", "/usr/bin/gh"), ("nodejs", "/usr/bin/nodejs")];
+
 /// These are part of the system.
 const SYSTEM: [&str; 2] = ["ffmpeg", "python"];
 
@@ -58,6 +62,7 @@ enum Way {
     /// From the maker, through the keeper: Chrome and Edge.
     Maker,
     Store(&'static str),
+    Tool(&'static str),
     Wine,
     Web,
     Instead,
@@ -71,10 +76,15 @@ fn way(program: &Program) -> Way {
         "chrome" | "edge" => return Way::Maker,
         _ => {}
     }
+    if let Some((_, place)) = TOOLS.iter().find(|(id, _)| *id == program.id) {
+        return Way::Tool(place);
+    }
     match program.way.as_str() {
-        "wine" | "unknown" if has_program => Way::Wine,
+        // What has a named reason not to work is not tried.
+        "alternative" if program.expect == "no" || !has_program => Way::Instead,
+        "wine" | "unknown" if program.expect == "no" => Way::Nothing,
+        "wine" | "unknown" | "alternative" if has_program => Way::Wine,
         "web" => Way::Web,
-        "alternative" => Way::Instead,
         "linux" => STORE.iter().find(|(id, _)| *id == program.id).map_or(Way::Nothing, |(_, app)| Way::Store(app)),
         _ => Way::Nothing,
     }
@@ -99,15 +109,21 @@ fn with_place(program: &Program, words: String) -> String {
 /// person says that it is right.
 fn outcome(program: &Program, way: &Way, missing: bool) -> (&'static str, String, bool) {
     let why = |own: &str| if program.why.is_empty() { own.to_owned() } else { program.why.clone() };
+    let other = if program.offer.is_empty() && program.way == "alternative" { &program.target } else { &program.offer };
     match way {
         _ if missing => ("ask", "Some of its data is on a Windows drive that is not available now. Please connect the drive and select “Check for Files Again”".into(), false),
         Way::Web => ("ask", with_place(program, "It opens in the browser. Please sign in there once".into()), false),
-        Way::Instead if program.target.is_empty() => ("no", with_place(program, "It is only available for Windows".into()), false),
-        Way::Instead => ("no", with_place(program, format!("It is only available for Windows. You can use this instead: {}", program.target)), false),
+        Way::Here if SYSTEM.contains(&program.id.as_str()) => ("ready", "It is part of the system. You can use it in Terminal".into(), false),
+        Way::Tool(_) => ("ready", "You can use it in Terminal".into(), false),
+        Way::Instead if other.is_empty() => ("no", with_place(program, "It is only available for Windows".into()), false),
+        Way::Instead => ("no", with_place(program, format!("It is only available for Windows. You can use this instead: {other}")), false),
         Way::Nothing if program.way == "linux" => ("no", "The Store does not offer it yet. Its maker has a version for Linux. The data that came with it is in your home folder".into(), false),
+        // Its files did not come along, so its installer has to do it.
+        Way::Nothing if program.expect == "ask" => ("ask", with_place(program, "Please open its Windows installer on this computer to install it again".into()), false),
         Way::Nothing => ("no", with_place(program, why("It cannot run on Universal OS yet")), false),
-        Way::Wine => ("ask", "This is the Windows version. Please open it and check that it works".into(), true),
-        _ if program.sign_in.is_some() => ("ask", "Please open its sign-ins with the password that you chose in Windows".into(), false),
+        Way::Wine if other.is_empty() => ("ask", "This is the Windows version. Please open it and check that it works".into(), true),
+        Way::Wine => ("ask", format!("This is the Windows version. Please open it and check that it works. You can also use this instead: {other}"), true),
+        _ if !program.sign_ins.is_empty() => ("ask", "Please open its sign-ins with the password that you chose in Windows".into(), false),
         _ if program.expect == "ask" => ("ask", why("Please open it and sign in once"), true),
         _ if program.data && SIGNED_IN.contains(&program.id.as_str()) => ("ask", LOOK.into(), true),
         _ => ("ready", String::new(), false),
@@ -169,18 +185,25 @@ fn missing_of(item: &Value) -> Vec<String> {
 }
 
 /// What of the programs is still nowhere else than on the partition of Windows, and why.
-fn unfinished(package: &Package, items: &Value) -> Vec<(String, String)> {
+fn unfinished(package: &Package, known: &Value) -> Vec<(String, String)> {
+    let items = &known["items"];
     let mut all = Vec::new();
+    if locked::is_there(package) {
+        match known["locked"]["left"].as_array() {
+            None => all.push(("Protected items".to_owned(), NEEDS_PASSWORD.to_owned())),
+            Some(left) => all.extend(left.iter().filter_map(|one| Some((one["from"].as_str()?.to_owned(), one["why"].as_str()?.to_owned())))),
+        }
+    }
     for program in &package.programs {
         let item = &items[&program.id];
-        if !["ready", "ask", "no"].contains(&item["state"].as_str().unwrap_or_default()) {
+        if !is_settled(item) {
             all.push((program.name.clone(), "This program has not been transferred yet".to_owned()));
             continue;
         }
         // Another drive than that of Windows stays as it is.
         let is_there = |from: &String| windows_parts(from).is_some_and(|(drive, _)| drive == package.drive);
         all.extend(missing_of(item).into_iter().filter(is_there).map(|from| (from, "This part of a program has not been transferred yet".to_owned())));
-        if item["opened"] != true && program.sign_in.as_ref().is_some_and(|path| package.root.join(path).exists()) {
+        if item["opened"] != true && program.sign_ins.iter().any(|one| package.root.join(&one.inside).exists()) {
             all.push((program.name.clone(), "The sign-ins of this program have not been opened yet".to_owned()));
         }
     }
@@ -195,12 +218,14 @@ pub fn state() -> Value {
 }
 
 /// Another package than the last one begins anew.
-fn begin_with(package: &Package) -> Answer<Value> {
+fn begin_with(package: &Package, runs: bool) -> Answer<Value> {
     change(|all| {
         if all["mark"] != package.mark().as_str() {
             *all = json!({ "version": 1, "mark": package.mark(), "seen": all["seen"], "items": {}, "sites": {} });
         }
-        all["running"] = true.into();
+        if runs {
+            all["running"] = true.into();
+        }
     })
 }
 
@@ -245,6 +270,140 @@ pub fn done() -> Answer<Value> {
     Ok(state())
 }
 
+/* ---------- What opens accounts ---------- */
+
+const NEEDS_PASSWORD: &str = "They require the password that you chose in Windows";
+const WITH_SIGN_INS: &str = "It is added when you open the sign-ins of this browser";
+
+/// The opened index, for the package with this mark. It is only in memory, so after a restart the
+/// password is needed again.
+static UNLOCKED: Mutex<Option<(String, Arc<Locked>)>> = Mutex::new(None);
+
+pub fn unlocked(package: &Package) -> Option<Arc<Locked>> {
+    UNLOCKED.lock().unwrap().as_ref().filter(|(mark, _)| *mark == package.mark()).map(|(_, locked)| locked.clone())
+}
+
+pub fn unlock(package: &Package, password: &str) -> Answer<()> {
+    if unlocked(package).is_none() {
+        let new = Arc::new(Locked::open(package, password)?);
+        *UNLOCKED.lock().unwrap() = Some((package.mark(), new.clone()));
+        begin_with(package, false)?;
+        note_items(package, &new, &[]);
+    }
+    Ok(())
+}
+
+fn name_of(item: &Item) -> String {
+    let browser = || browsers::find(&item.program).map_or(item.program.as_str(), |browser| browser.name);
+    match item.kind {
+        Kind::File => item.from.clone(),
+        Kind::Token => "The sign-in of GitHub CLI".into(),
+        Kind::Passwords => format!("Passwords from {}", browser()),
+    }
+}
+
+/// Writes down which protected items are in place now, and why the others are not.
+pub fn note_items(package: &Package, locked: &Locked, results: &[(&str, Answer<()>)]) {
+    keep(|all| {
+        let mut done: Vec<String> = all["locked"]["done"].as_array().into_iter().flatten().filter_map(|blob| blob.as_str().map(str::to_owned)).collect();
+        done.extend(results.iter().filter(|(blob, result)| result.is_ok() && !done.iter().any(|one| one == blob)).map(|(blob, _)| (*blob).to_owned()).collect::<Vec<_>>());
+        let reason = |blob: &str| results.iter().find(|(one, _)| *one == blob).and_then(|(_, result)| result.as_ref().err());
+        let before = |blob: &str| all["locked"]["left"].as_array()?.iter().find(|one| one["blob"] == blob)?["why"].as_str().map(str::to_owned);
+        let left: Vec<Value> = locked.items.iter().filter(|item| !done.contains(&item.blob) && !package.without.contains(&item.program)).map(|item| {
+            let why = reason(&item.blob).cloned().or_else(|| before(&item.blob)).unwrap_or_else(|| "This item has not been transferred yet".into());
+            json!({ "blob": item.blob, "from": name_of(item), "why": why })
+        }).collect();
+        all["locked"] = json!({ "done": done, "left": left });
+    });
+}
+
+/// The profile of a browser here for one of an old browser, always the same one.
+pub fn profile(to: &browsers::Browser, source: &str, folder: &str, name: &str) -> Answer<String> {
+    let mut known = read()["profiles"].take();
+    let chosen = browsers::profile_for(&mut known, to, source, folder, name)?;
+    change(|all| all["profiles"] = known)?;
+    Ok(chosen)
+}
+
+/// Where a protected file belongs, when its program is there.
+fn place_of(package: &Package, item: &Item, items: &Value, open: &std::collections::HashSet<String>) -> Answer<PathBuf> {
+    let to = item.to.as_ref().ok_or("This place cannot be used")?;
+    let Some(program) = package.programs.iter().find(|program| program.id == item.program) else { return place::below(&home(), to) };
+    if !is_settled(&items[&program.id]) {
+        return Err("This program has not been transferred yet".into());
+    }
+    match way(program) {
+        Way::Store(app) if open.contains(app) => Err("Please close this program first".into()),
+        Way::Store(app) => place::below(&home(), &place::for_flatpak(app, &metadata(app), to)),
+        Way::Wine => {
+            let (drive, user) = wine::adopted_drive(&program.id).ok_or("The space of this program is not there")?;
+            place::below(&drive, &on_drive_c(&item.from, &package.user, &user).ok_or("This place cannot be used")?)
+        }
+        _ => place::below(&home(), to),
+    }
+}
+
+fn is_settled(item: &Value) -> bool {
+    ["ready", "ask", "no"].contains(&item["state"].as_str().unwrap_or_default())
+}
+
+/// The tool of the maker takes its token itself, and keeps it in its own way.
+fn give_token(locked: &Locked, item: &Item) -> Answer<()> {
+    let (_, tool) = TOOLS[1];
+    if !Path::new(tool).exists() {
+        return Err("GitHub CLI is not installed yet".into());
+    }
+    let mut token = locked.secret(item)?;
+    let word = std::str::from_utf8(&token).unwrap_or_default().trim();
+    let is_token = !word.is_empty() && word.bytes().all(|letter| letter.is_ascii_graphic());
+    let done = if is_token { crate::run::run_with(tool, &["auth", "login", "--hostname", "github.com", "--with-token"], Some(word), 60).map(drop) } else { Err(String::new()) };
+    super::pipe::wipe(&mut token);
+    done.map_err(|_| "GitHub did not confirm this sign-in. Please check the internet connection and try again".into())
+}
+
+/// Puts everything in place that the password has opened. What belongs to a browser waits for the
+/// person, who chooses the browser that gets it.
+fn bring_locked(package: &Package, locked: &Locked) {
+    let known = read();
+    let is_done = |item: &&Item| known["locked"]["done"].as_array().is_some_and(|done| done.iter().any(|blob| *blob == item.blob));
+    let open = apps::open_now();
+    let mut results: Vec<(&str, Answer<()>)> = Vec::new();
+    let mut places: std::collections::BTreeMap<(String, String), Answer<Vec<String>>> = Default::default();
+    let mut changed = std::collections::BTreeSet::new();
+    for item in locked.items.iter().filter(|item| !package.without.contains(&item.program) && !is_done(item)) {
+        if STOP.load(Ordering::Relaxed) {
+            break;
+        }
+        let browser = browsers::find(&item.program).ok().filter(|browser| browser.id != "firefox");
+        let result = match (item.kind, browser) {
+            (Kind::Token, _) => give_token(locked, item),
+            (Kind::Passwords, _) => Err(WITH_SIGN_INS.into()),
+            // Edge and Chrome take nothing from this program, but their own files have a place.
+            (Kind::File, Some(browser)) if browser.takes_files() => {
+                let all = places.entry((item.program.clone(), item.folder.clone())).or_insert_with(|| {
+                    if browser.runs() {
+                        return Err(browsers::OPEN.into());
+                    }
+                    let own = package.programs.iter().find(|program| program.id == browser.id);
+                    let name = own.and_then(|own| own.sign_ins.iter().find(|one| one.folder == item.folder)).map_or("", |one| one.profile.as_str());
+                    browsers::put_site_data(locked, browser.id, &item.folder, browser, &profile(browser, browser.id, &item.folder, name)?)
+                });
+                all.clone().and_then(|all| if all.contains(&item.blob) { Ok(()) } else { Err(WITH_SIGN_INS.into()) })
+            }
+            (Kind::File, Some(_)) => Err(WITH_SIGN_INS.into()),
+            (Kind::File, None) => place_of(package, item, &known["items"], &open).and_then(|to| locked.put(item, &to)),
+        };
+        if result.is_ok() {
+            changed.insert(item.program.as_str());
+        }
+        results.push((&item.blob, result));
+    }
+    note_items(package, locked, &results);
+    for program in package.programs.iter().filter(|program| changed.contains(program.id.as_str()) && matches!(way(program), Way::Store(_) | Way::Wine)) {
+        set(&program.id, "ask", LOOK, true);
+    }
+}
+
 /* ---------- The work ---------- */
 
 fn go_on(id: &str) -> impl FnMut(u64) -> bool {
@@ -274,15 +433,19 @@ fn install(program: &Program, way: &Way) -> Answer<()> {
     let step = move |value: Value| tell(json!({ "id": id, "percent": value["percent"], "step": "install" }));
     match way {
         Way::Store(app) if !is_there(app) => apps::install(app, step).map(drop),
-        Way::Maker => add_from_maker(&program.id),
+        Way::Maker => {
+            let browser = browsers::find(&program.id)?;
+            add_by_keeper(&program.id, &|| browser.is_installed())
+        }
+        Way::Tool(place) => add_by_keeper(&program.id, &|| Path::new(place).exists()),
         Way::Wine => wine::setup(step).map(drop),
         _ => Ok(()),
     }
 }
 
-/// The keeper brings it from the server of its maker, checked with the key of the maker.
-fn add_from_maker(id: &str) -> Answer<()> {
-    if browsers::find(id)?.is_installed() {
+/// The keeper brings it from the server of its maker or from Debian, checked with their keys.
+fn add_by_keeper(id: &str, is_here: &dyn Fn() -> bool) -> Answer<()> {
+    if is_here() {
         return Ok(());
     }
     socket::ask(owner::KEEPER, &json!({ "ask": "add-browser", "browser": id }), |_| ())?;
@@ -295,7 +458,7 @@ fn add_from_maker(id: &str) -> Answer<()> {
         }
         return match state["error"].as_str() {
             Some(reason) => Err(reason.to_owned()),
-            None if browsers::find(id)?.is_installed() => Ok(()),
+            None if is_here() => Ok(()),
             None => Err("The program was not installed".into()),
         };
     }
@@ -474,9 +637,12 @@ fn run(package: &Package) -> Answer<()> {
             Err(reason) => set(&program.id, "waiting", reason.lines().next().unwrap_or_default(), false),
         }
     }
+    if let Some(locked) = unlocked(package).filter(|_| !STOP.load(Ordering::Relaxed)) {
+        bring_locked(package, &locked);
+    }
     if !STOP.load(Ordering::Relaxed) {
         let mut on_bytes = go_on("files");
-        let all = kept::move_all(package, unfinished(package, &read()["items"]), &mut |step| on_bytes(step["bytes"].as_u64().unwrap_or(0)))?;
+        let all = kept::move_all(package, unfinished(package, &read()), &mut |step| on_bytes(step["bytes"].as_u64().unwrap_or(0)))?;
         tell(json!({ "kept": all }));
     }
     Ok(())
@@ -488,7 +654,7 @@ pub fn start(package: Package, again: &[String]) -> Answer<Value> {
         return Err("The move is still in progress".into());
     }
     STOP.store(false, Ordering::Relaxed);
-    let begun = kept::reopen().and_then(|()| begin_with(&package)).and_then(|_| {
+    let begun = kept::reopen().and_then(|()| begin_with(&package, true)).and_then(|_| {
         change(|all| {
             for id in again {
                 let opened = all["items"][id]["opened"].take();
@@ -501,6 +667,7 @@ pub fn start(package: Package, again: &[String]) -> Answer<Value> {
         return Err(reason);
     }
     std::thread::spawn(move || {
+        kept::open_old();
         let done = run(&package);
         let is_stopped = STOP.load(Ordering::Relaxed);
         // What still waits is tried again after the next start of the desktop.
@@ -530,6 +697,7 @@ pub fn listen(mut on_news: impl FnMut(Value)) {
             if read()["running"] != true || BUSY.load(Ordering::Relaxed) {
                 return;
             }
+            kept::open_old();
             let found = super::package::find().ok().flatten().filter(|package| read()["mark"] == package.mark().as_str());
             if let Some(package) = found {
                 let _ = start(package, &[]);
@@ -566,6 +734,14 @@ mod tests {
         assert_eq!(way(&program("npp", "wine", own.clone(), json!({}))), Way::Wine);
         assert_eq!(way(&program("some", "unknown", own, json!({}))), Way::Wine);
         assert_eq!(way(&program("some2", "unknown", json!([]), json!({}))), Way::Nothing);
+        assert_eq!(way(&program("git", "linux", json!([]), json!({}))), Way::Tool("/usr/bin/git"));
+        // The Windows version is tried, and another program is only an offer beside it.
+        let folder = json!([{ "kind": "program", "from": "C:\\P", "in": "data/p/1" }]);
+        let paint = program("paint", "alternative", folder.clone(), json!({ "expect": "ask", "offer": "Pinta" }));
+        assert_eq!(way(&paint), Way::Wine);
+        assert!(matches!(outcome(&paint, &Way::Wine, false), ("ask", reason, true) if reason.ends_with("instead: Pinta")));
+        let driver = program("driver", "unknown", folder, json!({ "expect": "no", "why": "It is a driver for Windows." }));
+        assert_eq!(outcome(&driver, &way(&driver), false), ("no", "It is a driver for Windows.".into(), false));
         assert_eq!(way(&program("figma", "web", json!([]), json!({}))), Way::Web);
     }
 
@@ -633,12 +809,23 @@ mod tests {
     }
 
     #[test]
+    fn protected_items_are_named_until_they_are_in_place() {
+        let list = json!({ "version": 1, "programs": [{ "id": "git", "name": "Git", "keep": true, "data": true, "way": "linux" }] });
+        let made = Made::new("protected", &list, &[("locked/index", "x")]);
+        let package = Package::open(&made.package()).unwrap();
+        let names = |locked: Value| unfinished(&package, &json!({ "items": { "git": { "state": "ready" } }, "locked": locked })).into_iter().map(|(name, _)| name).collect::<Vec<_>>();
+        assert_eq!(names(Value::Null), ["Protected items"]);
+        assert_eq!(names(json!({ "done": [], "left": [{ "blob": "1", "from": "C:\\k", "why": "w" }] })), ["C:\\k"]);
+        assert!(names(json!({ "done": ["1"], "left": [] })).is_empty());
+    }
+
+    #[test]
     fn what_is_only_on_the_old_drive_is_named() {
         let list = json!({ "version": 1, "from": { "drive": "C" }, "programs": [
             { "id": "a", "name": "A", "keep": true, "data": true, "way": "linux", "signin": "signin/a.uosmove" }, { "id": "b", "name": "B", "keep": true, "data": true, "way": "linux" }] });
         let made = Made::new("unfinished", &list, &[("signin/a.uosmove", "x")]);
         let package = Package::open(&made.package()).unwrap();
-        let names = |items: Value| unfinished(&package, &items).into_iter().map(|(name, _)| name).collect::<Vec<_>>();
+        let names = |items: Value| unfinished(&package, &json!({ "items": items })).into_iter().map(|(name, _)| name).collect::<Vec<_>>();
         assert_eq!(names(json!({})), ["A", "B"]);
         assert_eq!(names(json!({ "a": { "state": "ask" }, "b": { "state": "working" } })), ["A", "B"]);
         assert_eq!(names(json!({ "a": { "state": "ask", "opened": true }, "b": { "state": "ready", "missing": ["C:\\x", "D:\\y"] } })), ["C:\\x"]);

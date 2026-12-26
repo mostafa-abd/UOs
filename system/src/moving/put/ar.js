@@ -4,9 +4,9 @@ export default {
   'Add your sign-ins to this browser': 'إضافة تسجيلات الدخول إلى هذا المتصفح',
   'This page adds the sign-ins from your previous browser to this one. Nothing is sent anywhere, and nothing is stored without encryption.':
     'تضيف هذه الصفحة تسجيلات الدخول من متصفحك السابق إلى هذا المتصفح. لا يُرسل شيء إلى أي مكان، ولا يُخزَّن شيء من دون تشفير.',
-  'Password for the file': 'كلمة مرور الملف',
+  'Password for the file': 'كلمة سر الملف',
   'Enter the password that you chose in the previous browser or in Windows.':
-    'أدخل كلمة المرور التي اخترتها في المتصفح السابق أو في Windows.',
+    'أدخل كلمة السر التي اخترتها في المتصفح السابق أو في Windows.',
   'Sign-ins': 'تسجيلات الدخول',
   Bookmarks: 'الإشارات المرجعية',
   History: 'سجل التصفح',
@@ -31,7 +31,7 @@ export default {
   'Pages added to the history: {count}': 'الصفحات المضافة إلى سجل التصفح: {count}',
   'Your data is being added. This may take several minutes.':
     'تجري إضافة بياناتك. قد يستغرق ذلك عدة دقائق.',
-  'This password does not open the file.': 'كلمة المرور هذه لا تفتح الملف.',
+  'This password does not open the file.': 'كلمة السر هذه لا تفتح الملف.',
   'Everything is in place': 'كل شيء في مكانه',
   'Some items could not be added': 'تعذّرت إضافة بعض العناصر',
   'This did not work. Please try again.': 'لم ينجح ذلك. يُرجى المحاولة مرة أخرى.',

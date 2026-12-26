@@ -6,6 +6,7 @@
 import { symbol } from '../art/icons.js';
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { joined } from '../core/language.js';
 import { prefs } from '../core/prefs.js';
 import { call, onSystem, system } from '../core/system.js';
 import { formatBytes } from '../data/home-files.js';
@@ -329,9 +330,8 @@ function betweenPart() {
   const [from, to] = [sources(browsers), targets(browsers)];
   const own = from.some(([id]) => id === between.from) ? between.from : from[0]?.[0];
   const possible = to.filter(([id]) => id !== own);
-  const names = byHand(browsers)
-    .map(([, name]) => name)
-    .join(', ');
+  const byItself = byHand(browsers).map(([, name]) => name);
+  const names = byItself.length ? joined(byItself) : '';
   const move = possible.length
     ? group(
         menuRow('data-things="from"', 'From', from, own),

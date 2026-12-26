@@ -1,4 +1,5 @@
 /** What "Bring Your Things" shows: programs and folders from Windows, each with its true state. */
+import { inRow } from '../core/language.js';
 
 const words = {
   waiting: 'Waiting',
@@ -85,15 +86,23 @@ export function summary(things, folders, left, later = []) {
   const count = (state) => all.filter((one) => one.state === state).length;
   const ready = count('ready');
   if (ready === all.length && !left.length) return 'Everything is in place';
+  const asks = count('ask');
   const parts = [`${ready} of ${all.length} ready`];
-  if (count('ask'))
-    parts.push(`${count('ask')} require${count('ask') === 1 ? 's' : ''} your action`);
+  if (asks) parts.push(asks === 1 ? '1 requires your action' : `${asks} require your action`);
   if (count('no')) parts.push(`${count('no')} not possible`);
   if (left.length)
-    parts.push(`${left.length} item${left.length === 1 ? '' : 's'} still on the Windows drive`);
+    parts.push(
+      left.length === 1
+        ? '1 item still on the Windows drive'
+        : `${left.length} items still on the Windows drive`,
+    );
   if (later.length)
-    parts.push(`${later.length} part${later.length === 1 ? '' : 's'} on other drives to follow`);
-  return parts.join(', ');
+    parts.push(
+      later.length === 1
+        ? '1 part on other drives to follow'
+        : `${later.length} parts on other drives to follow`,
+    );
+  return inRow(parts);
 }
 
 /** Whether there is work that a click on Start would do. */

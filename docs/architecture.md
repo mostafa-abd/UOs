@@ -504,6 +504,8 @@ The map is made of the pictures of openstreetmap.org. A page from the disk may n
 
 ### Reports of problems
 
+When the page of the desktop stops by itself, the bridge loads it again, and the programs that are open stay open. If it stops more than three times in one minute, the whole desktop starts again.
+
 When a program of the desktop stops by itself, it leaves one line in `~/.local/state/universal-os/crashes`: which program, when, and where in its code (`crash.rs`, in the bridge, Mail, Phone, the player, the lock and what lies above all windows). It opens that file at its start, so a program that gave up its rights for files can still write there. For the services of the system, systemd writes down how they end. The keeper reads that for people who manage the computer (`trouble.rs`), and in the live system the bridge reads it itself. `shell/trouble-news.js` asks soon after the start and once an hour, and names each program at most once a day.
 
 `report.rs` writes the report: the version, the model of the computer, and the last lines of that program. `clean.rs` first takes out names of people, computers and networks that this computer knows, then paths, names of files, addresses, everything in quotes, what follows a word such as "password", and long numbers. When in doubt, a word goes. The app `report` shows all of it, the person can change it, and chooses a way: the page for new issues on GitHub with the text in its address, a file, or the clipboard. Nothing is sent without that. A letter becomes a fourth way when `REPORT_MAIL` in `data/report.js` has an address.

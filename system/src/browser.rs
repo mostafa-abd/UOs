@@ -12,7 +12,7 @@ use std::process::{Child, Command};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Black, so the screen does not flash between the start-up screen and the desktop.
 const FIRST_PAGE: &str = "data:text/html,<title>Universal OS</title><body style=background:black>";
@@ -20,11 +20,18 @@ const FIRST_PAGE: &str = "data:text/html,<title>Universal OS</title><body style=
 /// is how the shell hears of a click.
 const LINK: &str = "about:srcdoc#uos-";
 const HOST: &str = include_str!("host.js");
+/// What the address of the page has while the screen is locked.
+const LOCKED: &str = "&locked=yes";
+/// A page that stops more often than this in one minute gets a new desktop.
+const STOPS: usize = 3;
 
 pub struct Browser {
     pipe: Mutex<File>,
     last: AtomicU64,
     session: Mutex<String>,
+    /// How the browser calls the page, and the script that gives the page its `host`.
+    target: Mutex<String>,
+    script: Mutex<String>,
     page: String,
     /// The last command that has to be done before the page may open.
     prepared: AtomicU64,
@@ -44,6 +51,19 @@ fn pipe() -> std::io::Result<(OwnedFd, OwnedFd)> {
 fn host_for(address: &str, saved: &Value) -> String {
     let saved = format!("JSON.parse({})", json!(saved.to_string()));
     HOST.replacen("PAGE", &json!(address).to_string(), 1).replacen("SAVED", &saved, 1)
+}
+
+/// The screen can be locked or opened after the start, and a page that is loaded again has to know.
+fn address_for(page: &str, is_locked: bool) -> String {
+    let page = page.replace(LOCKED, "");
+    if is_locked { page + LOCKED } else { page }
+}
+
+/// Whether the page may be loaded once more. `stops` are the times before.
+fn may_load_again(stops: &mut Vec<Instant>, now: Instant) -> bool {
+    stops.retain(|stop| now.duration_since(*stop) < Duration::from_secs(60));
+    stops.push(now);
+    stops.len() <= STOPS
 }
 
 impl Browser {
@@ -71,6 +91,8 @@ impl Browser {
             pipe: Mutex::new(File::from(commands_in)),
             last: AtomicU64::new(0),
             session: Mutex::new(String::new()),
+            target: Mutex::default(),
+            script: Mutex::default(),
             page,
             prepared: AtomicU64::new(0),
             waiting: Mutex::default(),
@@ -179,6 +201,7 @@ impl Browser {
     /// Reads messages until the browser ends. Calls of the page go to `on_call`.
     pub fn listen(&self, mut answers: BufReader<File>, mut on_call: impl FnMut(u64, String, Vec<Value>)) {
         let mut bytes = Vec::new();
+        let mut stops = Vec::new();
         loop {
             bytes.clear();
             match answers.read_until(0, &mut bytes) {
@@ -216,10 +239,22 @@ impl Browser {
                 // The page never leaves for another one. If it does, the desktop starts again.
                 Some("Page.frameNavigated") if params["frame"]["parentId"].is_null() => {
                     let url = params["frame"]["url"].as_str().unwrap_or_default();
-                    if !url.starts_with(&self.page) && !url.starts_with("data:") {
+                    if !url.starts_with(&address_for(&self.page, false)) && !url.starts_with("data:") {
                         eprintln!("The page of the shell tried to open another page.");
                         return;
                     }
+                }
+                // Without this, the browser would show its own page about it until somebody restarts
+                // the computer. The programs that are open stay open.
+                Some("Target.targetCrashed") if params["targetId"].as_str() == Some(&self.target.lock().unwrap()) => {
+                    eprintln!("The page of the desktop stopped by itself ({}).", params["status"].as_str().unwrap_or_default());
+                    if !may_load_again(&mut stops, Instant::now()) {
+                        return;
+                    }
+                    self.allow(false, false);
+                    let old = std::mem::take(&mut *self.script.lock().unwrap());
+                    self.send("Page.removeScriptToEvaluateOnNewDocument", json!({ "identifier": old }));
+                    self.give_host();
                 }
                 // The page itself opens only now. Brave does not keep the order: on a slow
                 // computer the page would be there before its host, and show samples.
@@ -228,7 +263,9 @@ impl Browser {
                         eprintln!("The page cannot be connected: {}", message["error"]);
                         return;
                     }
-                    self.send("Page.navigate", json!({ "url": self.page }));
+                    *self.script.lock().unwrap() = message["result"]["identifier"].as_str().unwrap_or_default().to_owned();
+                    let is_locked = if stops.is_empty() { self.page.contains(LOCKED) } else { crate::owner::is_locked() };
+                    self.send("Page.navigate", json!({ "url": address_for(&self.page, is_locked) }));
                 }
                 None if !message["error"].is_null() => eprintln!("Brave: {}", message["error"]),
                 _ => {}
@@ -251,7 +288,7 @@ impl Browser {
             }
             *session = params["sessionId"].as_str().unwrap_or_default().to_owned();
         }
-        let address = self.page.split('?').next().unwrap_or_default();
+        *self.target.lock().unwrap() = params["targetInfo"]["targetId"].as_str().unwrap_or_default().to_owned();
         self.send("Page.enable", json!({}));
         self.send("Target.setAutoAttach", json!({ "autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true }));
         // Without this, the page gets the binding too late and its calls are not reported.
@@ -260,6 +297,12 @@ impl Browser {
         // No white while the page loads.
         let black = json!({ "color": { "r": 0, "g": 0, "b": 0, "a": 1 } });
         self.send("Emulation.setDefaultBackgroundColorOverride", black);
+        self.give_host();
+    }
+
+    /// The page is opened when the browser says that this is done.
+    fn give_host(&self) {
+        let address = self.page.split('?').next().unwrap_or_default();
         let last = self.send(
             "Page.addScriptToEvaluateOnNewDocument",
             json!({ "source": host_for(address, &crate::saved::read()) }),
@@ -271,6 +314,23 @@ impl Browser {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_that_is_loaded_again_knows_the_lock() {
+        let page = "file:///a.html?graphics=software";
+        assert_eq!(address_for(page, true), format!("{page}&locked=yes"));
+        assert_eq!(address_for(&format!("{page}&locked=yes"), false), page);
+        assert_eq!(address_for(&format!("{page}&locked=yes"), true), format!("{page}&locked=yes"));
+    }
+
+    #[test]
+    fn a_page_that_stops_all_the_time_gets_a_new_desktop() {
+        let (mut stops, begin) = (Vec::new(), Instant::now());
+        let at = |seconds| begin + Duration::from_secs(seconds);
+        assert!([0, 5, 10].into_iter().all(|second| may_load_again(&mut stops, at(second))));
+        assert!(!may_load_again(&mut stops, at(20)));
+        assert!(may_load_again(&mut stops, at(200)));
+    }
 
     #[test]
     fn the_page_gets_what_was_saved_as_it_is() {

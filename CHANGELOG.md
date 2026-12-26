@@ -110,6 +110,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - One panel for fonts in Notes, Sticky Notes and the Text Editor. The menu **Services** does something with marked text or files: search, look up, translate, note, mail, speak, count, compress.
 - **Installing.** Join a Wi-Fi network while installing, and the new system keeps it. Updates and drivers can come before the first start. A check says whether the computer fits, also as a small tool for Windows.
 - **The next Debian.** The system can move to the next big version of Debian by itself when it is ready, and goes back if something fails.
+- When the page of the desktop stops by itself, it comes back within seconds, and the programs that are open stay open.
 - **Reports of problems.** When the desktop had a problem, you can make a report. It is shown whole before you send it, and nothing is sent by itself.
 - Software Update has a page of its own: what is new, the history, a pause, and the way back to the version before. Every release has to pass a test that fills a virtual computer like a person would, updates it, cuts its power in the middle, and looks for everything again.
 

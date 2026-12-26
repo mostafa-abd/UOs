@@ -42,9 +42,6 @@ impl What {
         }
     }
 
-    pub fn end(self) -> &'static str {
-        if self == What::Calendar { "ics" } else { "vcf" }
-    }
 }
 
 const SPACES: &str = r#"xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:r="urn:ietf:params:xml:ns:carddav" xmlns:s="http://calendarserver.org/ns/" xmlns:i="http://apple.com/ns/ical/""#;

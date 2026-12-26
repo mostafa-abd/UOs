@@ -650,7 +650,7 @@ fn users(device: u64) -> Vec<String> {
             let name = fs::read_to_string(folder.join("comm")).unwrap_or_default();
             let name = match name.trim() {
                 "brave" => "Brave",
-                "foot" | "bash" => "Terminal",
+                "terminal" | "foot" | "bash" => "Terminal",
                 // The bridge itself, which is copying.
                 "bridge" | "universal-os-br" | "cp" => "Files",
                 "" => continue,

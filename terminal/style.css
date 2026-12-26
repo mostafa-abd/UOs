@@ -1,0 +1,64 @@
+/* The tabs look like those of the other apps: a sunken track, and a light capsule in front. */
+window.background {
+  background-color: #1e1e22;
+  color: #e8e8ea;
+}
+vte-terminal {
+  padding: 8px 10px;
+}
+notebook > header {
+  background: #1e1e22;
+  border: none;
+  box-shadow: none;
+  padding: 4px 10px;
+}
+notebook > header > tabs {
+  margin: 0;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.09);
+  border-radius: 14px;
+}
+notebook > header > tabs > tab {
+  min-height: 24px;
+  margin: 2px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 90%;
+}
+notebook > header > tabs > tab:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+notebook > header > tabs > tab:checked {
+  background: #68686e;
+  color: #fff;
+}
+notebook > header button {
+  min-width: 18px;
+  min-height: 18px;
+  padding: 1px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+}
+notebook > header tab button {
+  opacity: 0;
+}
+notebook > header tab:hover button {
+  opacity: 1;
+}
+notebook > header button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+notebook > header > button {
+  min-width: 24px;
+  min-height: 24px;
+  margin: 0 6px;
+  border-radius: 14px;
+  background: #3a3a3d;
+}

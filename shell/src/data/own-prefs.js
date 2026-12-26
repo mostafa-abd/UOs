@@ -21,4 +21,5 @@ export const ownPrefs = {
   ...{ playlists: 'music', songMarks: 'music', musicShuffle: 'music', musicRepeat: 'music' },
   automations: 'automations',
   ...{ stickies: 'stickies', noteFolders: 'notes' },
+  terminalLook: 'terminal',
 };

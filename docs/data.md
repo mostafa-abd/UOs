@@ -49,7 +49,7 @@ Each part has a number that goes up with every change. At the start, the higher 
 | Displays, color profile                                                         | `~/.config/universal-os/displays.json`, `display.icc`                                            |
 | Mail accounts with their passwords, readable only for the user                  | `~/.config/universal-os/mail/accounts.json`                                                      |
 | Internet accounts: what each is used for, and their passwords or keys           | `~/.config/universal-os/accounts/accounts.json`, readable only for the user                      |
-| Calendars and contacts of accounts, with changes that were not sent yet         | `~/.local/share/universal-os/sync/`, readable only for the user                                  |
+| Calendars, contacts and notes of accounts, with changes that were not sent yet  | `~/.local/share/universal-os/sync/`, readable only for the user                                  |
 | Phones that were connected, and the key of this computer                        | `~/.config/universal-os/phone/`                                                                  |
 | Picture and message of the lock screen                                          | `~/.config/universal-os/lock-picture`, `lock-note`                                               |
 | Servers that were saved in Files, and their passwords                           | `~/.config/universal-os/servers/`, readable only for the user and never shown in Files           |
@@ -73,6 +73,7 @@ Each part has a number that goes up with every change. At the start, the higher 
 | Which AppImages somebody agreed to start, by their SHA-256                      | `~/.local/share/universal-os/programs.json`                                                      |
 | The home folder that such a program sees when it has a limit                    | `~/.local/share/universal-os/app-homes/`                                                         |
 | Default apps                                                                    | `~/.config/mimeapps.list`, `~/.config/xdg-terminals.list`                                        |
+| Terminal: its settings, and the folders of its tabs                             | `~/.config/universal-os/terminal.json`, `~/.local/share/universal-os/terminal-tabs.json`         |
 | Letters                                                                         | `~/.config/fontconfig/conf.d/90-universal-os.conf`                                               |
 | Folders with a password: how long they stay open, and work that was interrupted | `~/.config/universal-os/locked-folders.json`, `~/.local/share/universal-os/locked-folders/`      |
 | The password for apps, only as a sealed secret                                  | `~/.config/universal-os/app-lock.json`, and a second copy in `~/.local/share/universal-os/`      |

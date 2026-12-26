@@ -377,14 +377,65 @@ def notes(machine):
     ''')
     found = machine.page(f'''
       const sent = await call('notes.export', 'Documents', 'Out', {{ files: [{{ name: 'a.md', text: 'One' }}, {{ name: 'a.md', text: 'Two' }}] }});
-      return {{ sent, text: one('.window[data-window="notes"]').innerText }};
+      const there = await call('online.notes', {{}});
+      return {{ sent, there, text: one('.window[data-window="notes"]').innerText }};
     ''')
     check('a text becomes a note', 'Milk and bread' in found['text'], found['text'][:300])
     check('notes are written as files', len(machine.run(f"find {HOME}/Documents -name '*.md'").split()) >= 2, machine.run(f'find {HOME}/Documents'))
+    check('notes go nowhere without an account', found['there'] is None, found['there'])
     machine.page("act('font:open', 'notes'); await wait(1200)")
     machine.shot('font-panel')
     check('the panel of fonts has fonts', machine.page("return document.body.innerText.includes('DejaVu') || all('[data-action^=\"font:\"]').length > 5"))
     machine.close_all()
+
+
+def tabs(machine):
+    found = machine.page('''
+      const names = (app) => all(`.window[data-window="${app}"] .tab b`).map((tab) => tab.textContent);
+      const press = (node) => node.dispatchEvent(new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }));
+      act('window:open', 'notes');
+      await wait(800);
+      act('notes:new-with', 'First\\nin one tab');
+      await wait(800);
+      act('notes:new-with', 'Second\\nin another');
+      await wait(800);
+      press(all('.note-row').find((row) => row.innerText.includes('First')));
+      await wait(800);
+      const notes = names('notes');
+      act('tabs:step', '-1');
+      await wait(600);
+      const text = one('#note-text').innerText;
+      act('window:open', 'photos');
+      await wait(1000);
+      press(one('.photos .sidebar [data-value="favorites"]'));
+      await wait(800);
+      return { notes, text, photos: names('photos') };
+    ''')
+    machine.shot('tabs')
+    check('a middle click opens a note in a new tab', found['notes'] == ['Second', 'First'], found)
+    check('each tab has its own note', 'in another' in found['text'], found)
+    check('Photos has tabs', len(found['photos']) == 2, found)
+    machine.close_all()
+
+
+def terminal(machine):
+    program = '/usr/libexec/universal-os/terminal'
+    shells = lambda: int(machine.run('pgrep -c -P "$(pgrep -f universal-os/terminal | head -1)" || true').strip() or 0)
+    machine.python(saver.START, program)
+    time.sleep(5)
+    machine.keys('ctrl', 'shift', 't')
+    time.sleep(2)
+    check('each tab of the terminal has a shell', shells() == 2, shells())
+    machine.types('sleep 300\n')
+    time.sleep(1)
+    machine.keys('ctrl', 'shift', 'w')
+    time.sleep(1.5)
+    machine.shot('terminal')
+    check('a tab with something running asks before it closes', shells() == 2, shells())
+    machine.keys('esc')
+    time.sleep(0.5)
+    machine.run('pkill -f universal-os/terminal || true')
+    time.sleep(1)
 
 
 def drawing(machine):
@@ -590,7 +641,7 @@ def words(machine):
     check('Backspace brings the word back', text.rstrip().endswith('teh'), text)
     machine.close_all()
     # A terminal has to get what is typed, also when it is wrong.
-    machine.python(saver.START, 'foot', 'sh', '-c', f'read line; echo "$line" > {HOME}/typed')
+    machine.python(saver.START, saver.TERMINAL, '--', 'sh', '-c', f'read line; echo "$line" > {HOME}/typed')
     time.sleep(6)
     machine.shot('terminal')
     machine.types('teh recieve \n')
@@ -849,7 +900,7 @@ def arabic(machine):
         machine.page(f"act('window:close', '{name}')")
 
 
-PARTS = [every_page, every_app, files, tags, share, disk_image, notes, drawing, music, automations, words, spelling, sound_check, emoji, right_click, services, airplane, activity, reach, chats, files_of_apps, unknown_programs, arabic, locked, reports]
+PARTS = [every_page, every_app, files, tags, share, disk_image, notes, tabs, terminal, drawing, music, automations, words, spelling, sound_check, emoji, right_click, services, airplane, activity, reach, chats, files_of_apps, unknown_programs, arabic, locked, reports]
 
 
 def main():

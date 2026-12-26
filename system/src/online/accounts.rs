@@ -51,7 +51,9 @@ pub struct Account {
     pub mail: Option<(Server, Server)>,
     pub calendar: Option<Place>,
     pub contacts: Option<Place>,
-    /// What is switched on: "mail", "calendar", "contacts".
+    /// How notes go through it, "mail" or "cloud" (notes.rs), once that was chosen.
+    pub notes: Option<String>,
+    /// What is switched on: "mail", "calendar", "contacts", "notes".
     pub uses: Vec<String>,
     /// What was read, with everything that another version wrote.
     more: Value,
@@ -96,7 +98,8 @@ impl Account {
             mail,
             calendar: place_of(&value["calendar"])?,
             contacts: place_of(&value["contacts"])?,
-            uses: ["mail", "calendar", "contacts"].into_iter().filter(|use_| uses.clone().any(|own| own == *use_)).map(str::to_owned).collect(),
+            notes: ["mail", "cloud"].into_iter().find(|way| value["notes"] == **way).map(str::to_owned),
+            uses: ["mail", "calendar", "contacts", "notes"].into_iter().filter(|use_| uses.clone().any(|own| own == *use_)).map(str::to_owned).collect(),
             more: value.clone(),
         })
     }
@@ -117,6 +120,7 @@ impl Account {
         match what {
             "mail" => self.mail.is_some(),
             "calendar" => self.calendar.is_some(),
+            "notes" => self.notes.is_some(),
             _ => self.contacts.is_some(),
         }
     }
@@ -134,6 +138,7 @@ impl Account {
         let can: Vec<&str> = ["mail", "calendar", "contacts"].into_iter().filter(|what| self.can(what)).collect();
         json!({
             "id": self.id, "kind": self.kind, "name": self.name, "address": self.address, "user": self.user, "uses": self.uses, "can": can,
+            "ways": super::notes::ways(self), "notes": self.notes.as_ref().filter(|_| self.is_on("notes")),
             "website": matches!(self.secret, Secret::Website { .. }),
             "imap": self.mail.as_ref().map(|(imap, _)| imap.show()), "smtp": self.mail.as_ref().map(|(_, smtp)| smtp.show()),
             "server": server(&self.calendar).or_else(|| server(&self.contacts)),
@@ -150,7 +155,7 @@ impl Account {
         let own = json!({
             "id": self.id, "kind": self.kind, "name": self.name, "address": self.address, "user": self.user, "uses": self.uses,
             "imap": self.mail.as_ref().map(|(imap, _)| imap.show()), "smtp": self.mail.as_ref().map(|(_, smtp)| smtp.show()),
-            "calendar": place(&self.calendar), "contacts": place(&self.contacts),
+            "calendar": place(&self.calendar), "contacts": place(&self.contacts), "notes": self.notes,
         });
         for (key, part) in own.as_object().into_iter().flatten() {
             value[key] = part.clone();
@@ -186,6 +191,7 @@ impl Account {
             mail: Some((account.imap.clone(), account.smtp.clone())),
             calendar: None,
             contacts: None,
+            notes: None,
             uses: vec!["mail".into()],
             more: Value::Null,
         }

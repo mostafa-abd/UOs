@@ -1,3 +1,26 @@
+/* A narrow window with three columns keeps most of its room for the last one. */
+.window.three-columns {
+  container: columns / inline-size;
+}
+@container columns (width < 820px) {
+  .three-columns .sidebar {
+    width: 150px;
+  }
+  .three-columns .middle {
+    width: 210px;
+  }
+}
+@container columns (width < 600px) {
+  .three-columns .sidebar {
+    width: 118px;
+  }
+  .three-columns .middle {
+    width: 150px;
+  }
+  .three-columns .bar {
+    padding: 0 6px;
+  }
+}
 @media (max-width: 1180px), (max-height: 560px) {
   .window-active:not(.desktop-shown) #widgets {
     opacity: 0.55;

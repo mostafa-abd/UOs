@@ -321,6 +321,40 @@ async function use(id, what) {
   tellAccounts(what === 'mail' && !isOn ? account.address : null);
 }
 
+/** Where the notes go, in words that nobody has to know a protocol for. */
+const noteWays = {
+  mail: (address) =>
+    `Your notes are copied to the folder “Notes” of ${address}. An iPhone, iPad or Mac shows them there when Notes is switched on for this mail account.`,
+  cloud: (address) =>
+    `Your notes are copied to the app Notes of ${address}. The app “Nextcloud Notes” shows them on phones.`,
+};
+
+/** Notes go through one account at most, so the switch of another one goes off. */
+async function askNotes(id, way) {
+  const account = await accountWith(id);
+  if (account.notes === way) return useNotes('', '');
+  const address = `<span dir="ltr">${esc((way === 'cloud' && account.server) || account.address || id)}</span>`;
+  openLayer(
+    `<div class="dialog mail-dialog glass thick" role="dialog" aria-label="Notes on other devices"><h2>Notes on your other devices?</h2><p>${noteWays[way](address)}</p><p>Changes go both ways. Locked notes, pictures and folders stay only on this computer.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('accounts:use-notes', `${way} ${id}`)}>Turn On</button></div></div>`,
+    { dim: true },
+  );
+}
+
+async function useNotes(id, way) {
+  const change = (sure = false) => ask('use-notes', { account: id, way, sure });
+  try {
+    await change();
+  } catch (error) {
+    if (isUnsent(error))
+      return askUnsent(async () => {
+        await change(true);
+        tellAccounts();
+      });
+    notify('settings', 'This was not changed', error.message);
+  }
+  tellAccounts();
+}
+
 let lose = () => {};
 function askUnsent(go) {
   lose = go;
@@ -395,7 +429,7 @@ async function remove(id, keeps) {
 
 /* ---------- News ---------- */
 
-const apps = { calendar: 'calendar', contacts: 'contacts' };
+const apps = { calendar: 'calendar', contacts: 'contacts', notes: 'notes' };
 
 function onNews({ signed, conflict, title, deleted }) {
   if (signed) signedIn(signed);
@@ -429,6 +463,15 @@ export function initOnlineAccounts() {
     'accounts:use': (value) => {
       const [what, ...id] = value.split(' ');
       use(id.join(' '), what).catch(fail);
+    },
+    'accounts:notes': (value) => {
+      const [way, ...id] = value.split(' ');
+      askNotes(id.join(' '), way).catch(fail);
+    },
+    'accounts:use-notes': (value) => {
+      closeLayer();
+      const [way, ...id] = value.split(' ');
+      useNotes(id.join(' '), way);
     },
     'accounts:lose': () => {
       closeLayer();

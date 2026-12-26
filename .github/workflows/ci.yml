@@ -37,6 +37,15 @@ jobs:
       - run: sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
       - run: cargo test --locked --manifest-path system/Cargo.toml
 
+  terminal:
+    runs-on: ubuntu-latest
+    container: debian:13
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 > /dev/null
+      - run: python3 -m unittest discover -s terminal/tests -t .
+
   # The player is made of scripts for mpv. The system has the mpv of Debian 13.
   player:
     runs-on: ubuntu-latest

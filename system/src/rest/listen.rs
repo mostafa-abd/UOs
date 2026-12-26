@@ -143,6 +143,10 @@ impl Starts {
             let programs: BTreeSet<PathBuf> = groups.iter().flat_map(|path| cgroup::numbers(path)).filter_map(|number| fs::read_link(format!("/proc/{number}/exe")).ok()).collect();
             // The shell in a terminal is opened by many others.
             wanted.extend(programs.into_iter().filter(|program| crate::apps::is_of(app, program, "")).map(|program| (program, app.clone())));
+            // It runs as Python, which many others open.
+            if app == "terminal" {
+                wanted.insert(crate::terminal::PROGRAM.into(), app.clone());
+            }
         }
         let mut programs = self.programs.lock().unwrap();
         programs.retain(|number, (path, _)| {

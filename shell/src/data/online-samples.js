@@ -14,6 +14,8 @@ let accounts = [
     user: 'demo',
     uses: ['mail', 'calendar', 'contacts'],
     can: ['mail', 'calendar', 'contacts'],
+    ways: ['mail', 'cloud'],
+    notes: null,
     website: false,
     server: 'cloud.example.org',
     places: { calendar: 'https://cloud.example.org/', contacts: 'https://cloud.example.org/' },
@@ -65,6 +67,9 @@ let books = [
     ],
   },
 ];
+
+/** What an account has in its notes, once that was switched on. */
+let notes = null;
 
 const find = (id) => accounts.find((one) => one.id === id);
 const bookOf = ({ account, book }) =>
@@ -127,6 +132,29 @@ const answers = {
   sync({ account }) {
     find(account).last = Math.floor(Date.now() / 1000);
     setTimeout(() => tell({ busy: false, account, problem: null }), 400);
+  },
+  notes: () => notes,
+  'use-notes'({ account, way }) {
+    for (const one of accounts) {
+      one.notes = one.id === account ? way : null;
+      one.uses = [...one.uses.filter((use) => use !== 'notes'), ...(one.notes ? ['notes'] : [])];
+    }
+    const changed = Math.floor(Date.now() / 1000) - 3600;
+    const text = 'Bread<div>☐ Milk</div><div>☑ Apples</div>';
+    const items = [{ uid: 'demo', mark: '1', text, changed, made: changed }];
+    notes = account && {
+      ...{ account, way, address: account, book: `${Date.now()}`, whole: true },
+      items:
+        way === 'mail' ? items : [{ ...items[0], text: 'Bread\n\n- [ ] Milk\n- [x] Apples\n' }],
+    };
+    setTimeout(() => tell({ changed: 'notes', account }));
+  },
+  'put-note'({ uid, title, text, changed, made }) {
+    const item = { uid, title, text, changed, made, mark: `${++last}` };
+    notes.items = [...notes.items.filter((one) => one.uid !== uid), item];
+  },
+  'delete-note'({ uid }) {
+    notes.items = notes.items.filter((one) => one.uid !== uid);
   },
   leave: () => null,
 };

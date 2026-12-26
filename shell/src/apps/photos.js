@@ -1,15 +1,20 @@
-import { registerActions } from '../core/actions.js';
+import { registerActions, runAction } from '../core/actions.js';
 import { on } from '../core/dom.js';
 import { setPref } from '../core/prefs.js';
 import { system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { thumbnail, wallpapers } from '../art/wallpapers.js';
 import { item } from '../shell/menu.js';
+import { addContextMenu } from '../shell/context-menu.js';
+import { newTab, onMiddleClick, useTabs } from '../shell/tabs.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
 import { homePhotos } from './home-photos.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
-const state = { open: null, favorites: [], section: 'library' };
+const APP = 'photos';
+const fresh = (values) => ({ open: null, section: 'library', ...values });
+const state = fresh();
+let favorites = [];
 const all = Object.keys(wallpapers).flatMap((id) => [
   { id, dark: false },
   { id, dark: true },
@@ -46,7 +51,7 @@ function render() {
             value: state.open,
             label: 'Favorite',
             icon: 'star',
-            pressed: state.favorites.includes(state.open),
+            pressed: favorites.includes(state.open),
           },
         ]) +
         `<button class="text-button" ${on('photos:wallpaper', photo.id)}>Set as Wallpaper</button>`,
@@ -54,7 +59,7 @@ function render() {
     };
   }
   const shown = all.filter(
-    (photo) => state.section === 'library' || state.favorites.includes(keyOf(photo)),
+    (photo) => state.section === 'library' || favorites.includes(keyOf(photo)),
   );
   return {
     className: 'photos',
@@ -68,10 +73,11 @@ function render() {
 }
 
 const menus = () => ({
+  File: item('New Tab', 'tabs:new', APP, { keys: '⌘T' }),
   beforeView: {
     Image:
       item(
-        state.favorites.includes(state.open) ? 'Remove from Favorites' : 'Add to Favorites',
+        favorites.includes(state.open) ? 'Remove from Favorites' : 'Add to Favorites',
         'photos:favorite',
         state.open ?? '',
         { icon: 'star', disabled: !state.open },
@@ -91,19 +97,32 @@ const samples = {
     openWindow('photos');
     renderWindow('photos');
   },
+  'photos:show-tab': (key) => newTab(APP, fresh({ section: state.section, open: key })),
+  'photos:section-tab': (id) => newTab(APP, fresh({ section: id })),
   'photos:section': (id) => {
     Object.assign(state, { section: id, open: null });
     renderWindow('photos');
   },
   'photos:favorite': (key) => {
-    const { favorites } = state;
-    state.favorites = favorites.includes(key)
-      ? favorites.filter((k) => k !== key)
-      : [...favorites, key];
+    favorites = favorites.includes(key) ? favorites.filter((k) => k !== key) : [...favorites, key];
     renderWindow('photos');
   },
   'photos:wallpaper': (id) => setPref('wallpaper', id),
 };
+
+function initSamples() {
+  registerActions(samples);
+  const nameOf = ({ open, section }) =>
+    open ? wallpapers[fromKey(open).id].name : section === 'library' ? 'Library' : 'Favorites';
+  useTabs(APP, { state, fresh, title: nameOf });
+  for (const [selector, action] of [
+    ['.photos .photo-grid button', 'photos:show-tab'],
+    ['.photos .sidebar [data-action="photos:section"]', 'photos:section-tab'],
+  ]) {
+    addContextMenu(selector, ({ dataset }) => item('Open in New Tab', action, dataset.value));
+    onMiddleClick(selector, ({ dataset }) => runAction(action, dataset.value));
+  }
+}
 
 /** On Universal OS itself, Photos shows the pictures of the user. */
 const real = system && homePhotos();
@@ -111,5 +130,5 @@ const real = system && homePhotos();
 export const photos = {
   render: real ? real.render : render,
   menus: real ? real.menus : menus,
-  init: () => registerActions(real ? real.actions : samples),
+  init: () => (real ? registerActions(real.actions) : initSamples()),
 };

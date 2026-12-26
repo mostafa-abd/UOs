@@ -211,6 +211,10 @@ impl Windows {
             "terminal-copy" => (&["ctrl", "shift"], "c"),
             "terminal-paste" => (&["ctrl", "shift"], "v"),
             "terminal-find" => (&["ctrl", "shift"], "r"),
+            "terminal-new-tab" => (&["ctrl", "shift"], "t"),
+            "terminal-close-tab" => (&["ctrl", "shift"], "w"),
+            "terminal-next-tab" => (&["ctrl"], "Page_Down"),
+            "terminal-last-tab" => (&["ctrl"], "Page_Up"),
             "terminal-new-window" => (&["ctrl", "shift"], "n"),
             _ => return Err("Unknown request".into()),
         };

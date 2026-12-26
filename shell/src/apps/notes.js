@@ -1,5 +1,5 @@
 /** Notes: folders, search, lists to tick off, pictures, and a place for what was deleted. */
-import { registerActions } from '../core/actions.js';
+import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { picturesIn, plainLines } from '../core/note-text.js';
 import { prefs, setPref } from '../core/prefs.js';
@@ -27,6 +27,7 @@ import { addContextMenu, showContextMenu } from '../shell/context-menu.js';
 import { useFontPanel } from '../shell/font-panel.js';
 import { item, line, submenu } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
+import { newTab, onMiddleClick, tabStates, useTabs } from '../shell/tabs.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
 import {
   closedView,
@@ -52,23 +53,27 @@ import {
   saveNow,
   showNote,
   startSheet,
+  stillNote,
 } from './note-editor.js';
 import { exportMenu, exportNotes, importNotes } from './note-files.js';
+import { goneForEver, initNoteSync } from './note-sync.js';
 import { printText } from './print-dialog.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
 const APP = 'notes';
 const PICTURES = /\.(jpe?g|png|webp|gif|avif|bmp|svg)$/i;
-const state = { place: 'all', selected: null, query: '' };
+/** What a tab shows. */
+const fresh = (values) => ({ place: 'all', selected: null, query: '', ...values });
+const state = fresh();
 
 const draw = () => renderWindow(APP);
 const folders = () => prefs.noteFolders;
 const find = (id) => prefs.notes.find((note) => note.id === Number(id));
 const folderName = (id) => folders().find((folder) => folder.id === id)?.name ?? 'Notes';
-const placeTitle = () =>
-  state.query
+const placeTitle = ({ place, query } = state) =>
+  query
     ? 'Search'
-    : ({ all: 'All Notes', deleted: 'Recently Deleted' }[state.place] ?? folderName(state.place));
+    : ({ all: 'All Notes', deleted: 'Recently Deleted' }[place] ?? folderName(place));
 const shown = () =>
   state.query
     ? findNotes(notesIn(prefs.notes, 'all', folders()), state.query)
@@ -157,6 +162,11 @@ function render() {
       : note
         ? `<div class="note-sheet"><p class="note-date">${isGone ? `Deleted ${longDate(note.deleted)}. It is kept for ${KEPT_DAYS} days.` : longDate(note.changed)}</p><div class="note-page"></div></div>`
         : '<p class="empty">No note selected</p>',
+    still:
+      note && !closed
+        ? () =>
+            `<div class="note-sheet"><p class="note-date">${longDate(note.deleted ?? note.changed)}</p>${stillNote(readable(note))}</div>`
+        : undefined,
     ready: (element) =>
       note && !closed && showNote($('.note-page', element), readable(note), isGone),
   };
@@ -185,7 +195,7 @@ const formatMenu = () => {
     item('Move Right', 'notes:format', 'indent') +
     item('Move Left', 'notes:format', 'outdent') +
     line +
-    item('Fonts…', 'font:open', APP, { keys: '⌘T', icon: 'letters' })
+    item('Fonts…', 'font:open', APP, { icon: 'letters' })
   );
 };
 
@@ -200,6 +210,8 @@ const moveMenu = (note) =>
       )
       .join(''),
   );
+
+const tabRow = (action, value) => item('Open in New Tab', action, value);
 
 const deletedMenu = (note) =>
   item('Recover', 'notes:recover', note.id) +
@@ -225,6 +237,7 @@ function menus() {
     File:
       item('New Note', 'notes:new', '', { keys: '⌘N', icon: 'compose' }) +
       item('New Folder…', 'notes:folder-new', '', { keys: '⇧⌘N', icon: 'newFolder' }) +
+      item('New Tab', 'tabs:new', APP, { keys: '⌘T' }) +
       (note ? line + noteMenu(note, { keys: '⌘⌫' }) : '') +
       line +
       item('Import…', 'notes:import') +
@@ -233,7 +246,9 @@ function menus() {
         keys: '⌘P',
         icon: 'printer',
         disabled: !note || isClosed(note),
-      }),
+      }) +
+      line +
+      item('Notes on Other Devices…', 'settings:open', 'accounts'),
     Edit:
       item('Add a Picture…', 'notes:picture', '', {
         icon: 'pictures',
@@ -248,11 +263,19 @@ function menus() {
 /** Everything on the sheet is saved, and a note that nobody wrote anything in is not kept. */
 function leave() {
   saveNow();
-  const kept = prefs.notes.filter((note) => note.id === state.selected || !isEmpty(note));
+  // An empty note that waits in another tab is still wanted.
+  const waiting = tabStates(APP)
+    .filter((tab) => tab.state !== state)
+    .map((tab) => tab.state.selected);
+  const kept = prefs.notes.filter(
+    (note) => note.id === state.selected || waiting.includes(note.id) || !isEmpty(note),
+  );
   const now = find(state.selected);
-  const isLeft = now && !now.deleted && isEmpty(now);
-  if (isLeft || kept.length < prefs.notes.length)
-    setPref('notes', isLeft ? kept.filter((note) => note !== now) : kept);
+  const isLeft = now && !now.deleted && isEmpty(now) && !waiting.includes(now.id);
+  if (!isLeft && kept.length === prefs.notes.length) return;
+  const stay = isLeft ? kept.filter((note) => note !== now) : kept;
+  goneForEver(prefs.notes.filter((note) => !stay.includes(note)));
+  setPref('notes', stay);
 }
 
 function open(id) {
@@ -266,6 +289,10 @@ function open(id) {
   }
   $('.app-door input', $('[data-window="notes"]'))?.focus();
 }
+
+/** Another tab, with a note of the list that is shown now or with a whole place. */
+const inTab = (values) => newTab(APP, { place: state.place, ...values });
+const placeOf = (value) => (['all', 'deleted'].includes(value) ? value : Number(value));
 
 function add(note = {}) {
   leave();
@@ -315,6 +342,7 @@ async function remove(id = state.selected) {
   if (!note || isClosed(note)) return;
   if (!note.deleted) {
     if (isEmpty(note)) {
+      goneForEver([note]);
       setPref(
         'notes',
         prefs.notes.filter((one) => one !== note),
@@ -334,6 +362,7 @@ async function remove(id = state.selected) {
     APP,
   );
   if (!answer) return;
+  goneForEver([note]);
   setPref(
     'notes',
     prefs.notes.filter((one) => one.id !== note.id),
@@ -413,6 +442,20 @@ export const notes = {
       setPref('notes', kept);
       forget(gone);
     }
+    useTabs(APP, {
+      state,
+      fresh: () => fresh({ place: state.place === 'deleted' ? 'all' : state.place }),
+      title(tab) {
+        const note = find(tab.selected);
+        return note ? titleOf(note) : placeTitle(tab);
+      },
+      leaves: saveNow,
+      keeps: ({ place, selected }) => ({ place, note: selected }),
+      takes: ({ place, note }) => ({
+        place: ['all', 'deleted'].includes(place) || Number.isInteger(place) ? place : 'all',
+        selected: find(note)?.id ?? null,
+      }),
+    });
     startSheet((id, text) =>
       find(id)?.locked ? write(id, text) : change(id, { text, format: 1, changed: Date.now() }),
     );
@@ -431,11 +474,12 @@ export const notes = {
     registerActions({
       'notes:place'(value) {
         leave();
-        const place = ['all', 'deleted'].includes(value) ? value : Number(value);
-        Object.assign(state, { place, query: '', selected: null });
+        Object.assign(state, fresh({ place: placeOf(value) }));
         draw();
       },
       'notes:open': open,
+      'notes:open-tab': (id) => inTab({ selected: Number(id) }),
+      'notes:place-tab': (value) => inTab({ place: placeOf(value) }),
       'notes:new': () => add(),
       'notes:with-files': (list) => addFiles(JSON.parse(list)),
       /** Pictures go into the note that is open, and a text becomes a note. */
@@ -530,12 +574,19 @@ export const notes = {
     addContextMenu('.notes .note-row', ({ dataset }) => {
       saveNow();
       const note = find(dataset.id);
-      return note && noteMenu(note);
+      return note && tabRow('notes:open-tab', note.id) + line + noteMenu(note);
     });
+    onMiddleClick('.notes .note-row', ({ dataset }) => runAction('notes:open-tab', dataset.id));
+    onMiddleClick('.notes .sidebar [data-action="notes:place"]', ({ dataset }) =>
+      runAction('notes:place-tab', dataset.value),
+    );
     addContextMenu('.notes .sidebar [data-action="notes:place"]', ({ dataset }) => {
       const id = Number(dataset.value);
-      if (!id) return null;
+      const first = tabRow('notes:place-tab', dataset.value);
+      if (!id) return first;
       return (
+        first +
+        line +
         item('Rename…', 'notes:folder-name', id, { icon: 'pen' }) +
         exportMenu('notes:export-folder', id) +
         line +
@@ -553,5 +604,6 @@ export const notes = {
       draw();
     });
     initNoteLocks();
+    initNoteSync();
   },
 };

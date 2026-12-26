@@ -47,9 +47,9 @@ test('every standard shortcut can be pressed, and has its keys for itself', () =
       assert.ok(held || known.has(parts.key), `${id} ${one}`);
       if (above && keys.includes(one)) assert.equal(whyNot(one, findShortcut(id)), '', one);
       const others = ownersOf(one, id).filter((owner) => owner.id);
-      // Closing is one shortcut in windows with tabs and another one in the rest. The calendar and
-      // Notes have no tabs, so ⌘T is free there.
-      if (!/^close-|^new-tab$|^calendar-today$|^notes-fonts$/.test(id))
+      // Closing is one shortcut in windows with tabs and another one in the rest. The calendar
+      // has no tabs, so ⌘T is free there.
+      if (!/^close-|^new-tab$|^calendar-today$/.test(id))
         assert.deepEqual(others, [], `${id} ${one}`);
     }
 });

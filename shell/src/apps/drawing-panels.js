@@ -120,13 +120,14 @@ function optionsOf(tool) {
   if (tool === 'pick') return '';
   const parts = [slider('size')];
   if (tool === 'text') {
-    const { family, bold, italic } = desk.font;
+    const { family, own, bold, italic } = desk.font;
     parts.push(
       choice(
         'drawing:font',
         Object.entries(fonts).map(([id, [name]]) => [id, name]),
-        family,
+        own ? '' : family,
       ),
+      `<button class="text-button" data-key="font:open" ${on('font:open', 'drawing')} aria-pressed="${Boolean(own)}">${own ? esc(own) : 'Fonts…'}</button>`,
       toggle('drawing:style', 'bold', 'Bold', 'boldText', bold),
       toggle('drawing:style', 'italic', 'Italic', 'italicText', italic),
     );

@@ -52,12 +52,14 @@ struct Kept {
 }
 
 #[derive(Default)]
-struct State {
+pub struct State {
     boxes: Vec<(String, Vec<Kept>)>,
     letters: Vec<(Vec<String>, String)>,
     /// All that arrived before the encryption.
     in_the_open: String,
     abilities: &'static str,
+    /// No number is given twice, also after a message is gone.
+    highest: u32,
 }
 
 impl State {
@@ -68,9 +70,41 @@ impl State {
         }
         &mut self.boxes.iter_mut().find(|(own, _)| own == name).unwrap().1
     }
+
+    /// Somebody else puts a message there.
+    pub fn leave(&mut self, name: &str, letter: &str) {
+        let last = self.place(name).last().map_or(0, |kept| kept.uid);
+        self.highest = self.highest.max(last) + 1;
+        let uid = self.highest;
+        self.place(name).push(simple(uid, letter));
+    }
+
+    /// Somebody else takes all messages away that have this text in them.
+    pub fn take(&mut self, name: &str, text: &str) {
+        self.place(name).retain(|kept| !kept.whole().contains(text));
+    }
+
+    pub fn messages(&mut self, name: &str) -> Vec<String> {
+        self.place(name).iter().map(Kept::whole).collect()
+    }
 }
 
-type Shared = Arc<Mutex<State>>;
+impl Kept {
+    fn whole(&self) -> String {
+        self.parts.iter().filter(|(name, _)| ["HEADER", "TEXT"].contains(name)).map(|(_, part)| String::from_utf8_lossy(part)).collect()
+    }
+}
+
+/// A server for mail without any letter. Sam has the password of these tests.
+pub fn empty_server() -> (Shared, u16) {
+    let state = Shared::new(Mutex::new(State { abilities: "UIDPLUS MOVE", ..State::default() }));
+    state.lock().unwrap().place("INBOX");
+    state.lock().unwrap().place("Bin");
+    let shared = Arc::clone(&state);
+    (state, listen(move |stream| imap(Arc::clone(&shared), stream)))
+}
+
+pub type Shared = Arc<Mutex<State>>;
 
 pub fn listen(serve: impl Fn(TcpStream) + Send + Sync + 'static) -> u16 {
     let door = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -109,7 +143,7 @@ fn literal(stream: &mut BufReader<Box<dyn Talk>>, line: &str) -> Vec<u8> {
 }
 
 /// sam's password is "p\u{e4}ss\"word".
-const PASSWORD: &str = "p\u{e4}ss\"word";
+pub const PASSWORD: &str = "p\u{e4}ss\"word";
 
 fn imap(state: Shared, stream: TcpStream) {
     let mut stream = BufReader::new(Box::new(encrypt(stream)) as Box<dyn Talk>);
@@ -147,9 +181,7 @@ fn imap(state: Shared, stream: TcpStream) {
             "APPEND" => {
                 let bytes = literal(&mut stream, command);
                 let mut state = state.lock().unwrap();
-                let place = state.place(words[1]);
-                let uid = place.last().map_or(1, |kept| kept.uid + 1);
-                place.push(simple(uid, &String::from_utf8(bytes).unwrap()));
+                state.leave(words[1], &String::from_utf8(bytes).unwrap());
             }
             "IDLE" => {
                 say(&mut stream, "+ idling\r\n");
@@ -278,10 +310,13 @@ fn smtp(state: Shared, stream: TcpStream) {
 
 fn simple(uid: u32, letter: &str) -> Kept {
     let (header, text) = letter.split_once("\r\n\r\n").unwrap();
+    let field = |name: &str| header.lines().find_map(|line| line.strip_prefix(name)).map(|value| value.split(';').next().unwrap().trim().to_uppercase());
+    let kind = if field("Content-Type:").as_deref() == Some("TEXT/HTML") { "HTML" } else { "PLAIN" };
+    let encoding = field("Content-Transfer-Encoding:").unwrap_or("8BIT".into());
     Kept {
         uid,
         marks: Vec::new(),
-        structure: format!("(\"TEXT\" \"PLAIN\" (\"CHARSET\" \"utf-8\") NIL NIL \"8BIT\" {} 1 NIL NIL NIL)", text.len()),
+        structure: format!("(\"TEXT\" \"{kind}\" (\"CHARSET\" \"utf-8\") NIL NIL \"{encoding}\" {} 1 NIL NIL NIL)", text.len()),
         parts: vec![("HEADER", format!("{header}\r\n\r\n").into_bytes()), ("TEXT", text.into()), ("1", text.into())],
     }
 }

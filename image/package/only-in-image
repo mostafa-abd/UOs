@@ -15,4 +15,3 @@ etc/systemd/system/universal-os-measure.timer
 etc/default/amd64-microcode
 etc/default/intel-microcode
 etc/plymouth/plymouthd.conf
-etc/xdg/foot/foot.ini

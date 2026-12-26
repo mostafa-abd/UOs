@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { keysOf } from '../shell/src/core/keys.js';
-import { addTab, moveItem, removeTab } from '../shell/src/core/tab-list.js';
+import { addTab, keepTabs, moveItem, removeTab, takeTabs } from '../shell/src/core/tab-list.js';
 import { findPage } from '../shell/src/data/sample-pages.js';
 
 const tabs = [{ id: 1 }, { id: 2 }, { id: 3 }];
@@ -21,6 +21,22 @@ test('closing a tab shows the next one, or the one before it at the end', () => 
 test('tabs change places', () => {
   assert.deepEqual(ids(moveItem(tabs, 0, 2)), [2, 3, 1]);
   assert.deepEqual(ids(moveItem(tabs, 2, 0)), [3, 1, 2]);
+});
+
+test('tabs come back after a restart, and the same one is in front', () => {
+  const keep = ({ id }) => (id === 1 ? null : { note: id });
+  assert.deepEqual(keepTabs(tabs, tabs[2], keep), { tabs: [{ note: 2 }, { note: 3 }], at: 1 });
+  assert.equal(keepTabs(tabs, tabs[0], keep).at, 0);
+  assert.equal(
+    keepTabs(tabs, tabs[0], () => null),
+    null,
+  );
+  const take = ({ note }) => (Number.isInteger(note) ? { note } : null);
+  assert.deepEqual(takeTabs({ tabs: [{ note: 'x' }, null, { note: 3 }], at: 2 }, take), {
+    ...{ list: [{ note: 3 }], front: 0 },
+  });
+  assert.deepEqual(takeTabs({ tabs: [{ note: 'x' }], at: 7 }, take), { list: [], front: 0 });
+  assert.equal(takeTabs({ tabs: Array(90).fill({ note: 1 }), at: 80 }, take).list.length, 40);
 });
 
 const press = (code, held = '') => ({

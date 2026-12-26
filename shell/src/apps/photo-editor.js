@@ -3,7 +3,7 @@
  * version stays on the disk, so "Revert to Original" always works.
  */
 import { registerActions, runAction } from '../core/actions.js';
-import { $, $$, on } from '../core/dom.js';
+import { $, $$, esc, on } from '../core/dom.js';
 import { isRightToLeft } from '../core/lines.js';
 import { colors, textSize } from '../core/marks.js';
 import {
@@ -21,6 +21,7 @@ import {
 } from '../core/picture-edit.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { call } from '../core/system.js';
+import { fileUrl } from '../data/home-files.js';
 import {
   addPicture,
   baseOf,
@@ -37,6 +38,7 @@ import { somethingIsOnTop } from '../shell/overlays.js';
 import { getActive, renderWindow } from '../shell/windows.js';
 import { ask } from './archive-dialogs.js';
 import { askSignature } from './signature.js';
+import { dressMark, lettersTool } from './mark-letters.js';
 import { segmented, toolGroup } from './ui.js';
 
 const APP = 'photos';
@@ -90,7 +92,9 @@ let ratio = '';
 const show = () => renderWindow(APP);
 const now = () => open.live ?? open.past.now;
 const fail = ({ message }) => notify(APP, 'This did not work', message);
-export const isEditing = () => Boolean(open);
+/** Whether the tab in front is the one with the editor. */
+let isHere = () => true;
+export const isEditing = () => Boolean(open) && isHere();
 /** The picture that has not been saved yet, or null. */
 export const unsaved = () => (open && isChanged(open.past.now) ? nameOf(open.path) : null);
 
@@ -101,9 +105,8 @@ const frame = () => now().cut ?? [0, 0, ...sides()];
 
 /* ---------- Opening and saving ---------- */
 
-/** Starts the editor. `done` hears the path of what was saved, or null. */
+/** Starts the editor. At its end `done` hears the path of what was saved, or null. */
 export async function edit(path, done, first = 'light') {
-  if (open) return;
   try {
     const [image, hasFirst] = await Promise.all([
       readPicture(path),
@@ -126,12 +129,17 @@ export async function edit(path, done, first = 'light') {
     open.watcher = new ResizeObserver(placeFrame);
     open.watcher.observe(canvas);
   } catch (error) {
+    done(null);
     fail(error);
   }
   show();
 }
 
+/** A text that is still being typed goes onto the picture. */
+export const settle = () => isEditing() && finishText();
+
 export function close(path = null) {
+  if (!open) return;
   const { done, image, watcher } = open;
   image.close?.();
   watcher.disconnect();
@@ -171,7 +179,8 @@ async function save() {
 
 async function cancel() {
   finishText();
-  if (await mayLeave()) close();
+  const now = open;
+  if ((await mayLeave()) && open === now) close();
   show();
 }
 
@@ -282,7 +291,7 @@ function chooseRatio(value) {
 
 function dragFrame(event) {
   const node = event.target.closest('.edit-frame');
-  if (!node || event.button || !open) return;
+  if (!node || event.button || !isEditing()) return;
   event.preventDefault();
   const handle = event.target.dataset.handle ?? 'move';
   const start = [event.clientX, event.clientY];
@@ -387,9 +396,9 @@ function startText({ clientX, clientY }, [x, y]) {
   Object.assign(field.style, {
     left: `${clientX - box.left}px`,
     top: `${clientY - box.top - size * 0.6}px`,
-    fontSize: `${size}px`,
     color,
   });
+  dressMark(field, size);
   field.place = [x, y - size * 0.6 * unitNow()];
   field.addEventListener('input', () => {
     field.style.height = '0';
@@ -421,6 +430,7 @@ function finishText() {
       ...{ tool: 'text', color, unit: unitNow() * Number(width), text, isTurned },
       points: [[isTurned ? x + wide : x, y]],
       font: getComputedStyle(document.body).fontFamily,
+      look: prefs.markLook,
     }),
   );
   return true;
@@ -458,7 +468,7 @@ const footers = {
       { action: 'photos:mirror', label: 'Flip', icon: 'flip' },
     ])}<label class="edit-angle">Straighten<input type="range" min="-450" max="450" value="${Math.round(now().angle * 10)}" style="--value:${(now().angle + 45) / 0.9}%" data-edit="angle"><small>${now().angle.toFixed(1)}°</small></label><label class="select"><select data-edit="ratio" aria-label="Shape">${ratios.map(([id, name]) => `<option value="${id}" ${id === ratio ? 'selected' : ''}>${name}</option>`).join('')}</select>${symbol('select', 2.2)}</label>`,
   marks: () =>
-    `${toolGroup(tools.map(([id, label, icon]) => ({ action: 'photos:tool', value: id, label, icon, pressed: id === tool })))}<div class="mark-colors" role="group" aria-label="Color">${colors.map((one) => `<button ${on('photos:color', one)} style="--dot:${one}" aria-label="${one}" aria-pressed="${one === color}"></button>`).join('')}</div>${tool === 'sign' ? `<button class="text-button" ${on('photos:sign')}>${prefs.signature ? 'New Signature…' : 'Write a Signature…'}</button>` : segmented('photos:width', widths, width)}`,
+    `${toolGroup(tools.map(([id, label, icon]) => ({ action: 'photos:tool', value: id, label, icon, pressed: id === tool })))}<div class="mark-colors" role="group" aria-label="Color">${colors.map((one) => `<button ${on('photos:color', one)} style="--dot:${one}" aria-label="${one}" aria-pressed="${one === color}"></button>`).join('')}</div>${tool === 'sign' ? `<button class="text-button" ${on('photos:sign')}>${prefs.signature ? 'New Signature…' : 'Write a Signature…'}</button>` : segmented('photos:width', widths, width)}${tool === 'text' ? toolGroup([lettersTool(APP)]) : ''}`,
 };
 
 const handles = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
@@ -478,6 +488,7 @@ export function editorView() {
     tools: `${hasFirst ? `<button class="text-button" ${on('photos:revert')} title="Back to the first version">Revert</button>` : ''}<button class="text-button save" ${on('photos:save')} ${busy ? 'disabled' : ''}>${busy ? 'Saving…' : 'Done'}</button>`,
     body: `<div class="edit-stage" data-tab="${tab}">${tab === 'cut' ? `<div class="edit-frame" data-key="frame"><i></i>${handles.map((id) => `<b data-handle="${id}"></b>`).join('')}</div>` : ''}</div>`,
     footer: `<div class="edit-tools" data-key="${tab}">${footers[tab]()}</div>`,
+    still: () => `<div class="photo-view"><img src="${esc(fileUrl(open.path))}" alt=""></div>`,
     ready(element) {
       const stage = $('.edit-stage', element);
       if (!stage) return;
@@ -499,8 +510,10 @@ function setSlider(input) {
   show();
 }
 
-export function initEditor() {
-  const mine = (action) => (value) => open && !open.busy && action(value);
+/** `here()` says whether the tab in front is the one that the editor was started in. */
+export function initEditor(here) {
+  isHere = here;
+  const mine = (action) => (value) => isEditing() && !open.busy && action(value);
   const actions = {
     'photos:tab'(id) {
       finishText();
@@ -549,26 +562,27 @@ export function initEditor() {
   };
   registerActions(Object.fromEntries(Object.entries(actions).map(([id, run]) => [id, mine(run)])));
   document.addEventListener('input', ({ target }) => {
-    if (open && target.matches?.('.editing input[data-edit]')) setSlider(target);
+    if (isEditing() && target.matches?.('.editing input[data-edit]')) setSlider(target);
   });
   document.addEventListener('change', ({ target }) => {
-    if (!open || !target.matches?.('.editing [data-edit]')) return;
+    if (!isEditing() || !target.matches?.('.editing [data-edit]')) return;
     if (target.dataset.edit === 'ratio') chooseRatio(target.value);
     else if (open.live) change(open.live);
   });
   document.addEventListener('dblclick', ({ target }) => {
-    if (!open || !target.matches?.('.editing input[data-edit]')) return;
+    if (!isEditing() || !target.matches?.('.editing input[data-edit]')) return;
     change({ ...now(), [target.dataset.edit]: 0 });
   });
   document.addEventListener('pointerdown', dragFrame);
   document.addEventListener('edit', (event) => {
-    if (!open || getActive() !== APP || !['undo', 'redo'].includes(event.detail)) return;
+    if (!isEditing() || getActive() !== APP || !['undo', 'redo'].includes(event.detail)) return;
     if (event.target.matches?.('textarea')) return;
     event.preventDefault();
     runAction(`photos:${event.detail}`);
   });
   document.addEventListener('keydown', (event) => {
-    if (!open || getActive() !== APP || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (!isEditing() || getActive() !== APP || event.ctrlKey || event.altKey || event.metaKey)
+      return;
     if (event.defaultPrevented || somethingIsOnTop()) return;
     if (event.target.closest?.('textarea, select')) return;
     if (event.key === 'Escape') runAction('photos:cancel');

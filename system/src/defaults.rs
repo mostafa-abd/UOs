@@ -7,6 +7,7 @@ use crate::android;
 use crate::entries::{self, Entry};
 use crate::files::{full_path, home};
 use crate::run::{run, start, Answer};
+use crate::terminal;
 use crate::traces;
 use crate::wine;
 use serde_json::{json, Value};
@@ -330,7 +331,7 @@ impl Book {
 
     fn terminals(&self) -> Vec<&Entry> {
         let mut all: Vec<&Entry> = self.entries.iter().filter(|entry| entry.is_terminal && !entry.is_quiet).collect();
-        all.sort_by_key(|entry| (entry.id != "foot.desktop", entry.name.to_lowercase()));
+        all.sort_by_key(|entry| (entry.id != terminal::ENTRY, entry.name.to_lowercase()));
         all
     }
 
@@ -547,7 +548,7 @@ pub fn open_page(url: &str) -> Answer<bool> {
 /// The terminal that was chosen, unless it is the one of the system.
 pub fn terminal() -> Option<String> {
     let book = Book::open();
-    book.terminal().filter(|entry| entry.id != "foot.desktop").map(|entry| entry.file.to_string_lossy().into_owned())
+    book.terminal().filter(|entry| entry.id != terminal::ENTRY).map(|entry| entry.file.to_string_lossy().into_owned())
 }
 
 /// Starts the terminal that was chosen. Returns false for the one of the system.
@@ -698,7 +699,8 @@ mod tests {
             for kind in &entry.types {
                 assert!(list.defaults.get(kind).is_some_and(|ids| ids.contains(&entry.id)), "{} for {kind} is not in the list", entry.id);
             }
-            assert!(entry.takes && entry.own.is_some(), "{}", entry.id);
+            // The Terminal opens no files.
+            assert!(entry.own.is_some() && (entry.takes || entry.types.is_empty()), "{}", entry.id);
         }
         assert!(own.len() >= 6);
     }

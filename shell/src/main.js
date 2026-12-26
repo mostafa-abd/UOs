@@ -68,10 +68,12 @@ import { initReset } from './shell/reset.js';
 import { initScreenSharing } from './shell/screen-sharing.js';
 import { initSwipe } from './shell/swipe.js';
 import { initFontPanel } from './shell/font-panel.js';
+import { initMarkLetters } from './apps/mark-letters.js';
 import { initServices } from './shell/services.js';
 import { initShare } from './apps/share.js';
 import { initWays } from './shell/ways.js';
 import { initTabs } from './shell/tabs.js';
+import { initTerminalSettings } from './shell/terminal-settings.js';
 import { initTroubleNews } from './shell/trouble-news.js';
 import { initUpdateNews } from './shell/update-news.js';
 import { initUsage } from './shell/usage.js';
@@ -118,6 +120,7 @@ const liveSettings = new Set([
 /** Settings that belong to one app, which redraws itself. */
 const silentSettings = new Set([
   'notes',
+  'noteLinks',
   'mapView',
   'editorWrap',
   'editorSize',
@@ -157,6 +160,8 @@ const silentSettings = new Set([
   'wallpaperLast',
   'replacements',
   'ownWords',
+  'lastTabs',
+  'markLook',
 ]);
 
 const parts = [
@@ -253,7 +258,9 @@ initSwipe();
 initWays();
 initServices();
 initShare();
+initMarkLetters();
 initFontPanel();
+initTerminalSettings();
 initForceQuit();
 initLockScreen();
 initLockWords();

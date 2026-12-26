@@ -8,6 +8,7 @@ use crate::frames;
 use crate::icons;
 use crate::office;
 use crate::run::{run, start, Answer};
+use crate::terminal;
 use crate::traces;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -381,9 +382,7 @@ pub fn launch(id: &str) -> Answer<Value> {
     code_editor::prepare(id);
     match id {
         "browser" => start(engine::START, &[])?,
-        "terminal" if defaults::open_terminal().unwrap_or(false) => {}
-        // Its own settings know no key for full screen, and an update does not change them.
-        "terminal" => start("foot", &["-o", "key-bindings.fullscreen=F11"])?,
+        "terminal" => return terminal::launch(),
         "player" => return crate::player::show(),
         _ if office::program(id).is_some() => return office::launch(id, None),
         _ => start("flatpak", &["run", "--user", good_id(id)?])?,
@@ -397,18 +396,14 @@ pub fn terminal_in(path: &str) -> Answer<Value> {
     if !Path::new(&folder).is_dir() {
         return Err("This is not a folder".into());
     }
-    match defaults::terminal() {
-        Some(entry) => start("env", &[&format!("--chdir={folder}"), "gio", "launch", &entry])?,
-        None => start("foot", &[&format!("--working-directory={folder}")])?,
-    }
-    Ok(Value::Null)
+    terminal::open_in(&folder)
 }
 
 /// The programs behind our own apps, by the line that a process was started with.
 pub fn is_of(id: &str, program: &Path, line: &str) -> bool {
     match id {
         "browser" => engine::is_it(program, line),
-        "terminal" => program == Path::new("/usr/bin/foot"),
+        "terminal" => terminal::is_it(program, line),
         "player" => program == Path::new("/usr/bin/mpv"),
         _ => office::app_of(program) == Some(id),
     }
@@ -486,7 +481,7 @@ mod tests {
         assert!(is_of("browser", brave, "brave\0"));
         assert!(!is_of("browser", brave, "brave\0--user-data-dir=/home/a/.config/universal-os/shell\0--kiosk\0"));
         assert!(!is_of("browser", Path::new("/usr/bin/foot"), "foot\0"));
-        assert!(is_of("terminal", Path::new("/usr/bin/foot"), "foot\0"));
+        assert!(is_of("terminal", Path::new("/usr/bin/foot"), "foot\0") && !is_of("browser", Path::new("/usr/bin/python3.13"), ""));
         assert!(end("--all").is_err() && end("").is_err());
     }
 

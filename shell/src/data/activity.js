@@ -166,7 +166,7 @@ const running = [
   ['desktop', 'pipewire', 11, 0.3],
   ['browser', 'brave', 131, 1.2],
   ['browser', 'brave', 184, 5.4, 22, 288],
-  ['terminal', 'foot', 14, 0],
+  ['terminal', 'terminal', 48, 0],
   ['terminal', 'bash', 4, 0],
   ['flatpak:org.gimp.GIMP', 'gimp-3.0', 236, 0],
   ['flatpak:org.videolan.VLC', 'vlc', 88, 6.8, 54, 12],

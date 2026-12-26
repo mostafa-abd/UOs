@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Terminal
+Comment=Commands for this computer
+Icon=utilities-terminal
+Exec=/usr/libexec/universal-os/terminal
+Terminal=false
+Categories=System;TerminalEmulator;
+StartupWMClass=universal-os-terminal
+StartupNotify=false
+X-Universal-OS-App=terminal
+X-TerminalArgExec=--

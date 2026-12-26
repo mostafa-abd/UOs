@@ -4,9 +4,11 @@ import { $ } from '../core/dom.js';
 import { onPrefChange, prefs, setPref } from '../core/prefs.js';
 import { call, installed } from '../core/system.js';
 import { endingText, isTime, openingOf, toggleStart } from '../data/startup.js';
+import { withLastTabs } from '../data/real-apps.js';
 import { appOf, systemApps } from '../data/system-apps.js';
 import { notify } from './notifications.js';
 import { onRealWindows, openApps } from './real-windows.js';
+import { bringTabs, keptTabs, onTabs } from './tabs.js';
 import { onWindowsChange, openWindow, windows, windowsOf } from './windows.js';
 
 /** One after the other, so the first one is ready sooner. */
@@ -24,8 +26,18 @@ export const onBegin = (listener) => beginners.push(listener);
 async function begin() {
   if (!(await call('startup.begin').catch(() => false))) return;
   beginners.forEach((listener) => listener());
+  // What is open now is remembered in the place of what was open before.
+  const { lastTabs, reopenApps } = prefs;
   openingOf(prefs, exists).forEach(({ id, delay }, i) =>
-    setTimeout(() => !windowsOf(id).length && openWindow(id), delay * 1000 + i * EACH),
+    setTimeout(
+      () => {
+        if (windowsOf(id).length) return;
+        if (reopenApps) withLastTabs(id);
+        openWindow(id);
+        if (reopenApps) bringTabs(id, lastTabs[id]);
+      },
+      delay * 1000 + i * EACH,
+    ),
   );
 }
 
@@ -35,11 +47,16 @@ let timer = 0;
 
 function remember() {
   clearTimeout(timer);
-  if (!prefs.reopenApps) return;
+  if (!prefs.reopenApps) {
+    if (Object.keys(prefs.lastTabs).length) setPref('lastTabs', {});
+    return;
+  }
   timer = setTimeout(() => {
     if (!$('#power').hidden) return;
     const open = [...new Set([...[...windows.keys()].map(appOf), ...openApps()])].filter(exists);
     if (open.join() !== prefs.lastApps.join()) setPref('lastApps', open);
+    const tabs = keptTabs();
+    if (JSON.stringify(tabs) !== JSON.stringify(prefs.lastTabs)) setPref('lastTabs', tabs);
   }, SETTLE);
 }
 
@@ -77,6 +94,7 @@ export function initStartup() {
   plan();
   onWindowsChange(remember);
   onRealWindows(remember);
+  onTabs(remember);
   onPrefChange((key) => {
     if (key === 'offPlan') plan();
     if (key === 'reopenApps') remember();

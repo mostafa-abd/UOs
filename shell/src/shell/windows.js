@@ -159,6 +159,11 @@ export function renderWindow(id) {
   placeThumbs(element);
   // For what markup cannot say, such as the text in a field.
   view.ready?.(element);
+  if (!swaps) return;
+  // The page can have got its text only now.
+  $('[data-part="body"]', element).scrollTop = view.scroll ?? 0;
+  const list = $('.middle [data-scroll]', element);
+  if (list) list.scrollTop = view.listScroll ?? 0;
 }
 
 export const renderAllWindows = () => windows.forEach((_, id) => renderWindow(id));

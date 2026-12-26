@@ -24,6 +24,7 @@ import {
   windows,
 } from '../shell/windows.js';
 import { askUser } from './editor-dialogs.js';
+import { dressMark, lettersTool } from './mark-letters.js';
 import { toolGroup } from './ui.js';
 
 const APP = 'screenshot';
@@ -317,9 +318,9 @@ function startText({ clientX, clientY }, point) {
   Object.assign(field.style, {
     left: `${clientX - box.left}px`,
     top: `${clientY - box.top - size * 0.6}px`,
-    fontSize: `${size}px`,
     color,
   });
+  dressMark(field, size);
   field.place = [point[0], point[1] - (size * 0.6) / scale];
   field.addEventListener('input', () => {
     field.style.height = '0';
@@ -356,6 +357,7 @@ function finishText() {
     text,
     isTurned,
     font: getComputedStyle(document.body).fontFamily,
+    look: prefs.markLook,
   });
   redraw();
   renderWindow(APP);
@@ -402,7 +404,7 @@ function markView() {
       ]) +
       `<button class="text-button save" ${on('screenshot:save')} ${steps.isChanged ? '' : 'disabled'}>${path === COPIED ? 'Copy Again' : 'Save'}</button>`,
     body: '<div class="mark-stage"></div>',
-    footer: `<div class="mark-tools">${toolGroup(tools.map(([id, label, icon]) => ({ action: 'screenshot:tool', value: id, label, icon, pressed: id === tool })))}<div class="mark-colors" role="group" aria-label="Color">${colors.map((one) => `<button ${on('screenshot:color', one)} style="--dot:${one}" aria-label="${one}" aria-pressed="${one === color}"></button>`).join('')}</div></div>`,
+    footer: `<div class="mark-tools">${toolGroup(tools.map(([id, label, icon]) => ({ action: 'screenshot:tool', value: id, label, icon, pressed: id === tool })))}<div class="mark-colors" role="group" aria-label="Color">${colors.map((one) => `<button ${on('screenshot:color', one)} style="--dot:${one}" aria-label="${one}" aria-pressed="${one === color}"></button>`).join('')}</div>${tool === 'text' ? toolGroup([lettersTool(APP)]) : ''}</div>`,
     ready: (element) => {
       const stage = $('.mark-stage', element);
       if (stage && open?.canvas.parentElement !== stage) stage.replaceChildren(open.canvas);

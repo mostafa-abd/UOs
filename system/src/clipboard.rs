@@ -516,7 +516,7 @@ impl Board {
 /* ---------- What the page asks for ---------- */
 
 /// Programs that paste with Shift.
-const TERMINALS: [&str; 6] = ["foot", "footclient", "org.gnome.Terminal", "org.kde.konsole", "Alacritty", "kitty"];
+const TERMINALS: [&str; 7] = ["universal-os-terminal", "foot", "footclient", "org.gnome.Terminal", "org.kde.konsole", "Alacritty", "kitty"];
 
 fn press_paste(windows: &Windows, window: u32) -> Answer<()> {
     windows.bring(window)?;

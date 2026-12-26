@@ -74,6 +74,24 @@ Mission Control, Stage Manager and Show Desktop do not move windows themselves. 
 
 A window has the id of its app. Files can have several windows: the first is `files`, the next ones `files:2` and `files:3`, and `appOf` in `data/system-apps.js` gives the app of any of them. The dock, the app switcher and the menus count apps, and everything that moves a window works with its id. `apps/files.js` keeps one state for each window, and what a menu or a key does belongs to the one that was used last.
 
+### Tabs
+
+Every app with tabs uses `shell/tabs.js`. The tab in front uses the state of its app, and every other tab is only a copy of such a state: it draws nothing, asks nothing, and is brought up to date when it comes to the front. An app may take out of the copy what is large and can be read again. Mail does this with letters and long lists. When apps open again after a restart, each tab comes back from a few words, such as the number of a note. They are in the settings as `lastTabs`, and no text of a note or a letter is among them.
+
+- **Mail** writes each letter in its own tab. Closing the tab or the window puts the letter into Drafts first, and stays open when that fails.
+- **Photos** has one editor for pictures, which belongs to the tab where it was started.
+
+### The terminal
+
+The Terminal app is a program of its own, because a shell has to go on when the desktop starts again. It is in `terminal/`: Python and GTK, with the part of GNOME that draws the letters (VTE). All windows are one process, and every tab has a shell of its own.
+
+- Closing a tab or a window looks at which program is in front in it. When that is not the shell itself, it asks first.
+- `terminal.rs` starts it and writes what it needs to know to `~/.config/universal-os/terminal.json`: the language and whether apps open again. The app reads the file again when it changes. Its texts come from the files in `shell/languages`.
+- When apps open again after a restart, it writes down the folders of its tabs, a few seconds after a change. A folder with a password is never among them. What was on the screen is not kept.
+- Before, the terminal was `foot`. Who has it can go on with it, and the desktop still knows its windows.
+
+`python3 -m unittest discover -s terminal/tests -t .` tries the parts that need no display.
+
 ### Office, one app in one window
 
 The page of Office belongs to the shell, and a document to one of four programs. So one window takes the place of another, and the new one is drawn before the old one goes. `shell/office-window.js` leads this, and `real-windows.js` counts the windows of the four programs as windows of Office.
@@ -515,6 +533,13 @@ Pictures lie in `~/.local/share/universal-os/notes`, each named after a number m
 
 `data/note-files.js` writes notes as Markdown, HTML and text and reads Markdown, and `apps/note-files.js` asks for the place and reads web pages. A note with pictures, or several notes, become a folder with the pictures beside them. A file that comes in can only bring pictures from its own folder, and nothing is loaded from the internet. A locked note can only be taken out while it is open.
 
+Notes on other devices go through an internet account that is there already, once somebody chose it (`online/notes.rs`): through the folder "Notes" of a mail account, as iPhone, iPad and Mac keep notes there, or through the app Notes of a Nextcloud. The notes themselves stay in the settings. For each note that goes out, `noteLinks` has the name of the one there and what both sides had last, so it is known which side changed. `data/note-sync.js` compares, and `apps/note-sync.js` asks, five seconds after the last change here and when the account brought something. Rules:
+
+- Changes of the server come in line by line. A line that is the same there stays as it is here, and so do pictures, which the server never gets.
+- Changed on both sides, the note becomes two. The same happens when a note of the server has something that would be lost, such as a picture.
+- A note that was deleted there goes to Recently Deleted. When five or more go at once and none is left, they are sent again, because then the place there is another one.
+- A locked note is never sent, and one that is locked later is removed there.
+
 ### Sticky notes
 
 They lie in a layer of the desktop, below all windows (`shell/stickies.js`), and are a list in the settings. A note keeps its own place, and on a smaller screen it is only shown where it can still be taken. The window of the app lists all of them.
@@ -529,7 +554,9 @@ Everything else comes from services on the internet that need no account, throug
 
 `fonts.rs` lists the fonts by family with `fc-list` and copies a new one to `~/.local/share/fonts`, where all apps look. Only files that say of themselves that they are TrueType or OpenType are taken. A removed font goes to the Trash. The engine of the page sees a new font only after its next start, so the window gets the letters of fonts that the user added from the bridge.
 
-The panel for fonts (`shell/font-panel.js`) knows nothing about the text it changes. An app registers how to read and write its look (`useFontPanel`), and `data/font-look.js` checks every value before it becomes a style. What a font can do is read from its tables GSUB and GPOS.
+The panel for fonts (`shell/font-panel.js`) knows nothing about the text it changes. An app registers how to read and write its look (`useFontPanel`), and `data/font-look.js` checks every value before it becomes a style. What a font can do is read from its tables GSUB and GPOS. The Terminal offers only fonts whose letters are all equally wide, and its choice goes through `terminal-settings.js` into the file of the Terminal.
+
+A letter with a look of its own (`mail/look.rs`) is sent twice in one: as plain text, and as HTML with the font, similar fonts for whoever does not have it, and nothing that has to be loaded. A letter without one stays plain text.
 
 ### Maps
 
@@ -708,7 +735,7 @@ How a hostile letter is kept away from the computer, and where the passwords are
 
 ### Internet accounts
 
-An account is added once, in System Settings › Internet Accounts, and Mail, Calendar and Contacts use it, each with a switch. `system/src/online/` does this in the process of Mail, which has the passwords already. The bridge itself only finds servers by their names, opens the browser for signing in, and says when it is time.
+An account is added once, in System Settings › Internet Accounts, and Mail, Calendar, Contacts and Notes use it, each with a switch. `system/src/online/` does this in the process of Mail, which has the passwords already. The bridge itself only finds servers by their names, opens the browser for signing in, and says when it is time.
 
 - **The file** of the accounts is new (`online/accounts.rs`). The one of Mail stays as it was and says what Mail uses, so an older version of the system still finds its accounts, and what it changes there counts. An account that is only signed in to on a website has no password, so only the new file has it.
 - **Finding**: known providers, entries of the domain (SRV, RFC 6764) and `.well-known`. The password goes only to servers that were shown to the person or are in the same domain, only over TLS, and only after the server asked for one.

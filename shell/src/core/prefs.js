@@ -257,6 +257,8 @@ export const defaults = {
   startApps: [],
   reopenApps: false,
   lastApps: [],
+  /** The tabs of their windows, by app: { tabs, at }. See keptTabs in shell/tabs.js. */
+  lastTabs: {},
   /** Shuts down, restarts or sleeps by itself: { what, time: "23:30", days: [0 to 6], on }. */
   offPlan: null,
   powerButton: 'off',
@@ -352,6 +354,9 @@ export const defaults = {
   editorSize: 14,
   /** The letters of the Text Editor, see data/font-look.js, and the families marked with a star. */
   editorLook: {},
+  /** The same for the Terminal, and for text on pictures in Photos and Screenshot. */
+  terminalLook: {},
+  markLook: {},
   fontFavourites: [],
   /** Language & Region. "auto" is what is usual in the country, see core/region.js. */
   language: 'en',
@@ -406,6 +411,8 @@ export const defaults = {
   stickies: [],
   /** Folders of Notes: { id, name }. */
   noteFolders: [],
+  /** Which note is which one in an account: { book, links }. See data/note-sync.js. */
+  noteLinks: {},
   notes: samples([
     {
       id: 1,
@@ -494,6 +501,7 @@ export const onPrefChange = (listener) => listeners.push(listener);
 const CONTENT = [
   'notes',
   'noteFolders',
+  'noteLinks',
   'stickies',
   'mapPlaces',
   'reminders',

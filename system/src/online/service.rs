@@ -5,7 +5,7 @@ use super::accounts::{self, Account, Place, Secret};
 use super::dav::{self, Collection, Sent, What};
 use super::http::{Client, Pass, Url, REFUSED};
 use super::store::{self, Book};
-use super::{oauth, random};
+use super::{notes, oauth, random};
 use crate::mail::service::Service;
 use crate::run::Answer;
 use serde_json::{json, Value};
@@ -54,7 +54,7 @@ fn is_refusal(reason: &str) -> bool {
     reason.starts_with(REFUSED) || reason.contains(oauth::ENDED) || reason.starts_with(crate::mail::imap::REFUSED)
 }
 
-fn pass(account: &Account) -> Answer<Pass> {
+pub(super) fn pass(account: &Account) -> Answer<Pass> {
     Ok(match &account.secret {
         Secret::Password(password) => Pass::Password { user: account.user.clone(), password: password.clone() },
         Secret::Website { .. } => Pass::Token(oauth::token(&account.id)?),
@@ -187,8 +187,50 @@ impl Online {
                 }
                 Ok(Value::Null)
             }
+            "online.notes" => Ok(self.with_notes().and_then(|account| notes::show(&account)).into()),
+            "online.put-note" | "online.delete-note" => {
+                if !self.find(id)?.is_on(notes::WHAT) {
+                    return Err(notes::CHANGED.into());
+                }
+                if ask == "online.put-note" { notes::put(id, about)? } else { notes::delete(id, about)? }
+                self.nudge(id);
+                Ok(Value::Null)
+            }
+            "online.use-notes" => self.use_notes(id, text(about, "way"), about["sure"] == true),
             _ => Err("Unknown request".into()),
         }
+    }
+
+    fn with_notes(&self) -> Option<Account> {
+        self.accounts.lock().unwrap().iter().find(|account| account.is_on(notes::WHAT)).cloned()
+    }
+
+    /// Notes go through one account at most. Without a name they stay on this computer from now on.
+    fn use_notes(self: &Arc<Self>, id: &str, way: &str, sure: bool) -> Answer<Value> {
+        let old = self.with_notes();
+        if old.as_ref().is_some_and(|old| old.id == id && old.notes.as_deref() == Some(way)) {
+            return Ok(Value::Null);
+        }
+        if !id.is_empty() {
+            notes::check(&self.find(id)?, way)?;
+        }
+        if let Some(old) = old {
+            self.send_first(&old.id, Some(notes::WHAT), sure)?;
+            self.change(&old.id, |account| account.switch(notes::WHAT, false))?;
+            let line = self.line(&old.id);
+            let _line = line.lock().unwrap_or_else(|broken| broken.into_inner());
+            store::forget_all(&old.id, Some(notes::WHAT));
+        }
+        if !id.is_empty() {
+            self.change(id, |account| {
+                account.notes = Some(way.to_owned());
+                account.switch(notes::WHAT, true);
+            })?;
+            notes::prepare(id, way)?;
+            self.sync_later(id, Duration::ZERO);
+        }
+        self.tell(json!({ "changed": notes::WHAT, "account": id }));
+        Ok(Value::Null)
     }
 
     fn show(&self) -> Value {
@@ -204,8 +246,8 @@ impl Online {
         }).collect()
     }
 
-    fn waiting(&self, id: &str, what: Option<What>) -> usize {
-        store::names(id).iter().filter_map(|name| store::load(id, name)).filter(|book| what.is_none_or(|what| book.0["what"] == what.name())).map(|book| book.waiting()).sum()
+    fn waiting(&self, id: &str, what: Option<&str>) -> usize {
+        store::names(id).iter().filter_map(|name| store::load(id, name)).filter(|book| what.is_none_or(|what| book.0["what"] == what)).map(|book| book.waiting()).sum()
     }
 
     /* ---------- Adding ---------- */
@@ -283,6 +325,10 @@ impl Online {
             let on = if was_offered { old.as_ref().is_some_and(|old| old.is_on(what)) } else { works.contains(&what) };
             account.switch(what, on && account.can(what));
         }
+        if let Some(old) = &old {
+            account.notes.clone_from(&old.notes);
+            account.switch(notes::WHAT, old.is_on(notes::WHAT) && notes::ways(&account).contains(&old.notes.as_deref().unwrap_or_default()));
+        }
         let id = account.id.clone();
         self.keep(account.clone())?;
         self.states.lock().unwrap().remove(&id);
@@ -331,7 +377,7 @@ impl Online {
     /* ---------- Switches ---------- */
 
     /// Changes that were not sent would be gone with what is here.
-    fn send_first(&self, id: &str, what: Option<What>, sure: bool) -> Answer<()> {
+    fn send_first(&self, id: &str, what: Option<&str>, sure: bool) -> Answer<()> {
         if sure || self.waiting(id, what) == 0 {
             return Ok(());
         }
@@ -344,12 +390,12 @@ impl Online {
 
     fn switch(self: &Arc<Self>, id: &str, what: &str, on: bool, sure: bool) -> Answer<Value> {
         let account = self.find(id)?;
-        if !account.can(what) {
+        if !account.can(what) || what == notes::WHAT {
             return Err("This account does not have that".into());
         }
         let kind = What::from(what).ok();
         if let Some(kind) = kind.filter(|_| !on) {
-            self.send_first(id, Some(kind), sure)?;
+            self.send_first(id, Some(kind.name()), sure)?;
         }
         let account = self.change(id, |account| account.switch(what, on))?;
         match kind {
@@ -357,7 +403,7 @@ impl Online {
             Some(kind) => {
                 let line = self.line(id);
                 let _line = line.lock().unwrap_or_else(|broken| broken.into_inner());
-                store::forget_all(id, Some(kind));
+                store::forget_all(id, Some(kind.name()));
                 self.tell(json!({ "changed": what, "account": id }));
             }
             None if on => self.mail()?.keep(account.for_mail().ok_or("Unknown account")?)?,
@@ -385,6 +431,9 @@ impl Online {
         store::forget_all(id, None);
         for what in What::BOTH {
             self.tell(json!({ "changed": what.name(), "account": id }));
+        }
+        if account.is_on(notes::WHAT) {
+            self.tell(json!({ "changed": notes::WHAT, "account": id }));
         }
         Ok(Value::Null)
     }
@@ -439,7 +488,7 @@ impl Online {
         let line = self.line(id);
         let _line = line.lock().unwrap_or_else(|broken| broken.into_inner());
         let Ok(account) = self.find(id) else { return };
-        if !What::BOTH.iter().any(|what| account.is_on(what.name())) {
+        if !account.is_on(notes::WHAT) && !What::BOTH.iter().any(|what| account.is_on(what.name())) {
             return;
         }
         self.tell(json!({ "busy": true, "account": id }));
@@ -454,8 +503,17 @@ impl Online {
     }
 
     fn exchange(&self, account: &Account) -> Answer<()> {
-        let mut client = Client::new(pass(account)?);
         let mut trouble = None;
+        if account.is_on(notes::WHAT) {
+            match self.bring_notes(account) {
+                Err(reason) if is_refusal(&reason) => return Err(reason),
+                result => trouble = result.err(),
+            }
+        }
+        if !What::BOTH.iter().any(|what| account.is_on(what.name())) {
+            return trouble.map_or(Ok(()), Err);
+        }
+        let mut client = Client::new(pass(account)?);
         for what in What::BOTH.into_iter().filter(|what| account.is_on(what.name())) {
             match self.bring(&mut client, account, what) {
                 Ok(()) => {}
@@ -465,6 +523,17 @@ impl Online {
             }
         }
         trouble.map_or(Ok(()), Err)
+    }
+
+    fn bring_notes(&self, account: &Account) -> Answer<()> {
+        let done = notes::exchange(account).map_err(|reason| if is_refusal(&reason) { reason } else { format!("Notes: {reason}") })?;
+        if done.changed {
+            self.tell(json!({ "changed": notes::WHAT, "account": account.id }));
+        }
+        for title in done.conflicts {
+            self.tell(json!({ "conflict": notes::WHAT, "account": account.id, "title": title, "deleted": true }));
+        }
+        done.refused.map_or(Ok(()), |reason| Err(format!("Some notes were not taken: {reason}")))
     }
 
     fn bring(&self, client: &mut Client, account: &Account, what: What) -> Answer<()> {

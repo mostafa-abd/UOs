@@ -41,6 +41,18 @@ const words = {
   contacts: 'People, in both directions',
 };
 
+const noteWords = {
+  mail: 'For iPhone, iPad and Mac, in both directions',
+  cloud: 'For the app Notes of Nextcloud, in both directions',
+};
+
+/** What "Update Now" is about. Mail has a button of its own. */
+function fetched({ uses: on_ }) {
+  if (!on_.includes('notes')) return 'Calendars and contacts';
+  const isMore = on_.includes('calendar') || on_.includes('contacts');
+  return isMore ? 'Calendars, contacts and notes' : 'Notes';
+}
+
 function stateOf({ id, last, waiting }) {
   if (busy.has(id)) return 'Talking to the server…';
   const parts = [
@@ -52,7 +64,7 @@ function stateOf({ id, last, waiting }) {
 
 function accountPart(account) {
   const { id, kind, address, can } = account;
-  const syncs = ['calendar', 'contacts'].some((what) => account.uses.includes(what));
+  const syncs = ['calendar', 'contacts', 'notes'].some((what) => account.uses.includes(what));
   const missing = Object.keys(uses).filter((what) => !can.includes(what));
   const switches = can.map((what) =>
     switchRow(
@@ -62,16 +74,20 @@ function accountPart(account) {
       words[what],
     ),
   );
+  const noteSwitches = (account.ways ?? []).map((way) =>
+    switchRow('Notes', account.notes === way, on('accounts:notes', `${way} ${id}`), noteWords[way]),
+  );
   const note =
     ['google', 'microsoft'].includes(kind) && missing.length
       ? `<p class="setting-note">${missing.map((what) => uses[what]).join(' and ')} of ${providerName(kind)} cannot be used with this account.</p>`
       : '';
   return `${heading(`<span dir="auto">${esc(address || id)}</span>`)}${problem(account.problem)}${group(
     ...switches,
+    ...noteSwitches,
     ...(syncs
       ? [
           row(
-            'Calendars and contacts',
+            fetched(account),
             button('accounts:sync', id, 'Update Now', busy.has(id)),
             stateOf(account),
           ),
@@ -86,7 +102,7 @@ function accountPart(account) {
 }
 
 export function accountsPane() {
-  const head = intro('accounts', 'Add an account once, for Mail, Calendar and Contacts.');
+  const head = intro('accounts', 'Add an account once, for Mail, Calendar, Contacts and Notes.');
   const guest = knownAccount()?.guest
     ? '<p class="setting-note">You are a guest: accounts are gone from this computer when you log out.</p>'
     : '';
@@ -97,7 +113,7 @@ export function accountsPane() {
       button('accounts:add', '', 'Add Account…'),
       'iCloud, Google, Yahoo, Fastmail, Nextcloud and others',
     ),
-  )}<p class="setting-note">Passwords stay on this computer, in files that only you can read. Calendars and contacts that you made here stay here until you move them. New things are fetched every 15 minutes, less often when the internet costs by its use, and not while the display sleeps.</p>`;
+  )}<p class="setting-note">Passwords stay on this computer, in files that only you can read. Calendars and contacts that you made here stay here until you move them, and notes until you switch them on here. New things are fetched every 15 minutes, less often when the internet costs by its use, and not while the display sleeps.</p>`;
 }
 
 export function openAccountsPane() {

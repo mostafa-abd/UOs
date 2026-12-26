@@ -3,38 +3,54 @@ import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { system } from '../core/system.js';
 import { formatBytes } from '../data/home-files.js';
+import { isPlain, lookStyle } from '../data/font-look.js';
 import { isChanged, openedDraft } from '../data/mail.js';
 import { ask } from '../data/mail-ask.js';
 import { symbol } from '../art/icons.js';
+import { useFontPanel } from '../shell/font-panel.js';
 import { notify } from '../shell/notifications.js';
-import { openWindow, renderWindow } from '../shell/windows.js';
+import { closeTab, newTab, tabStates, thisTab } from '../shell/tabs.js';
+import { closeWindow, openWindow, renderWindow } from '../shell/windows.js';
 import { chooseFiles } from './file-dialog.js';
 import { toolGroup } from './ui.js';
 
 /** What a server usually takes. The bridge checks it again. */
 export const MOST_BYTES = 25 * 1024 * 1024;
 
+const APP = 'mail';
+
 let accounts = () => [];
 let onChange = () => {};
 /**
- * The letter being written: { id, account, draft, saved, busy, problem, answered, work }.
- * `saved` is what the server has, and `work` ends with the last thing sent to it.
+ * What the tab in front shows. In `writing` it has the letter that is being written:
+ * { id, account, draft, saved, busy, problem, answered, work }. `saved` is what the server has,
+ * and `work` ends with the last thing sent to it.
  */
-let current = null;
+let state = { writing: null };
 let last = 0;
 
-export const isComposing = () => Boolean(current);
-export const composePage = () => `compose-${current.id}`;
-const redraw = () => renderWindow('mail');
+const redraw = () => renderWindow(APP);
+const allTabs = () => tabStates(APP).map((tab) => tab.state);
+/** The tab with this letter. */
+const holderOf = (letter) => allTabs().find(({ writing }) => writing === letter);
 
-/** `answered` is the letter that gets the mark of an answered one: { box, uid } */
-export async function compose(account, draft, answered = null) {
-  await leaveCompose();
-  if (!account) return;
+/**
+ * `answered` is the letter that gets the mark of an answered one: { box, uid }. `mine` says which
+ * tab the letter is written in.
+ */
+export async function compose(account, draft, answered = null, mine = thisTab(APP)) {
+  await leaveCompose(mine);
+  const tab = mine();
+  // The one that is there could not be saved, so it stays.
+  if (!account || !tab || tab.writing) return;
   const saved = structuredClone(draft);
-  current = { id: ++last, account, draft, saved, answered, busy: false, work: Promise.resolve() };
-  openWindow('mail');
+  tab.writing = {
+    ...{ id: ++last, account, draft, saved, answered, busy: false },
+    work: Promise.resolve(),
+  };
+  openWindow(APP);
   redraw();
+  if (tab !== state) return;
   const field = $(draft.to ? '.compose textarea' : '.compose [name="to"]');
   field?.focus();
   field?.setSelectionRange?.(0, 0);
@@ -68,22 +84,51 @@ function save(letter) {
   return letter.work;
 }
 
-/** Called before something else is shown. A letter that was begun stays in Drafts. */
-export async function leaveCompose() {
-  const letter = current;
+/** Shows a letter again that could not leave. A tab that writes another one is not touched. */
+function bringBack(letter, tab) {
+  if (tab && !tab.writing) tab.writing = letter;
+  else newTab(APP, { writing: letter });
+  redraw();
+}
+
+const notSaved = ({ message }) => notify(APP, 'The draft was not saved', message);
+
+/** Called before a tab shows something else. A letter that was begun stays in Drafts. */
+export async function leaveCompose(mine = thisTab(APP)) {
+  const tab = mine();
+  const letter = tab?.writing;
   if (!letter || letter.busy) return;
-  current = null;
+  tab.writing = null;
   try {
     await save(letter);
-  } catch ({ message }) {
-    notify('mail', 'The draft was not saved', message);
-    current ??= letter;
-    redraw();
+  } catch (error) {
+    notSaved(error);
+    bringBack(letter, mine());
   }
 }
 
+const waits = (letter) => letter && !letter.busy && isChanged(letter.draft, letter.saved);
+
+/** A tab with a letter only closes when the letter is in Drafts. */
+export function holdLetter({ writing }, id) {
+  if (!waits(writing)) return false;
+  save(writing).then(() => closeTab(APP, id), notSaved);
+  return true;
+}
+
+/** The same for a window. The letter in front stays with it until it opens again. */
+export function holdLetters() {
+  const letters = allTabs()
+    .filter((tab) => tab !== state)
+    .map(({ writing }) => writing)
+    .filter(waits);
+  if (!letters.length) return false;
+  Promise.all(letters.map(save)).then(() => closeWindow(APP), notSaved);
+  return true;
+}
+
 async function send() {
-  const letter = current;
+  const letter = state.writing;
   if (!letter || letter.busy) return;
   const { draft, account, answered } = letter;
   if (![draft.to, draft.cc, draft.bcc].some((field) => field.trim())) {
@@ -96,10 +141,13 @@ async function send() {
     await letter.work.catch(() => {});
     const { saved } = await ask('send', { account, answered, ...draft });
     if (!saved) notify('mail', 'Sent', 'The letter went out, but the server kept no copy in Sent.');
-    if (current === letter) current = null;
+    const tab = holderOf(letter);
+    if (tab) tab.writing = null;
     onChange(account, 'sent');
   } catch ({ message }) {
     Object.assign(letter, { busy: false, problem: message });
+    // Its tab was closed meanwhile.
+    if (!holderOf(letter)) bringBack(letter);
   }
   redraw();
 }
@@ -107,13 +155,13 @@ async function send() {
 /* ---------- Files ---------- */
 
 async function attach() {
-  const letter = current;
+  const letter = state.writing;
   const files = await chooseFiles('', 'Attach files', { go: 'Attach' });
   if (files) addFiles(letter, files);
 }
 
 function addFiles(letter, files) {
-  if (!letter || current !== letter || letter.busy) return;
+  if (!letter || !holderOf(letter) || letter.busy) return;
   let total = letter.draft.files.reduce((sum, file) => sum + (file.size ?? 0), 0);
   letter.problem = '';
   for (const { path, name, bytes = 0, size = bytes } of files) {
@@ -129,19 +177,19 @@ function addFiles(letter, files) {
 
 /* ---------- The window ---------- */
 
-export const composeTools = () =>
+export const composeTools = ({ busy }) =>
   toolGroup([
-    { action: 'mail:discard', label: 'Delete draft', icon: 'trash', disabled: current.busy },
+    { action: 'mail:discard', label: 'Delete draft', icon: 'trash', disabled: busy },
     {
       action: 'mail:attach',
       label: 'Attach a file',
       icon: 'attach',
-      disabled: current.busy || !system,
+      disabled: busy || !system,
     },
-  ]) + toolGroup([{ action: 'mail:send', label: 'Send', icon: 'send', disabled: current.busy }]);
+    { action: 'font:open', value: APP, label: 'Fonts…', icon: 'letters', disabled: busy },
+  ]) + toolGroup([{ action: 'mail:send', label: 'Send', icon: 'send', disabled: busy }]);
 
-export function renderCompose() {
-  const { id, account, draft, problem, busy } = current;
+export function renderCompose({ id, account, draft, problem, busy }) {
   const line = (label, name) =>
     `<label><span>${label}</span><input name="${name}" value="${esc(draft[name])}" autocomplete="off" spellcheck="false" maxlength="20000"></label>`;
   const list = accounts();
@@ -153,24 +201,43 @@ export function renderCompose() {
     ({ name, size }, i) =>
       `<span class="mail-file">${symbol('attach')}<span>${esc(name)}</span><small>${formatBytes(size ?? 0)}</small><button type="button" ${on('mail:detach', i)} aria-label="Remove ${esc(name)}">${symbol('close', 2.4)}</button></span>`,
   );
-  return `<form class="compose" data-key="${id}" data-form="mail-compose" ${busy ? 'inert' : ''}>${problem ? `<p class="mail-note problem" role="alert">${esc(problem)}</p>` : ''}${line('To:', 'to')}${line('Cc:', 'cc')}${line('Bcc:', 'bcc')}${sender}${line('Subject:', 'subject')}${files.length ? `<div class="mail-files">${files.join('')}</div>` : ''}<textarea name="text" aria-label="Text" dir="auto">\n${esc(draft.text)}</textarea></form>`;
+  return `<form class="compose" data-key="${id}" data-form="mail-compose" ${busy ? 'inert' : ''}>${problem ? `<p class="mail-note problem" role="alert">${esc(problem)}</p>` : ''}${line('To:', 'to')}${line('Cc:', 'cc')}${line('Bcc:', 'bcc')}${sender}${line('Subject:', 'subject')}${files.length ? `<div class="mail-files">${files.join('')}</div>` : ''}<textarea name="text" aria-label="Text" dir="auto" style="${esc(letterStyle(draft.look))}">\n${esc(draft.text)}</textarea></form>`;
 }
 
-export const composeTitle = () => (current.busy ? 'Sending…' : 'New Message');
+/** What gets lost on the way in most programs for mail is not offered. */
+const letters = {
+  title: 'For this whole letter. Whoever does not have the font sees a similar one.',
+  ...{ least: 10, most: 36, size: 14, takes: ['size', 'spacing', 'color', 'lines'] },
+  read: () => (state.writing && !state.writing.busy ? (state.writing.draft.look ?? {}) : null),
+  write(look) {
+    const { writing } = state;
+    if (!writing || writing.busy) return;
+    writing.draft.look = isPlain(look) ? undefined : look;
+    redraw();
+  },
+};
 
-export function initMailCompose(allAccounts, changed) {
+const letterStyle = (look) =>
+  [lookStyle(look), look?.size && `font-size:${look.size}px`].filter(Boolean).join(';');
+
+export const composeTitle = ({ busy }) => (busy ? 'Sending…' : 'New Message');
+
+/** `tab` is what the tab in front shows. */
+export function initMailCompose(tab, allAccounts, changed) {
+  state = tab;
   accounts = allAccounts;
   onChange = changed;
+  useFontPanel(APP, letters);
   registerActions({
     'mail:send': send,
     'mail:attach': attach,
-    'mail:add-files': (list) => addFiles(current, JSON.parse(list)),
+    'mail:add-files': (list) => addFiles(state.writing, JSON.parse(list)),
     'mail:detach': (i) => {
-      current.draft.files.splice(Number(i), 1);
+      state.writing.draft.files.splice(Number(i), 1);
       redraw();
     },
     'mail:save-draft': async () => {
-      const letter = current;
+      const letter = state.writing;
       if (!letter) return;
       letter.problem = await save(letter).then(
         () => '',
@@ -179,9 +246,9 @@ export function initMailCompose(allAccounts, changed) {
       redraw();
     },
     'mail:discard': async () => {
-      const letter = current;
+      const letter = state.writing;
       if (!letter) return;
-      current = null;
+      state.writing = null;
       redraw();
       await letter.work.catch(() => {});
       const { draft, account } = letter;
@@ -193,12 +260,14 @@ export function initMailCompose(allAccounts, changed) {
     },
   });
   document.addEventListener('input', ({ target }) => {
-    if (!current || !target.closest('.compose')) return;
-    if (target.name === 'account') current.account = target.value;
-    else if (target.name) current.draft[target.name] = target.value;
+    const { writing } = state;
+    if (!writing || !target.closest('.compose')) return;
+    if (target.name === 'account') writing.account = target.value;
+    else if (target.name) writing.draft[target.name] = target.value;
   });
   // A computer that loses its power loses at most a minute of writing.
   setInterval(() => {
-    if (current && !current.busy) save(current).catch(() => {});
+    for (const { writing } of allTabs())
+      if (writing && !writing.busy) save(writing).catch(() => {});
   }, 60_000);
 }

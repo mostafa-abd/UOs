@@ -285,16 +285,20 @@ impl Imap {
         if let Some(found) = boxes.iter().find(|place| place.role == Some(id)) {
             return Ok(found.name.clone());
         }
-        // On some servers everything lies below the inbox.
-        let below = boxes.iter().find(|place| place.name.to_ascii_uppercase().starts_with("INBOX") && place.name.len() > 6);
-        let only_below = boxes.iter().all(|place| place.name.to_ascii_uppercase().starts_with("INBOX"));
-        let name = match below.and_then(|place| place.name.chars().nth(5)) {
-            Some(mark) if only_below => format!("INBOX{mark}{title}"),
-            _ => title.to_owned(),
-        };
+        let name = name_for(&boxes, title);
+        self.create(name)
+    }
+
+    fn create(&mut self, name: String) -> Answer<String> {
         self.run(&format!("CREATE {}", quote(&name)?))?;
         let _ = self.run(&format!("SUBSCRIBE {}", quote(&name)?));
         Ok(name)
+    }
+
+    /// Makes a mailbox at the top, or below the inbox where everything is there.
+    pub fn make(&mut self, title: &str) -> Answer<String> {
+        let name = name_for(&self.boxes()?, title);
+        self.create(name)
     }
 
     pub fn select(&mut self, name: &str) -> Answer<Selected> {
@@ -478,6 +482,15 @@ impl Message<'_> {
         if let Some(Item::Text(bytes)) = self.field(name) { bytes } else { &[] }
     }
 
+    /// The lines of the header that were asked for. Servers write their names back as they like.
+    pub fn header(&self) -> &[u8] {
+        let is_it = |item: &Item| item.text().to_ascii_uppercase().starts_with("BODY[HEADER");
+        match self.fields.chunks(2).find(|pair| is_it(&pair[0])).and_then(|pair| pair.get(1)) {
+            Some(Item::Text(bytes)) => bytes,
+            _ => &[],
+        }
+    }
+
     pub fn uid(&self) -> Option<u32> {
         self.field("UID")?.number()
     }
@@ -590,6 +603,16 @@ impl Mailbox {
         }
         let title = names.join(" / ").chars().filter(|letter| !letter.is_control()).take(100).collect();
         Some(Mailbox { name, title, role })
+    }
+}
+
+/// On some servers everything lies below the inbox.
+fn name_for(boxes: &[Mailbox], title: &str) -> String {
+    let below = boxes.iter().find(|place| place.name.to_ascii_uppercase().starts_with("INBOX") && place.name.len() > 6);
+    let only_below = boxes.iter().all(|place| place.name.to_ascii_uppercase().starts_with("INBOX"));
+    match below.and_then(|place| place.name.chars().nth(5)) {
+        Some(mark) if only_below => format!("INBOX{mark}{title}"),
+        _ => title.to_owned(),
     }
 }
 

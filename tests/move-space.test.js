@@ -19,6 +19,8 @@ test('the space for the replacement is counted as the installer counts it', opti
   assert.equal(seen.NoData, '1 False');
   assert.equal(seen.NotKept, '0 False');
   assert.deepEqual([seen.Locked, seen.NoPassword], ['3.5 False', '3 False']);
+  // Left behind, kept, and kept without the folder that it lies in.
+  assert.deepEqual(seen.Temporary, ['10 False', '19 False', '7 False']);
   assert.equal(seen.Open, '0 True');
   // The installer keeps it as a part of C:\Old. Program Files goes with Windows.
   assert.deepEqual(seen.Between, ['C:\\Old\\Game']);

@@ -42,7 +42,7 @@ $Views = @{}     # path of a row -> the parts of it that change
 # Other parts that change. Every name is here from the start, because a missing one is an error.
 $Live = @{
     Fit = $null; Fits = $null; Listed = ''
-    Need = $null; Free = $null; Space = $null; Told = $null; Counted = -1; Bar = $null; Now = $null; HowFar = $null
+    Need = $null; Free = $null; Space = $null; Told = $null; Counted = -1; Bar = $null; Now = $null; HowFar = $null; Temporary = $null
 }
 $Choice = @()    # the files as the summary showed them
 $Between = @()   # folders of programs that stand between them
@@ -387,6 +387,38 @@ function Set-NodeAnswer($Node, $Value) {
     foreach ($view in $Views.Values) { Update-NodeView $view }
 }
 
+# All temporary files together, and whether all of them are counted.
+function Get-TemporaryBytes($Rows) {
+    $sum = 0L
+    $open = [bool] @($Rows | Where-Object { $_.Bytes -lt 0 -and $_.Kind -eq 'settings' }).Count
+    foreach ($node in Get-TemporaryNode $Rows $State.Found.Temporary) { if ($node.Bytes -lt 0) { $open = $true } else { $sum += $node.Bytes } }
+    return $sum, $open
+}
+
+function Get-TemporaryText($Rows) {
+    $sum, $open = Get-TemporaryBytes $Rows
+    if ($open) { return T '{0} so far. The calculation is still in progress.' (Get-SizeText $sum) }
+    return Get-SizeText $sum
+}
+
+function New-TemporaryAnswer {
+    $answer = New-Answer (T 'Keep') (T 'Leave behind') $null {
+        $State.Found.Temporary.Keep = $this.Tag.Value; $State.Found.Temporary.Decided = $true
+        if ($State.Page -eq 'Summary') { $State.Adjusted = $true }
+        Show-Page
+    } (T 'Temporary files of programs')
+    Set-Answer $answer $State.Found.Temporary.Keep
+    return $answer
+}
+
+function New-TemporaryCard {
+    $Live.Temporary = New-Text (Get-TemporaryText $State.Found.Files) 13 'soft'
+    $words = New-Stack 'Vertical' @((New-Text (T 'Temporary files of programs') 17 'text' $true), (New-Text (T 'Programs create these files again when they need them. They are left behind unless you keep them.') 13 'soft'), $Live.Temporary)
+    $answer = New-TemporaryAnswer
+    $answer.Margin = Get-Edge 12 0 0 0
+    return New-Card (New-Line $words $answer)
+}
+
 function New-Section([string] $Title, [string] $More, $Rows, [bool] $Closed) {
     $id = "section:$Title"
     if (-not $State.Open.ContainsKey($id)) { $State.Open[$id] = -not $Closed }
@@ -423,6 +455,7 @@ function Show-Files {
         $text = T 'This drive remains unchanged. Your choices here apply only to a trial, in which files are copied.'
         Add-Body (New-Section (T 'Drive {0}' (Get-Fixed $group.Name)) $text $group.Group $false)
     }
+    Add-Body (New-TemporaryCard)
     $settings = @($found.Files | Where-Object { $_.Kind -ne 'files' })
     if ($settings.Count) {
         Add-Body (New-Section (T 'Folders of programs and their settings') (T 'You do not need to open this section. The data of your programs is transferred with them, and everything else is kept.') $settings $true)
@@ -805,7 +838,7 @@ function Get-FitText([long] $Number) { return "$Number $(T 'GB')" }
 function Request-Size {
     $script:Between = @(Get-ProgramNode $State.Found.Files $Choice $State.Found.System)
     if (-not $Shared) { return }
-    foreach ($node in $Choice + $Between) {
+    foreach ($node in $Choice + $Between + @(Get-TemporaryNode $Choice $State.Found.Temporary)) {
         if ($node.Bytes -lt 0 -and (Test-Inside $node.Path "$($State.Found.System)\")) { $Shared.Urgent.Enqueue($node) }
     }
 }
@@ -832,7 +865,7 @@ function Update-Fit([long] $Package) {
     if (-not $Live.Fit) { return }
     $system = $State.Found.System
     $extra = @(@($State.SignIns) + @($State.Passwords) | ForEach-Object { $_.File })
-    $sum, $open = Get-ComingBytes $Choice $Between $State.Found.Programs $system ([bool] $State.Password) $extra
+    $sum, $open = Get-ComingBytes $Choice $State.Found.Temporary $Between $State.Found.Programs $system ([bool] $State.Password) $extra
     $open = $open -or ($Shared -and $Shared.Busy)
     $fit = Get-Fit (Get-RequiredRoom $sum) (Get-AvailableRoom (Get-FreeSpace "$system\") (Get-PageFileBytes $system) $Package)
     $view = $Live.Fit
@@ -855,6 +888,10 @@ function Update-Fit([long] $Package) {
 
 # The largest folders that can be left out: on the drive of Windows, and programs on other drives.
 function Get-LargeKept {
+    $sum, $open = Get-TemporaryBytes $Choice
+    if ($sum -ge 500MB) {
+        [pscustomobject]@{ Thing = $null; Name = T 'Temporary files of programs'; Path = ''; Bytes = $sum; Keep = $State.Found.Temporary.Keep; Settings = $false }
+    }
     foreach ($node in $Choice) {
         if ($node.Bytes -lt 500MB -or -not (Test-Inside $node.Path "$($State.Found.System)\")) { continue }
         [pscustomobject]@{ Thing = $node; Name = Get-NodeName $node; Path = $node.Path; Bytes = $node.Bytes; Keep = (Get-Decision $node) -ne $false; Settings = $node.Kind -ne 'files' }
@@ -876,10 +913,17 @@ function Show-FitList {
     $list = $Live.Fit.List
     $list.Children.Clear()
     foreach ($one in $all) {
+        $name = New-Text (T '{0}, {1}' (Get-Fixed $one.Name) (Get-SizeText $one.Bytes)) 14
+        if (-not $one.Thing) {
+            # They have many places.
+            $words = New-Stack 'Vertical' @($name, (New-Text (T 'Programs create these files again when they need them.') 12 'soft'))
+            [void] $list.Children.Add((New-Line $words (New-TemporaryAnswer) (Get-Edge 0 4 0 4)))
+            continue
+        }
         $path = New-Text $one.Path 12 'soft'
         $path.FlowDirection = 'LeftToRight'
         if ($State.Language -eq 'ar') { $path.TextAlignment = 'Right' }
-        $words = @((New-Text (T '{0}, {1}' (Get-Fixed $one.Name) (Get-SizeText $one.Bytes)) 14), $path)
+        $words = @($name, $path)
         if ($one.Settings) { $words += New-Text (T 'The data of the programs that you transfer is included separately.') 12 'soft' }
         $answer = New-Answer (T 'Keep') (T 'Leave behind') $one.Thing { Set-LargeKept $this.Tag.Item $this.Tag.Value } $one.Path
         Set-Answer $answer $one.Keep
@@ -1034,8 +1078,12 @@ function Show-Summary {
     $Live.Space = New-Stack
     Add-Body $Live.Space
 
-    $path = { param($Node) "$(Get-Fixed $Node.Path)  ($(Get-SizeText $Node.Bytes))" }
+    $path = { param($Node) if ($Node -is [string]) { return $Node }; "$(Get-Fixed $Node.Path)  ($(Get-SizeText $Node.Bytes))" }
     $gone = @($choice | Where-Object { (Get-Decision $_) -eq $false })
+    if (-not $found.Temporary.Keep) {
+        $sum, $isOpen = Get-TemporaryBytes $choice
+        $gone = @("$(T 'Temporary files of programs')  ($(Get-SizeText $(if ($isOpen) { -1 } else { $sum })))") + $gone
+    }
     New-List (T 'Files that are left behind') 'bad' (T 'These files will not be available on Universal OS.') $gone $path
     $open = @($choice | Where-Object { $_.Kind -eq 'files' -and $null -eq (Get-Decision $_) })
     $text = $(if ($State.Trial) { T 'These files remain in place and are not part of the trial.' } else { T 'These files are kept.' })
@@ -1064,7 +1112,7 @@ function Get-DiskFile([string] $Folder) {
 
 function Start-Writing {
     $move = @{
-        Programs = $State.Found.Programs; Files = $Choice; SignIns = @($State.SignIns); System = $State.Found.System
+        Programs = $State.Found.Programs; Files = $Choice; Temporary = $State.Found.Temporary; SignIns = @($State.SignIns); System = $State.Found.System
         Passwords = @($State.Passwords); Password = $State.Password; GitHub = $State.GitHub
         User = $State.Found.User; Folder = (Join-Path $State.Target $PackageName); Trial = $State.Trial
     }
@@ -1284,6 +1332,7 @@ function Update-Window {
         if ($fits -ne $Live.Fits) { Show-Page }
         return
     }
+    if ($Live.Temporary) { $Live.Temporary.Text = Get-TemporaryText $State.Found.Files }
     foreach ($view in @($Views.Values)) {
         if ($view.Counted) { continue }
         $known = $(if ($view.ContainsKey('Node')) { $view.Node.Bytes -ge 0 } else { $null -ne $view.Item.Sizes })

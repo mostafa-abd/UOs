@@ -71,8 +71,9 @@ function checkPackage({ folder, move, names }) {
   }
   const paths = move.files.map(({ from }) => from);
   assert.equal(new Set(paths).size, paths.length);
-  for (const a of paths)
-    for (const b of paths) assert.ok(!a.startsWith(`${b}\\`), `${a} is in ${b}`);
+  // Only temporary files may lie inside of another entry.
+  const own = move.files.filter(({ temporary }) => !temporary).map(({ from }) => from);
+  for (const a of own) for (const b of own) assert.ok(!a.startsWith(`${b}\\`), `${a} is in ${b}`);
   for (const { id, way, expect, why, parts } of move.programs) {
     assert.match(id, /^[a-z0-9][a-z0-9-]*$/);
     assert.ok(['linux', 'wine', 'web', 'alternative', 'unknown'].includes(way), id);
@@ -91,13 +92,15 @@ test('a real move: files stay in place, programs and sign-ins come along', optio
   assert.equal(all.result.error, undefined);
   checkPackage(all);
   const { move, root, names } = all;
-  const files = Object.fromEntries(move.files.map((file) => [short(file.from, root), file]));
+  const entries = move.files.filter(({ temporary }) => !temporary);
+  const files = Object.fromEntries(entries.map((file) => [short(file.from, root), file]));
   assert.deepEqual(Object.keys(files).toSorted(), [
     'c/Games/notes.txt',
     'c/Old stuff/a.txt',
     'c/Old stuff/b.txt',
     'c/Old stuff/cloud too.txt',
     'c/Program Files/Lost',
+    'c/Users/Name/.cache',
     'c/Users/Name/.claude',
     'c/Users/Name/.claude.json',
     'c/Users/Name/.tool',
@@ -111,6 +114,21 @@ test('a real move: files stay in place, programs and sign-ins come along', optio
   ]);
   for (const file of move.files) assert.equal(file.place, 'stays');
   assert.ok(!names.some((name) => name.startsWith('files/')));
+  // What programs make again stays behind, and only where it is certain.
+  const caches = move.files.filter(({ temporary }) => temporary);
+  const inEdge = 'c/Users/Name/AppData/Local/Microsoft/Edge/User Data/Default';
+  assert.deepEqual(caches.map(({ from }) => short(from, root)).toSorted(), [
+    'c/Users/Name/.cache/huggingface/hub',
+    'c/Users/Name/.cache/tool',
+    `${inEdge}/Cache`,
+    `${inEdge}/Service Worker/CacheStorage`,
+    'c/Users/Name/AppData/Local/Temp',
+    'c/Users/Name/AppData/Roaming/Notes/Cache',
+  ]);
+  for (const { keep, decided, bytes, count } of caches) {
+    assert.deepEqual([keep, decided, count], [false, false, 1]);
+    assert.ok(bytes > 0);
+  }
   const documents = files['c/Users/Name/Documents'];
   assert.deepEqual([documents.keep, documents.decided, documents.to], [true, true, '~/Documents']);
   assert.equal(files['c/Users/Name/Downloads'].keep, false);

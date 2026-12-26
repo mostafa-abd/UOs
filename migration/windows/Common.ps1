@@ -145,8 +145,9 @@ function Get-OneDriveRoot {
 }
 
 # Counts files from the folder listing only, so no file is opened or downloaded. $Stop says when to give up.
-# $Tell gets the path and the reason of everything that is not counted.
-function Measure-Folder([string] $Root, [string[]] $Others, [scriptblock] $Stop, [scriptblock] $Tell) {
+# $Tell gets the path and the reason of everything that is not counted, and $Aside is asked which
+# folders are left for later.
+function Measure-Folder([string] $Root, [string[]] $Others, [scriptblock] $Stop, [scriptblock] $Tell, [scriptblock] $Aside) {
     $hiddenSystem = 0x6
     $directory = 0x10
     $reparse = 0x400
@@ -201,6 +202,7 @@ function Measure-Folder([string] $Root, [string[]] $Others, [scriptblock] $Stop,
                         if ($Tell) { & $Tell $item.FullName 'stored online only' }
                         continue
                     }
+                    if ($Aside -and (& $Aside $item.FullName $item.Name)) { continue }
                     $queue.Push($item.FullName)
                 } elseif ($bits -band $online) {
                     $result.onlineOnlyFiles++

@@ -16,7 +16,8 @@ $ProfileOwn = '^(ntuser\..*|ntuser\.dat.*|Application Data|Cookies|Local Setting
 $ProgramFilesOwn = '^(Common Files|Internet Explorer|ModifiableWindowsApps|WindowsApps|Windows .+|WindowsPowerShell|' +
     'MSBuild|Reference Assemblies|Uninstall Information|desktop\.ini)$'
 
-# One row of the tree. Kind: 'files', 'settings' (of programs) or 'program' (belongs to one that is listed).
+# One row of the tree. Kind: 'files', 'settings' (of programs), 'program' (belongs to one that is
+# listed) or 'temporary' (has no row of its own, see Get-TemporaryNode).
 function New-FileNode([string] $Path, [bool] $Folder, [string] $Kind, [string] $To, $Parent) {
     [pscustomobject]@{
         Path = $Path; Name = $(if ($Path -match '^[A-Za-z]:\\?$') { $Path } else { Split-Path $Path -Leaf })
@@ -26,6 +27,8 @@ function New-FileNode([string] $Path, [bool] $Folder, [string] $Kind, [string] $
         Children = $null  # filled when somebody looks into it
         Bytes = -1L; Count = -1L; Online = 0L; Unread = 0; More = $false
         Skipped = @()     # what in it cannot be taken along, with the reason
+        Temporary = @()   # caches in it, found while it is counted. Its size is without them
+        Caches = @()      # caches directly in it, found when somebody looks into it
     }
 }
 
@@ -113,6 +116,10 @@ function Open-FileNode($Node, $Owned, [string[]] $Personal, [int] $Most = 200) {
             $files++
             if ($Most -and $files -gt $Most) { $Node.More = $true; continue }
         }
+        if ($isFolder -and (Test-Temporary $item.FullName)) {
+            $Node.Caches += New-FileNode $item.FullName $true 'temporary' (Join-To $Node.To $item.Name) $null
+            continue
+        }
         $child = New-FileNode $item.FullName $isFolder $Node.Kind (Join-To $Node.To $item.Name) $Node
         if (-not $isFolder) { $child.Bytes = $item.Length; $child.Count = 1 }
         Set-NodeOwner $child $Owned
@@ -170,6 +177,19 @@ function Get-FileChoice($Rows, $Owned, [string[]] $Personal) {
     }
 }
 
+# All temporary files are one decision. These are the folders that it is about. $Temporary: what
+# Find-Thing gave.
+function Get-TemporaryNode($Choice, $Temporary) {
+    $Temporary.Nodes
+    $seen = New-Object 'Collections.Generic.HashSet[string]'
+    foreach ($node in $Choice) {
+        if ((Get-Decision $node) -ne $false) { $node.Temporary }
+        for ($one = $node.Parent; $null -ne $one -and $seen.Add($one.Path); $one = $one.Parent) {
+            if ((Get-Decision $one) -ne $false) { $one.Caches }
+        }
+    }
+}
+
 $MostSkipped = 300  # of one row, or the list of the package gets too long for the installer
 
 # Links and folders that cannot be opened have no row. The ones next to the rows on the drive of
@@ -220,8 +240,25 @@ function Measure-FileNode($Node, [string[]] $Personal, [scriptblock] $Stop) {
         if ($skipped.Count -lt $MostSkipped) { $skipped.Add((New-LeftOut $Path.Replace('\\?\', '') $Why)) }
         elseif ($skipped.Count -eq $MostSkipped) { $skipped.Add((New-LeftOut $Node.Path 'contains more items that are not transferred')) }
     }
-    $sizes = Measure-Folder $Node.Path $others $Stop $tell
+    $later = New-Object Collections.Generic.List[string]
+    $isCache = $(if ($Node.Kind -ne 'temporary') {
+        {
+            param($Path, $Name)
+            if (-not $TemporaryNames.Contains($Name) -and $Path.IndexOf('\.cache\', [StringComparison]::OrdinalIgnoreCase) -lt 0) { return $false }
+            if (-not (Test-Temporary $Path)) { return $false }
+            $later.Add($Path.Replace('\\?\', ''))
+            return $true
+        }
+    })
+    $sizes = Measure-Folder $Node.Path $others $Stop $tell $isCache
     if (-not $sizes.complete) { return }
+    $caches = @(foreach ($path in $later) {
+        $cache = New-FileNode $path $true 'temporary' (Join-To $Node.To $path.Substring($Node.Path.TrimEnd('\').Length + 1).Replace('\', '/')) $null
+        Measure-FileNode $cache $Personal $Stop
+        if ($cache.Bytes -lt 0) { return }
+        $cache
+    })
+    $Node.Temporary = $caches
     $Node.Skipped = $skipped.ToArray()
     $Node.Online = $sizes.onlineOnlyFiles; $Node.Unread = $sizes.skippedFolders
     $Node.Count = $sizes.files + $sizes.onlineOnlyFiles

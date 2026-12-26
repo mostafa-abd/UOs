@@ -496,6 +496,7 @@ function Remove-HalfPackage([string] $Folder) {
 }
 
 <# Writes the package into a new folder. $Move holds:
+     Temporary          the decision about temporary files, see Get-TemporaryNode
      Programs, Files    what Get-MoveProgram and Get-FileChoice gave, with the decisions
      SignIns            files of the extension: Program (id of a browser), Folder and Profile, File
      Passwords          files that a browser exported: Program, Folder, File
@@ -578,11 +579,19 @@ function Write-CheckedPackage($Move, [string] $folder, $Checked, [scriptblock] $
             $entry = Write-ProgramPart $one $out $Each
             if ($entry) { $programs[$one.Program.Id].parts += $entry }
         }
+        # They lie inside of other entries, or next to them. The longest path decides.
+        foreach ($node in Get-TemporaryNode $Move.Files $Move.Temporary) {
+            $node.Keep = $Move.Temporary.Keep
+            $entry = Write-FileEntry ([pscustomobject]@{ File = $node; Copy = $false }) $Move $out $Each
+            $entry.decided = $Move.Temporary.Decided; $entry.temporary = $true
+            $files.Add($entry)
+        }
         # Files that stay in their places are not copied here, so nobody else would name these.
         if (-not $Move.Trial) {
             $named = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
             foreach ($one in $left) { [void] $named.Add($one.From) }
-            $kept = @($Move.Files | Where-Object { (Get-Decision $_) -ne $false -and (Test-Inside $_.Path "$($Move.System)\") })
+            $all = @($Move.Files) + @(Get-TemporaryNode $Move.Files $Move.Temporary)
+            $kept = @($all | Where-Object { (Get-Decision $_) -ne $false -and (Test-Inside $_.Path "$($Move.System)\") })
             foreach ($one in @(Get-SkippedItem $Move.Files $Move.System $Move.User) + @($kept | ForEach-Object { Get-SkippedPart $_ })) {
                 if ($one -and $named.Add($one.From)) { $left.Add($one) }
             }

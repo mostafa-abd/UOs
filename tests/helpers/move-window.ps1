@@ -67,7 +67,8 @@ $programs = @(foreach ($id in 'edge', 'chrome', 'telegram', 'vscode', 'github-cl
         Sizes = @(New-Size "$me\AppData\Roaming\$id" $(if ($id -eq 'telegram') { 980MB } else { 12MB }) ($id -eq 'telegram'))
     }
 })
-$State.Found = @{ Programs = $programs; Owned = @{}; System = 'C:'; User = $me; Personal = @(); Files = $rows }
+$temporary = [pscustomobject]@{ Keep = $false; Decided = $false; Nodes = @(New-Made "$me\AppData\Local\Temp" 'temporary' '~/From Windows/Drive C/Users/Sam/AppData/Local/Temp' 5.2GB) }
+$State.Found = @{ Programs = $programs; Owned = @{}; System = 'C:'; User = $me; Personal = @(); Files = $rows; Temporary = $temporary }
 $code = $programs | Where-Object { $_.Id -eq 'vscode' }
 $code.Sizes += New-Size "$me\.vscode\extensions" 2.6GB $false $true
 $code.Out = @("$me\.vscode\extensions")
@@ -273,7 +274,7 @@ if ($Pack) {
         [IO.File]::WriteAllText("$Pack\$name\file.txt", "This is $name.")
     }
     $State.Found = @{
-        Programs = @($programs | Where-Object { $_.Id -in 'edge', 'chrome' }); Owned = @{}; System = $Pack.Substring(0, 2); User = $me; Personal = @()
+        Programs = @($programs | Where-Object { $_.Id -in 'edge', 'chrome' }); Owned = @{}; System = $Pack.Substring(0, 2); User = $me; Personal = @(); Temporary = [pscustomobject]@{ Keep = $false; Decided = $false; Nodes = @() }
         Files = @('one', 'two' | ForEach-Object { New-FileNode "$Pack\$_" $true 'files' "~/$_" $null })
     }
     $State.Open.Clear()
@@ -340,7 +341,7 @@ if ($Pack) {
 if ($Fit) {
     # The timer and the counting next to the window are the real ones here.
     $State.Found = @{
-        Programs = @($programs | Where-Object { $_.Id -eq 'edge' }); Owned = @{}; System = $Fit.Substring(0, 2); User = $me; Personal = @()
+        Programs = @($programs | Where-Object { $_.Id -eq 'edge' }); Owned = @{}; System = $Fit.Substring(0, 2); User = $me; Personal = @(); Temporary = [pscustomobject]@{ Keep = $false; Decided = $false; Nodes = @() }
         Files = @('Videos', 'Old' | ForEach-Object { New-FileNode "$Fit\$_" $true 'files' "~/$_" $null })
     }
     foreach ($item in $State.Found.Programs) { $item.Bundle.Data = @(); $item.Sizes = $null }

@@ -23,6 +23,7 @@ function Find-Thing([string] $MapFile) {
     return @{
         Programs = @($programs | Sort-Object Name); Owned = $owned; System = $system; User = $env:USERPROFILE
         Personal = @($personal | ForEach-Object { $_.Path })
+        Temporary = [pscustomobject]@{ Keep = $false; Decided = $false; Nodes = @() }
         Files = @(Get-FileTree $system $env:USERPROFILE $drives $personal $owned)
     }
 }
@@ -32,7 +33,7 @@ function Measure-Thing($Found, $Shared) {
     $files = @($Found.Files | Where-Object { $_.Kind -eq 'files' })
     # Other drives stay as they are, so they can wait.
     $here = @($files | Where-Object { Test-Inside $_.Path "$($Found.System)\" })
-    $rows = $here + $Found.Programs + @($files | Where-Object { $_ -notin $here }) + @($Found.Files | Where-Object { $_.Kind -eq 'settings' })
+    $rows = $here + $Found.Programs + @($files | Where-Object { $_ -notin $here }) + @($Found.Files | Where-Object { $_.Kind -eq 'settings' }) + $Found.Temporary.Nodes
     $waiting = New-Object Collections.Generic.Queue[object]
     foreach ($row in $rows) { $waiting.Enqueue($row) }
     $again = New-Object Collections.Generic.Queue[object]

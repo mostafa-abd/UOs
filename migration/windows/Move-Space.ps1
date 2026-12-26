@@ -24,11 +24,17 @@ function Get-ProgramNode($Rows, $Choice, [string] $System) {
 # a part on another drive counts too. $WithLocked: there is a password, so locked files come along.
 # $Extra: files with sign-ins and passwords, by path.
 # Gives the bytes, and whether something is not counted yet.
-function Get-ComingBytes($Choice, $Nodes, $Programs, [string] $System, [bool] $WithLocked, [string[]] $Extra) {
+function Get-ComingBytes($Choice, $Temporary, $Nodes, $Programs, [string] $System, [bool] $WithLocked, [string[]] $Extra) {
     $sum = 0L; $open = $false
     foreach ($node in $Choice) {
         if ((Get-Decision $node) -eq $false -or -not (Test-Inside $node.Path "$System\")) { continue }
         if ($node.Bytes -lt 0) { $open = $true } else { $sum += $node.Bytes }
+    }
+    if ($Temporary.Keep) {
+        foreach ($node in Get-TemporaryNode $Choice $Temporary) {
+            if (-not (Test-Inside $node.Path "$System\")) { continue }
+            if ($node.Bytes -lt 0) { $open = $true } else { $sum += $node.Bytes }
+        }
     }
     foreach ($node in $Nodes) { if ($node.Bytes -lt 0) { $open = $true } else { $sum += $node.Bytes } }
     foreach ($item in $Programs) {
@@ -82,5 +88,5 @@ function Measure-Again($Node, [string[]] $Personal, [scriptblock] $Stop) {
     $new.Bytes = -1L
     if (Test-Path -LiteralPath $Node.Path) { Measure-FileNode $new $Personal $Stop } else { $new.Bytes = 0L; $new.Count = 0L }
     if ($new.Bytes -lt 0) { return }
-    foreach ($name in 'Skipped', 'Count', 'Online', 'Unread', 'Bytes') { $Node.$name = $new.$name }
+    foreach ($name in 'Skipped', 'Temporary', 'Count', 'Online', 'Unread', 'Bytes') { $Node.$name = $new.$name }
 }

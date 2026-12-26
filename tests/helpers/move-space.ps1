@@ -14,12 +14,14 @@ function New-Part([string] $Path, [double] $Size, [string] $Kind = 'data', [bool
     [pscustomobject]@{ Kind = $Kind; Stays = $Stays; Path = $Path; Bytes = [long] ($Size * $gb); Locked = $Locked }
 }
 function New-Choice($Sizes, [bool] $Keep = $true, [bool] $Data = $true, $Out = @()) { [pscustomobject]@{ Keep = $Keep; Data = $Data; Sizes = $Sizes; Out = $Out } }
-function Get-Sum($Rows, $Programs, [bool] $Locked = $true, $Nodes = @()) {
-    $sum, $open = Get-ComingBytes $Rows $Nodes $Programs 'C:' $Locked @()
+function Get-Sum($Rows, $Programs, [bool] $Locked = $true, [bool] $WithTemporary = $false) {
+    $temporary = [pscustomobject]@{ Keep = $WithTemporary; Nodes = @(New-Row "$me\AppData\Local\Temp" 7 $null 'temporary') }
+    $sum, $open = Get-ComingBytes $Rows $temporary @() $Programs 'C:' $Locked @()
     return "$($sum / $gb) $open"
 }
 
 $data = New-Row "$me\AppData" 10 $null 'settings'
+$data.Temporary = @(New-Row "$me\AppData\Roaming\App\Cache" 2 $null 'temporary')
 $inside = New-Part "$me\AppData\Roaming\App" 3
 $away = New-Part 'D:\Games\Data' 2 'data' $true
 $program = New-Part 'C:\Program Files\App' 1 'program'
@@ -38,6 +40,7 @@ $result = [ordered]@{
     NotKept = Get-Sum @() @(New-Choice @($program, $inside, $away) $false)
     Locked = Get-Sum @() @(New-Choice @($inside, $locked))
     NoPassword = Get-Sum @() @(New-Choice @($inside, $locked)) $false
+    Temporary = (Get-Sum @($data) @()), (Get-Sum @($data) @() $true $true), (Get-Sum @(New-Row "$me\AppData" 10 $false 'settings') @() $true $true)
     Open = Get-Sum @(New-Row "$me\Documents" -0.000000001 $true) @(New-Choice $null)
     Between = @(Get-ProgramNode @($old, $hidden) @() 'C:' | ForEach-Object { $_.Path })
     Required = @(0, 3.9, 4, 10, 60 | ForEach-Object { (Get-RequiredRoom ([long] ($_ * $gb))) / $gb })

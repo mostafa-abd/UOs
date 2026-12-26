@@ -28,6 +28,9 @@ $made = [ordered]@{
     "$me\AppData\Roaming\Telegram Desktop\tdata\key" = 'secret-telegram'; "$me\AppData\Roaming\Notes\open.xml" = 'open'
     "$me\AppData\Roaming\Notes\Network\Cookies" = 'secret-notes'; "$me\AppData\Roaming\Notes\Cache\big" = 'cache'
     "$me\AppData\Roaming\Notes\Local State" = 'secret-bound'; "$c\Program Files\Twice\twice.exe" = 'twice'
+    "$me\AppData\Local\Temp\t.tmp" = 'temporary'; "$me\.cache\tool\big" = 'made again'; "$me\.cache\huggingface\token" = 'secret-model'
+    "$me\.cache\huggingface\hub\model" = 'model'; "$edge\Service Worker\CacheStorage\page" = 'page'
+    "$edge\Service Worker\Database\1" = 'data'; "$edge\Cache\f" = 'cache'; "$me\AppData\Roaming\Game\Cache\mine" = 'nobody knows'
     "$me\AppData\Roaming\Twice\a" = 'a'; "$me\AppData\Roaming\Thrice\b" = 'b'
 }
 foreach ($path in $made.Keys) {
@@ -123,7 +126,7 @@ $results = foreach ($kind in $Case -split ',') {
     $signIn = "$Root\$kind.uosmove"
     [IO.File]::WriteAllText($signIn, $(if ($kind -eq 'badfile') { 'x' * 80 } else { 'UOSMOVE1' + ('x' * 80) }))
     $move = @{
-        Programs = $programs; Files = $files; System = $c; User = $me
+        Programs = $programs; Files = $files; Temporary = [pscustomobject]@{ Keep = $false; Decided = $false; Nodes = @() }; System = $c; User = $me
         SignIns = @([pscustomobject]@{ Program = 'edge'; Folder = 'Default'; Profile = 'Home'; File = $signIn })
         Passwords = @([pscustomobject]@{ Program = 'edge'; Folder = 'Profile 1'; File = "$me\Documents\passwords.csv" })
         Password = $(if ($kind -ne 'open') { $password }); GitHub = $true

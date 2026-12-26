@@ -1,0 +1,17 @@
+# Where Claude and Claude Code and their updates come from. Only the keeper reads this file, and only
+# when somebody has added one of them here. The keeper brings the key and checks it, see browsers.rs.
+Types: deb
+URIs: https://downloads.claude.ai/claude-desktop/apt/stable/
+Suites: stable
+Components: main
+Architectures: amd64
+Languages: none
+Signed-By: /etc/universal-os/claude.gpg
+
+Types: deb
+URIs: https://downloads.claude.ai/claude-code/apt/stable/
+Suites: stable
+Components: main
+Architectures: amd64
+Languages: none
+Signed-By: /etc/universal-os/claude.gpg

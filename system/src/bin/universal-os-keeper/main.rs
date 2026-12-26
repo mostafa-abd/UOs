@@ -31,7 +31,7 @@
 //! { "ask": "start-over-state" }             whether a reset can be taken back
 //! { "ask": "start-over", "what", "password" }  "settings", "everything" or "undo" at the next start, see reset.rs
 //! { "ask": "browsers" }                     whether a browser is being added, see browsers.rs
-//! { "ask": "add-browser", "browser" }       brings "chrome" or "edge" from its maker
+//! { "ask": "add-browser", "browser" }       brings a browser or a tool, see browsers.rs
 //! { "ask": "drivers" }                      what is known about drivers that were installed
 //! { "ask": "fix-drivers", "fix": [words] }  installs what helps this computer, see repair.rs
 //! { "ask": "drivers-automatic", "on" }      whether free drivers come by themselves

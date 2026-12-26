@@ -16,7 +16,7 @@ Package: *
 Pin: origin "brave-browser-apt-release.s3.brave.com"
 Pin-Priority: -1
 
-Explanation: The same for Chrome and Edge, when somebody adds them.
+Explanation: The same for programs of other makers, when somebody adds them.
 Package: google-chrome-stable
 Pin: origin "dl.google.com"
 Pin-Priority: 500
@@ -31,4 +31,28 @@ Pin-Priority: 500
 
 Package: *
 Pin: origin "packages.microsoft.com"
+Pin-Priority: -1
+
+Package: claude-desktop claude-code
+Pin: origin "downloads.claude.ai"
+Pin-Priority: 500
+
+Package: *
+Pin: origin "downloads.claude.ai"
+Pin-Priority: -1
+
+Package: antigravity-app
+Pin: origin "us-central1-apt.pkg.dev"
+Pin-Priority: 500
+
+Package: *
+Pin: origin "us-central1-apt.pkg.dev"
+Pin-Priority: -1
+
+Package: teamviewer
+Pin: origin "linux.teamviewer.com"
+Pin-Priority: 500
+
+Package: *
+Pin: origin "linux.teamviewer.com"
 Pin-Priority: -1

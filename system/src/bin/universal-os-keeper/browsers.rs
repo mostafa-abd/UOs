@@ -1,5 +1,5 @@
-//! Brings Chrome and Edge, for those who used them before. They come from the server of the maker and
-//! are checked with the key of the maker, whose number is written here. Updates then come with those
+//! Brings Chrome, Edge, Claude, Antigravity and TeamViewer, for those who used them before. They come from the server of the maker
+//! and are checked with the key of the maker, whose number is written here. Updates then come with those
 //! of the system. Other browsers are in the image or in the Store.
 
 use crate::base64;
@@ -25,10 +25,12 @@ pub struct Maker {
     /// The numbers of the keys that count. Everything else in the file is left out.
     numbers: &'static [&'static str],
     /// Their package writes a place for updates of its own, unless this file says no.
-    settings: &'static str,
+    settings: Option<(&'static str, &'static str)>,
 }
 
-const MAKERS: [Maker; 2] = [
+const NO_PLACE: &str = "# Universal OS brings the updates.\nrepo_add_once=\"false\"\nrepo_reenable_on_distupgrade=\"false\"\n";
+
+const MAKERS: [Maker; 6] = [
     Maker {
         id: "chrome",
         name: "Google Chrome",
@@ -38,7 +40,7 @@ const MAKERS: [Maker; 2] = [
         keys: &["https://dl.google.com/linux/linux_signing_key.pub"],
         key: "/etc/universal-os/chrome.gpg",
         numbers: &["EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796"],
-        settings: "/etc/default/google-chrome",
+        settings: Some(("/etc/default/google-chrome", NO_PLACE)),
     },
     Maker {
         id: "edge",
@@ -49,12 +51,58 @@ const MAKERS: [Maker; 2] = [
         keys: &["https://packages.microsoft.com/keys/microsoft.asc", "https://packages.microsoft.com/keys/microsoft-2025.asc"],
         key: "/etc/universal-os/edge.gpg",
         numbers: &["BC528686B50D79E339D3721CEB3E94ADBE1229CF", "AA86F75E427A19DD33346403EE4D7792F748182B"],
-        settings: "/etc/default/microsoft-edge",
+        settings: Some(("/etc/default/microsoft-edge", NO_PLACE)),
+    },
+    Maker {
+        id: "claude",
+        name: "Claude",
+        package: "claude-desktop",
+        program: "/usr/bin/claude-desktop",
+        server: Server::Claude,
+        keys: &["https://downloads.claude.ai/claude-desktop/key.asc"],
+        key: "/etc/universal-os/claude.gpg",
+        numbers: &["31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE"],
+        settings: Some(("/etc/default/claude-desktop", "# Universal OS brings the updates.\nCLAUDE_DESKTOP_ADD_REPO=\"false\"\n")),
+    },
+    Maker {
+        id: "claude-code",
+        name: "Claude Code",
+        package: "claude-code",
+        program: "/usr/bin/claude",
+        server: Server::Claude,
+        keys: &["https://downloads.claude.ai/keys/claude-code.asc"],
+        key: "/etc/universal-os/claude.gpg",
+        numbers: &["31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE"],
+        settings: None,
+    },
+    Maker {
+        id: "antigravity",
+        name: "Antigravity",
+        package: "antigravity-app",
+        // Its maker does not say where the program is, but dpkg has a list of its files.
+        program: "/var/lib/dpkg/info/antigravity-app.list",
+        server: Server::Antigravity,
+        keys: &["https://us-central1-apt.pkg.dev/doc/repo-signing-key.gpg"],
+        key: "/etc/universal-os/antigravity.gpg",
+        numbers: &["35BAA0B33E9EB396F59CA838C0BA5CE6DC6315A3"],
+        settings: None,
+    },
+    Maker {
+        id: "teamviewer",
+        name: "TeamViewer",
+        package: "teamviewer",
+        program: "/var/lib/dpkg/info/teamviewer.list",
+        server: Server::TeamViewer,
+        keys: &["https://linux.teamviewer.com/pubkey/currentkey.asc"],
+        key: "/etc/universal-os/teamviewer.gpg",
+        numbers: &["8CAE012EBFAC38B17A937CD8C5E224500C1289C0"],
+        settings: None,
     },
 ];
 
 /// Tools for the terminal that some people had in Windows. They are in Debian, with its keys.
-const TOOLS: [(&str, &str, &[&str]); 3] = [("git", "Git", &["git"]), ("github-cli", "GitHub CLI", &["gh"]), ("nodejs", "Node.js", &["nodejs", "npm"])];
+const TOOLS: [(&str, &str, &[&str]); 4] =
+    [("git", "Git", &["git"]), ("github-cli", "GitHub CLI", &["gh"]), ("nodejs", "Node.js", &["nodejs", "npm"]), ("docker", "Docker", &["docker.io", "docker-cli"])];
 
 /// Something that people can ask for, by its name in the list.
 fn known(id: &str) -> Answer<&'static str> {
@@ -194,7 +242,7 @@ fn tidy_in(apt: &Path) {
         for entry in fs::read_dir(apt.join(folder)).into_iter().flatten().flatten() {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().into_owned();
-            let is_theirs = ["google-chrome", "microsoft-edge"].iter().any(|start| name.starts_with(start));
+            let is_theirs = ["google-chrome", "microsoft-edge", "claude-desktop", "antigravity", "teamviewer"].iter().any(|start| name.starts_with(start));
             if is_theirs && path.extension().is_some_and(|end| ends.iter().any(|one| end == *one)) {
                 let _ = fs::remove_file(path);
             }
@@ -214,7 +262,9 @@ fn install(maker: &Maker) -> Answer<()> {
     if !update::look(maker.server) {
         return Err(format!("The server of {} did not answer, or it could not be trusted", maker.name));
     }
-    fs::write(maker.settings, "# Universal OS brings the updates.\nrepo_add_once=\"false\"\nrepo_reenable_on_distupgrade=\"false\"\n").map_err(|error| error.to_string())?;
+    if let Some((file, content)) = maker.settings {
+        fs::write(file, content).map_err(|error| error.to_string())?;
+    }
     install_packages(maker.name, &[maker.package], &update::options(&[Server::Debian, maker.server])?)
 }
 
@@ -314,7 +364,7 @@ mod tests {
     #[test]
     fn places_that_the_packages_add_go_away() {
         let apt = folder("tidy");
-        for name in ["sources.list.d/google-chrome.list", "sources.list.d/microsoft-edge.sources", "sources.list.d/debian.sources", "trusted.gpg.d/google-chrome.gpg", "trusted.gpg.d/debian.asc"] {
+        for name in ["sources.list.d/google-chrome.list", "sources.list.d/microsoft-edge.sources", "sources.list.d/claude-desktop.list", "sources.list.d/teamviewer.list", "sources.list.d/antigravity-app.list", "sources.list.d/debian.sources", "trusted.gpg.d/google-chrome.gpg", "trusted.gpg.d/debian.asc"] {
             fs::create_dir_all(apt.join(name).parent().unwrap()).unwrap();
             fs::write(apt.join(name), "x").unwrap();
         }
@@ -328,11 +378,15 @@ mod tests {
     #[test]
     fn the_places_belong_to_the_keys() {
         for maker in &MAKERS {
-            let file = format!("{}/../image/config/includes.chroot/usr/share/universal-os/{}.sources", env!("CARGO_MANIFEST_DIR"), maker.id);
+            let name = if maker.server == Server::Claude { "claude" } else { maker.id };
+            let file = format!("{}/../image/config/includes.chroot/usr/share/universal-os/{name}.sources", env!("CARGO_MANIFEST_DIR"));
             // Only where the whole source is there.
             let Ok(text) = fs::read_to_string(file) else { continue };
             assert!(text.contains(&format!("Signed-By: {}\n", maker.key)));
             assert!(text.contains("URIs: https://"));
+            // Its server may bring this package and nothing else.
+            let pins = fs::read_to_string(format!("{}/../image/config/includes.chroot/etc/apt/preferences.d/universal-os.pref", env!("CARGO_MANIFEST_DIR"))).unwrap();
+            assert!(pins.lines().any(|line| line.starts_with("Package: ") && line.split(' ').any(|word| word == maker.package)));
         }
         assert!(maker("brave").is_err() && maker("").is_err());
     }

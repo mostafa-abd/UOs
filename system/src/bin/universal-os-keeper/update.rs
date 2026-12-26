@@ -24,6 +24,9 @@ const BRAVE: &str = "/usr/share/universal-os/brave.sources";
 /// The same for browsers that somebody added, see browsers.rs.
 const CHROME: &str = "/usr/share/universal-os/chrome.sources";
 const EDGE: &str = "/usr/share/universal-os/edge.sources";
+const CLAUDE: &str = "/usr/share/universal-os/claude.sources";
+const ANTIGRAVITY: &str = "/usr/share/universal-os/antigravity.sources";
+const TEAMVIEWER: &str = "/usr/share/universal-os/teamviewer.sources";
 /// What dpkg knows about every package.
 const PACKAGES: &str = "/var/lib/dpkg/status";
 const KEPT: usize = 3;
@@ -359,16 +362,19 @@ pub enum Server {
     Brave,
     Chrome,
     Edge,
+    Claude,
+    Antigravity,
+    TeamViewer,
 }
 
 impl Server {
     /// Those that this system asks. Without keys in the image there is no server of ours.
     fn all() -> Vec<Server> {
         let is_there = |server: &Server| match server {
-            Server::Chrome | Server::Edge => browsers::is_here(*server),
+            Server::Chrome | Server::Edge | Server::Claude | Server::Antigravity | Server::TeamViewer => browsers::is_here(*server),
             _ => server.file().is_none_or(|file| Path::new(file).exists()),
         };
-        [Server::Debian, Server::Ours, Server::Brave, Server::Chrome, Server::Edge].into_iter().filter(is_there).collect()
+        [Server::Debian, Server::Ours, Server::Brave, Server::Chrome, Server::Edge, Server::Claude, Server::Antigravity, Server::TeamViewer].into_iter().filter(is_there).collect()
     }
 
     /// What apt reads about it. For Debian that lies in the usual places.
@@ -384,6 +390,9 @@ impl Server {
             Server::Brave => Some(BRAVE),
             Server::Chrome => Some(CHROME),
             Server::Edge => Some(EDGE),
+            Server::Claude => Some(CLAUDE),
+            Server::Antigravity => Some(ANTIGRAVITY),
+            Server::TeamViewer => Some(TEAMVIEWER),
         }
     }
 
@@ -395,6 +404,9 @@ impl Server {
             Server::Brave => "Brave could not be updated. Its server did not answer, or was not trusted",
             Server::Chrome => "Google Chrome could not be updated. Its server did not answer, or was not trusted",
             Server::Edge => "Microsoft Edge could not be updated. Its server did not answer, or was not trusted",
+            Server::Claude => "Claude could not be updated. Its server did not answer, or was not trusted",
+            Server::Antigravity => "Antigravity could not be updated. Its server did not answer, or was not trusted",
+            Server::TeamViewer => "TeamViewer could not be updated. Its server did not answer, or was not trusted",
         }
     }
 }
@@ -434,6 +446,8 @@ fn attempts(answered: &[Server]) -> Vec<Vec<Server>> {
     let part = |bits: usize| (0..last).filter(|at| bits & (1 << (last - 1 - at)) != 0).map(|at| answered[at]).collect();
     let mut all: Vec<Vec<Server>> = (1..1 << last).rev().map(part).collect();
     all.sort_by_key(|servers| last - servers.len());
+    // With many servers there are too many ways: without one or two of them, and then each alone.
+    all.retain(|servers| servers.len() + 2 >= last || servers.len() == 1);
     all
 }
 
@@ -1008,6 +1022,7 @@ mod tests {
         let all = [Debian, Ours, Brave];
         let ways: [&[Server]; 7] = [&all, &[Debian, Ours], &[Debian, Brave], &[Ours, Brave], &[Debian], &[Ours], &[Brave]];
         assert_eq!(attempts(&all), ways);
+        assert_eq!(attempts(&[Debian; 8]).len(), 1 + 8 + 28 + 8);
         assert_eq!(attempts(&[Ours]), [[Ours]]);
         assert!(attempts(&[]).is_empty());
         assert_eq!(missed(&all, &all), None);

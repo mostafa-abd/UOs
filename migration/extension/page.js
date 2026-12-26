@@ -1,6 +1,6 @@
 /* global chrome, document, NodeFilter */
 import arabic from './ar.js';
-import { browserName, collect } from './collect.js';
+import { browserName, collect, fileName } from './collect.js';
 import { lock } from './lock.js';
 
 const LEAST = 10;
@@ -38,10 +38,10 @@ function say(text, bad = false) {
   show();
 }
 
-function download(file) {
+function download(file, name) {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([file], { type: 'application/octet-stream' }));
-  link.download = `${browser}.uosmove`;
+  link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
@@ -59,13 +59,15 @@ $('form').addEventListener('submit', async (event) => {
   $('save').disabled = true;
   say('The file is being created. This takes a moment.');
   try {
-    const data = await collect(chrome, browser);
-    download(await lock(data, password));
+    const profile = $('profile').value.trim();
+    const name = fileName(browser, profile);
+    const data = await collect(chrome, browser, profile);
+    download(await lock(data, password), name);
     const sites = new Set(data.cookies.map(({ domain }) => domain.replace(/^\./, ''))).size;
     const number = (value) => value.toLocaleString(language);
     counts = () =>
       t('{file} is in your Downloads folder. Websites: {sites}. Pages in the history: {pages}.')
-        .replace('{file}', `\u2068${browser}.uosmove\u2069`)
+        .replace('{file}', `\u2068${name}\u2069`)
         .replace('{sites}', number(sites))
         .replace('{pages}', number(data.history.length));
     $('password').value = '';

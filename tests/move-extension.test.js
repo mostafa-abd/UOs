@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import arabic from '../migration/extension/ar.js';
-import { browserName, collect } from '../migration/extension/collect.js';
+import { browserName, collect, fileName } from '../migration/extension/collect.js';
 import { lock } from '../migration/extension/lock.js';
 import { open } from './helpers/read-uosmove.js';
 
@@ -42,10 +42,11 @@ const api = {
 };
 
 test('the file holds what the design says, and opens with the password', async () => {
-  const data = await collect(api, 'edge');
+  const data = await collect(api, 'edge', 'العمل "1"');
   assert.deepEqual(Object.keys(data), [
     'version',
     'browser',
+    'profile',
     'cookies',
     'bookmarks',
     'history',
@@ -73,6 +74,12 @@ test('a wrong password and a changed byte are refused, wherever it is', async ()
   }
   assert.throws(() => open(Buffer.concat([Buffer.from('X'), file.subarray(1)]), 'x'), /Not a file/);
   assert.throws(() => open(file.subarray(0, 40), 'x'), /Not a file/);
+});
+
+test('each profile has a file name of its own', () => {
+  assert.equal(fileName('edge', ''), 'edge.uosmove');
+  assert.equal(fileName('chrome', 'Person 1'), 'chrome - Person 1.uosmove');
+  assert.equal(fileName('chrome', 'العمل: a/b'), 'chrome - العمل_ a_b.uosmove');
 });
 
 test('two files are never locked the same way', async () => {

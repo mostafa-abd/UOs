@@ -27,9 +27,13 @@
         <section>
           <h2>The file does not contain</h2>
           <ul>
-            <li>Your saved passwords. Turn on synchronisation in the browser to transfer them.</li>
+            <li>
+              Your saved passwords. The window "Move to Universal OS" explains how to transfer them.
+            </li>
             <li>The data of private windows</li>
-            <li>The other profiles of this browser. Only the first profile can be transferred.</li>
+            <li>
+              The other profiles of this browser. Repeat this step in every profile that you use.
+            </li>
           </ul>
         </section>
       </div>
@@ -38,9 +42,18 @@
         encryption.
       </p>
       <form id="form">
+        <label for="profile">Name of this profile</label>
+        <input id="profile" type="text" autocomplete="off" maxlength="60" autofocus />
+        <p class="hint">
+          Copy the name from the window "Move to Universal OS". You can leave this field empty if
+          this browser has only one profile.
+        </p>
         <label for="password">Password for the file</label>
-        <input id="password" type="password" autocomplete="new-password" autofocus required />
-        <p class="hint">Use at least 10 characters. A few words are easy to remember.</p>
+        <input id="password" type="password" autocomplete="new-password" required />
+        <p class="hint">
+          Enter the password that you chose in the window "Move to Universal OS". It has at least 10
+          characters.
+        </p>
         <label for="again">Repeat the password</label>
         <input id="again" type="password" autocomplete="new-password" required />
         <p class="hint">

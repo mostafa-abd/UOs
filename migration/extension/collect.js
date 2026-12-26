@@ -17,8 +17,15 @@ async function allCookies({ cookies }) {
   return lists.flat();
 }
 
+/** The name of the file for a profile. The window "Move to Universal OS" looks for the same one. */
+export function fileName(browser, profile) {
+  // eslint-disable-next-line no-control-regex
+  const clean = profile.replace(/[\\/:*?"<>|~%\x00-\x1f]/g, '_').trim();
+  return `${browser}${clean && ` - ${clean}`}.uosmove`;
+}
+
 /** Everything that goes into the file. Passwords are not in it: a browser gives them to nobody. */
-export async function collect(api, browser) {
+export async function collect(api, browser, profile = '') {
   const [cookies, bookmarks, history, extensions] = await Promise.all([
     allCookies(api),
     api.bookmarks.getTree(),
@@ -29,6 +36,7 @@ export async function collect(api, browser) {
   return {
     version: 1,
     browser,
+    profile,
     cookies,
     bookmarks,
     history: history.filter(({ url }) => !url?.startsWith(`chrome-extension://${api.runtime.id}/`)),

@@ -10,16 +10,19 @@ export default {
   'Your bookmarks and your browsing history': 'الإشارات المرجعية وسجل التصفح',
   'The names of your extensions': 'أسماء الإضافات',
   'The file does not contain': 'لا يحتوي الملف على',
-  'Your saved passwords. Turn on synchronisation in the browser to transfer them.':
-    'كلمات المرور المحفوظة. فعّل المزامنة في المتصفح لنقلها.',
+  'Your saved passwords. The window "Move to Universal OS" explains how to transfer them.':
+    'كلمات المرور المحفوظة. تشرح نافذة «الانتقال إلى Universal OS» طريقة نقلها.',
   'The data of private windows': 'بيانات النوافذ الخاصة',
-  'The other profiles of this browser. Only the first profile can be transferred.':
-    'الملفات الشخصية الأخرى في هذا المتصفح. لا يمكن نقل سوى الملف الشخصي الأول.',
+  'The other profiles of this browser. Repeat this step in every profile that you use.':
+    'الملفات الشخصية الأخرى في هذا المتصفح. كرّر هذه الخطوة في كل ملف شخصي تستخدمه.',
   'The file remains on this computer. Nothing is sent anywhere, and nothing is stored without encryption.':
     'يبقى الملف على هذا الحاسوب. لا يُرسَل أي شيء إلى أي مكان، ولا يُخزَّن أي شيء دون تشفير.',
+  'Name of this profile': 'اسم هذا الملف الشخصي',
+  'Copy the name from the window "Move to Universal OS". You can leave this field empty if this browser has only one profile.':
+    'انسخ الاسم من نافذة «الانتقال إلى Universal OS». يمكنك ترك هذا الحقل فارغًا إذا كان في هذا المتصفح ملف شخصي واحد فقط.',
   'Password for the file': 'كلمة مرور الملف',
-  'Use at least 10 characters. A few words are easy to remember.':
-    'استخدم 10 أحرف على الأقل. يسهل تذكّر عبارة من بضع كلمات.',
+  'Enter the password that you chose in the window "Move to Universal OS". It has at least 10 characters.':
+    'أدخل كلمة المرور التي اخترتها في نافذة «الانتقال إلى Universal OS». وهي تتكون من 10 أحرف على الأقل.',
   'Repeat the password': 'تأكيد كلمة المرور',
   'Remember this password. You need it once on Universal OS, and nobody can open the file without it.':
     'تذكّر كلمة المرور هذه. ستحتاج إليها مرة واحدة على Universal OS، ولا يمكن لأي شخص فتح الملف دونها.',

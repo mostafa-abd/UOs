@@ -306,6 +306,7 @@
   "Open the storage page of Windows": "فتح صفحة التخزين في ويندوز",
   "When you return to this window, the available space, the temporary files and the largest folders are calculated again. If you changed other folders, select \"Calculate again\".": "عند عودتك إلى هذه النافذة، يُعاد حساب المساحة المتاحة والملفات المؤقتة وأكبر المجلدات. إذا غيّرت مجلدات أخرى، فاختر «إعادة الحساب».",
   "Programs on other drives ({0}) are transferred when there is enough space. Their files remain on those drives.": "تُنقل البرامج الموجودة على الأقراص الأخرى ({0}) عند توفر مساحة كافية. وتبقى ملفاتها على تلك الأقراص.",
+  "Drive {0} has {1} available.": "المساحة المتاحة على القرص {0} هي {1}.",
   "Calculate again": "إعادة الحساب",
   "The largest folders": "أكبر المجلدات",
   "Leave something behind, or move it to another drive yourself. What you leave behind is not available on Universal OS.": "اترك بعضها، أو انقله بنفسك إلى قرص آخر. ما تتركه لن يكون متاحًا على Universal OS.",

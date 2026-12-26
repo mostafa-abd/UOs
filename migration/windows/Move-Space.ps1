@@ -89,6 +89,17 @@ function Get-ComingBytes($Choice, $Temporary, $Nodes, $Programs, [string] $Syste
     return $sum, $open, $later
 }
 
+# Where people can move something: the other built-in drives with room, the largest first. $Free: letter
+# -> free space. The package still needs its place on the drive of $Target.
+function Get-OtherRoom($Free, [string] $Target, [long] $Package) {
+    $rooms = foreach ($letter in $Free.Keys) {
+        $left = $Free[$letter]
+        if ($Target.StartsWith($letter, [StringComparison]::OrdinalIgnoreCase)) { $left -= $Package }
+        if ($left -ge 1GB) { [pscustomobject]@{ Letter = $letter; Free = $left } }
+    }
+    $rooms | Sort-Object @{ Expression = 'Free'; Descending = $true }, Letter
+}
+
 function Get-RequiredRoom([long] $Coming) {
     $all = $SystemRoom + $Coming + [long] [Math]::Floor([decimal] $Coming / 50)
     return [Math]::Max([long] $LeastRoom, [long] $all)

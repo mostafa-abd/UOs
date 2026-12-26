@@ -853,7 +853,7 @@ function Update-Need {
     $Next.IsEnabled = $enough -and ($State.Password -or $State.NoLock)
     $counted = @($State.Found.Programs | Where-Object { $null -ne $_.Sizes }).Count
     if ($Live.Counted -ne $counted) { $Live.Counted = $counted; Show-Space }
-    Update-Fit $(if (Test-Inside $State.Target "$($State.Found.System)\") { $sum + $Spare } else { 0L })
+    Update-Fit ($sum + $Spare)
 }
 
 # --- Space for the replacement ---
@@ -900,13 +900,15 @@ function Open-Storage {
 }
 
 # $Package: what the package will still take from the drive of Windows.
-function Update-Fit([long] $Package) {
+# $Need: what the package still needs on its drive.
+function Update-Fit([long] $Need) {
     if (-not $Live.Fit) { return }
     $system = $State.Found.System
+    $package = $(if ($Need -and (Test-Inside $State.Target "$system\")) { $Need } else { 0L })
     $extra = @(@($State.SignIns) + @($State.Passwords) | ForEach-Object { $_.File })
     $sum, $open, $later = Get-ComingBytes $Choice $State.Found.Temporary $Between $State.Found.Programs $system ([bool] $State.Password) $extra $State.Found.Internal
     $open = $open -or ($Shared -and $Shared.Busy)
-    $fit = Get-Fit (Get-RequiredRoom $sum) (Get-AvailableRoom (Get-FreeSpace "$system\") (Get-PageFileBytes $system) $Package)
+    $fit = Get-Fit (Get-RequiredRoom $sum) (Get-AvailableRoom (Get-FreeSpace "$system\") (Get-PageFileBytes $system) $package)
     $view = $Live.Fit
     $required = Get-FitText $fit.Required
     $view.Need.Text = $(if ($open) { T 'Required so far: {0}. The calculation is still in progress.' $required } else { T 'Required: {0}' $required })
@@ -920,12 +922,17 @@ function Update-Fit([long] $Package) {
     $view.Card.BorderBrush = Get-Brush $(switch ($color) { 'bad' { '#EDBDB9' } 'ask' { '#E3E6EC' } default { '#BFE0CC' } })
     $view.Count.IsEnabled = -not ($Shared -and $Shared.Busy)
     $view.Help.Visibility = $(if ($fit.Missing) { 'Visible' } else { 'Collapsed' })
-    $view.Place.Visibility = $(if ($Package) { 'Visible' } else { 'Collapsed' })
+    $view.Place.Visibility = $(if ($package) { 'Visible' } else { 'Collapsed' })
     $Live.Fits = -not $fit.Missing
     if ($State.Page -ne 'Summary') { return }
     $isListed = $fit.Missing -or $State.Adjusted
     $view.Large.Visibility = $(if ($isListed) { 'Visible' } else { 'Collapsed' })
     if ($isListed) { Show-FitList }
+    $free = @{}
+    foreach ($letter in $State.Found.Internal) { $free[$letter] = Get-FreeSpace "$letter\" }
+    $rooms = @(Get-OtherRoom $free $State.Target $Need | ForEach-Object { T 'Drive {0} has {1} available.' (Get-Fixed $_.Letter) (Get-SizeText $_.Free) })
+    $view.Rooms.Visibility = $(if ($rooms.Count) { 'Visible' } else { 'Collapsed' })
+    $view.Rooms.Text = $rooms -join "`n"
 }
 
 # The largest folders that can be left out: on the drive of Windows, and programs on other drives.
@@ -990,6 +997,7 @@ function New-FitCard {
     $view.Place = New-Text (T 'The package will also require space on this drive. You can choose another drive for it above.') 13 'soft'
     $view.Later = New-Text '' 13 'soft' $false (Get-Edge 0 4 0 0)
     $view.List = New-Stack
+    $view.Rooms = New-Text '' 13 'soft' $false (Get-Edge 0 8 0 0)
     $view.Count = New-Button (T 'Calculate again') 'Pill' $null { Request-Recount $true; $this.IsEnabled = $false }
     $view.Count.Margin = Get-Edge 8 0 0 0
     $help = @((New-Text (T 'Temporary files can be deleted on the storage page of Windows. Universal OS deletes nothing itself.') 14 'text' $false (Get-Edge 0 10 0 6)),
@@ -1001,7 +1009,7 @@ function New-FitCard {
     }
     $view.Help = New-Stack 'Vertical' $help
     $view.Large = New-Stack 'Vertical' @((New-Text (T 'The largest folders') 15 'text' $true (Get-Edge 0 12 0 0)),
-        (New-Text (T 'Leave something behind, or move it to another drive yourself. What you leave behind is not available on Universal OS.') 13 'soft' $false (Get-Edge 0 0 0 4)), $view.List)
+        (New-Text (T 'Leave something behind, or move it to another drive yourself. What you leave behind is not available on Universal OS.') 13 'soft' $false (Get-Edge 0 0 0 4)), $view.List, $view.Rooms)
     if ($isEnd) { $view.Large.Visibility = 'Collapsed' }
     $title = $(if ($isEnd -and $Live.Fits -eq $false) { T 'The replacement of Windows cannot start yet' } else { T 'Space on the Windows drive ({0})' (Get-Fixed $State.Found.System) })
     $about = $(if ($isEnd -and $Live.Fits -eq $false) { T 'It cannot start until the missing space is available on the Windows drive ({0}).' (Get-Fixed $State.Found.System) }
@@ -1346,7 +1354,7 @@ function Test-Changed {
     if ($Live.Worked -and ([DateTime]::UtcNow - $Live.Worked).TotalSeconds -lt 2) { return $false }
     $system = $State.Found.System
     $target = $(if ($State.Target) { Get-FreeSpace $State.Target })
-    $now = "$($Shared.Step)|$($Shared.Busy)|$($Shared.Counted)|$(Get-FreeSpace "$system\")|$(Get-PageFileBytes $system)|$target"
+    $now = "$($Shared.Step)|$($Shared.Busy)|$($Shared.Counted)|$(Get-FreeSpace "$system\")|$(Get-PageFileBytes $system)|$target|$(@($State.Found.Internal | ForEach-Object { Get-FreeSpace "$_\" }) -join ',')"
     if ($Live.Stamp -ceq $now) { return $false }
     $Live.Stamp = $now; $Live.Worked = [DateTime]::UtcNow
     return $true

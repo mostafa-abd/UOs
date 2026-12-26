@@ -46,6 +46,7 @@ $result = [ordered]@{
     Locked = Get-Sum @() @(New-Choice @($inside, $locked))
     NoPassword = Get-Sum @() @(New-Choice @($inside, $locked)) $false
     Temporary = (Get-Sum @($data) @()), (Get-Sum @($data) @() $true $true), (Get-Sum @(New-Row "$me\AppData" 10 $false 'settings') @() $true $true)
+    Rooms = @(@(Get-OtherRoom @{ 'D:' = 3GB; 'E:' = 30GB; 'F:' = 28GB; 'G:' = 0.9GB; 'H:' = 0L } 'E:\Moves' 5GB) + @(Get-OtherRoom @{ 'E:' = 5.5GB } 'e:\' 5GB) | ForEach-Object { "$($_.Letter) $($_.Free / 1GB)" })
     Open = Get-Sum @(New-Row "$me\Documents" -0.000000001 $true) @(New-Choice $null)
     Between = @(Get-ProgramNode @($old, $hidden) @() 'C:' | ForEach-Object { $_.Path })
     Required = @(0, 3.9, 4, 10, 60 | ForEach-Object { (Get-RequiredRoom ([long] ($_ * $gb))) / $gb })

@@ -13,8 +13,8 @@ $ErrorActionPreference = 'Stop'
 
 # --- The made-up computer -------------------------------------------------------
 
-$Room = @{ Free = 212GB; PageFiles = 0L }
-function Get-FreeSpace { $Room.Free }
+$Room = @{ Free = 212GB; PageFiles = 0L; E = 0L }
+function Get-FreeSpace([string] $Path) { if ($Path -like 'F:*') { 28GB } elseif ($Path -like 'E:*' -and $Room.E) { $Room.E } else { $Room.Free } }
 function Get-PageFileBytes { $Room.PageFiles }
 function Open-Program { throw 'Nothing is opened here.' }
 function Open-Place { throw 'Nothing is opened here.' }
@@ -446,6 +446,7 @@ foreach ($words in 'en', 'ar') {
         $State.Open['passwords:chrome'] = $true
         $State.Done = $done
         $State.Trial = $one[0] -eq '5-trial'
+        $Room.E = $(if ($one[0] -like '*-space') { 212GB } else { 0L })
         $Room.Free = $(if ($one[0] -like '*-space') { 17GB } else { 212GB })
         # One folder is still being counted on the first summary only.
         $rows[5].Bytes = $(if ($one[0] -like '*-space' -or $one[1] -eq 'End') { 3GB } else { -1L })

@@ -132,6 +132,12 @@ test('every page is there in both languages', options, () => {
     'Programs on other drives (6.2 GB) are transferred when there is enough space. Their files remain on those drives.';
   for (const name of ['5-summary-en', '5-space-en', '7-space-en'])
     assert.ok(pages[name].includes(later), name);
+  // Below the largest folders: where they can be moved to. The package goes to drive E:.
+  const words = pages['5-space-en'];
+  const room = words.findIndex((text) => text.includes('Drive F: has 28.0 GB available.'));
+  assert.ok(room > words.indexOf('The largest folders'));
+  assert.match(words[room], /^Drive E: has 210\.\d GB available\.\s+Drive F:/);
+  assert.ok(!pages['5-summary-en'].some((text) => text.startsWith('Drive F: has')));
   assert.equal(pages['7-end-en'].filter((text) => text.startsWith('-  ')).length, 4);
   assert.ok(pages['5-summary-en'].includes('Visual Studio Code, 2.6 GB'));
   assert.ok(!pages['4-password-en'].some((text) => text.includes('Developer mode')));

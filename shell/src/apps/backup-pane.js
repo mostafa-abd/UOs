@@ -5,6 +5,7 @@ import { call, installed, onSystem, system } from '../core/system.js';
 import {
   describeBackup,
   describeRoom,
+  describeUnread,
   goodDisks,
   leftOut,
   nameOfBackup,
@@ -61,6 +62,15 @@ function nowPart() {
       : '';
   return group(
     row(esc(text), act, `${esc(detail)}${running ? bar(running) : ''}`),
+    ...(backup?.on && backup.unread
+      ? [
+          row(
+            'Files that are not in the last backup',
+            `<span class="value">${backup.unread.count}</span>`,
+            esc(describeUnread(backup.unread)),
+          ),
+        ]
+      : []),
     ...(backup?.on && backup.there && backup.whole
       ? [row(esc(backup.name), `<span class="value">${esc(describeRoom(backup))}</span>`)]
       : []),

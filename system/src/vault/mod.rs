@@ -20,7 +20,7 @@ use crate::recovery_key::{looks_like_one, Key};
 use crate::run::Answer;
 use crate::{app_lock, drawing, notices, owner, pictures, recent, search, text};
 use cipher::{all_open, is_open, Fail, How, BUSY};
-pub use convert::{keep, set_mode};
+pub use convert::{id_of, keep, set_mode, ABOUT_INSIDE};
 use convert::{parts, Found, Ground, Keys};
 use serde_json::{json, Value};
 use std::collections::HashMap;

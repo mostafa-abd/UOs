@@ -6,7 +6,7 @@
 //! a right that the desktop itself has given up.
 
 use crate::run::{run, Answer};
-use crate::{disks, owner};
+use crate::{disks, owner, safe};
 use serde_json::{json, Value};
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -145,18 +145,26 @@ fn command(way: &Way, place: &str) -> Vec<String> {
     }
 }
 
+/// The program as a service of the user. The words of a command can be read by every account of the
+/// computer, so a password comes in a file that only this one can read.
+fn service(phone: &Phone, place: &Path, input: &Path) -> Answer<Vec<String>> {
+    let mut args = vec!["--user".to_owned(), "--quiet".into(), "--collect".into(), "--expand-environment=no".into(), format!("--unit={}", phone.unit()), "--property=TimeoutStopSec=5".into()];
+    if let Way::Wifi { password, .. } = &phone.way {
+        safe::write(input, format!("{password}\n").as_bytes(), 0o600).map_err(|error| error.to_string())?;
+        args.push(format!("--property=StandardInput=file:{}", input.display()));
+    }
+    args.extend(command(&phone.way, &place.to_string_lossy()));
+    Ok(args)
+}
+
 fn mount(phone: &Phone) -> Answer<()> {
     let place = phone.place();
     fs::create_dir_all(&place).map_err(|error| error.to_string())?;
     unmount(phone);
     with(|all| change(all, phone.id, "opening", None));
     disks::again();
-    let mut args = vec!["--user".to_owned(), "--quiet".into(), "--collect".into(), format!("--unit={}", phone.unit()), "--property=TimeoutStopSec=5".into()];
-    if let Way::Wifi { password, .. } = &phone.way {
-        args.extend(["--property=StandardInput=data".into(), format!("--property=StandardInputData={}", crate::mail::imap::base64(format!("{password}\n").as_bytes()))]);
-    }
-    args.extend(command(&phone.way, &place.to_string_lossy()));
-    let started = run("systemd-run", &args.iter().map(String::as_str).collect::<Vec<_>>(), 15);
+    let input = folder().join(format!("{}.in", phone.id));
+    let started = service(phone, &place, &input).and_then(|args| run("systemd-run", &args.iter().map(String::as_str).collect::<Vec<_>>(), 15));
     let end = Instant::now() + Duration::from_secs(25);
     let mut device = None;
     while started.is_ok() && Instant::now() < end && device.is_none() {
@@ -166,6 +174,8 @@ fn mount(phone: &Phone) -> Answer<()> {
             break;
         }
     }
+    // The program has read it by now, or has ended.
+    let _ = fs::remove_file(&input);
     // A locked phone says that it is there, and shows nothing.
     let is_empty = || fs::read_dir(&place).map_or(true, |mut inside| inside.next().is_none());
     let note = match (&phone.way, device) {
@@ -320,6 +330,22 @@ pub fn close_wifi(device: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn the_password_of_a_phone_is_no_word_of_a_command() {
+        let input = std::env::temp_dir().join(format!("uos-phone-in-{}", std::process::id()));
+        let way = Way::Wifi { from: "kdeconnect@192.0.2.7:/storage".into(), port: 1739, password: "Zk3 ${x}".into() };
+        let phone = Phone { id: 7, key: "a".into(), name: "Pixel".into(), way, state: "closed", note: None, device: None };
+        let words = service(&phone, Path::new("/run/x/7"), &input).unwrap().join(" ");
+        assert!(!words.contains("Zk3") && !words.contains(&crate::files::base64(b"Zk3 ${x}\n")), "{words}");
+        assert!(words.contains(&format!("StandardInput=file:{}", input.display())));
+        assert_eq!(fs::read_to_string(&input).unwrap(), "Zk3 ${x}\n");
+        assert_eq!(input.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+        fs::remove_file(input).unwrap();
+        let phone = Phone { way: Way::Apple, ..phone };
+        assert!(!service(&phone, Path::new("/run/x/7"), Path::new("/nowhere/in")).unwrap().join(" ").contains("StandardInput"));
+    }
 
     #[test]
     fn phones_are_found_on_their_plugs() {

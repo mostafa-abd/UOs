@@ -10,7 +10,8 @@ local keep = {}
 local state = app.state
 
 local function stamp(seconds) return (words.clock(seconds):gsub(':', '.')) end
-local function title() return state.path and not words.is_address(state.path) and words.name(state.path) or state.title end
+--- Short enough that the time behind it always fits into the name of the file.
+local function title() return words.cut(state.path and not words.is_address(state.path) and words.name(state.path) or state.title, 150) end
 
 --- `flags`: "video" as it is in the film, "subtitles" with them.
 function keep.picture(flags)

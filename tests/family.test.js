@@ -11,6 +11,7 @@ import {
   mostUsed,
   sitesIn,
   totalOf,
+  usedUp,
 } from '../shell/src/data/family.js';
 
 test('time is added to an app of a day, and old days are forgotten', () => {
@@ -27,6 +28,14 @@ test('time is added to an app of a day, and old days are forgotten', () => {
     days = addTime(days, `2027-01-${String(day).padStart(2, '0')}`, 'files', 5);
   assert.equal(Object.keys(days).length, KEPT_DAYS);
   assert.ok(!('2026-12-25' in days));
+});
+
+test('today is counted, also after the clock went back', () => {
+  let days = {};
+  for (let day = 1; day <= 28; day++)
+    days = addTime(days, `2027-03-${String(day).padStart(2, '0')}`, 'files', 5);
+  days = addTime(addTime(days, '2027-01-01', 'files', 60), '2027-01-01', 'files', 60);
+  assert.deepEqual([Object.keys(days).length, days['2027-01-01'].files], [KEPT_DAYS, 120]);
 });
 
 test('a week ends today', () => {
@@ -54,6 +63,15 @@ test('somebody with limits hears it 10, 5 and 1 minutes before the end, each tim
   }
   assert.deepEqual(heard, [10, 5, 1]);
   assert.ok(isTimeToWarn(3, null) && !isTimeToWarn(null, 3) && !isTimeToWarn(0, 1));
+});
+
+test('an app whose time ends is told once, and on the next day again', () => {
+  const warned = new Set();
+  const day = (used) => usedUp({ files: { limit: 30, used }, mail: { used: 90 } }, warned);
+  assert.deepEqual([day(29), day(30), day(31)], [[], ['files'], []]);
+  // The desktop runs on, and the next day begins.
+  assert.deepEqual([usedUp({}, warned), day(30)], [[], ['files']]);
+  assert.deepEqual([day(2), day(30)], [[], ['files']]);
 });
 
 test('the page and the keeper know the same kinds of apps', async () => {

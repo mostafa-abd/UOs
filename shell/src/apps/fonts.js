@@ -212,7 +212,7 @@ function render() {
     return {
       ...frame,
       page: file.path,
-      title: file.name,
+      title: esc(file.name),
       tools: `<button class="text-button" ${on('fonts:close-file')}>Not Now</button><button class="text-button primary" ${on('fonts:add-file')}>Add Font</button>`,
       body: file.families.map((font) => page(font, file.path)).join(''),
     };

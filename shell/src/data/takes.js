@@ -7,6 +7,9 @@ import { call, system } from '../core/system.js';
 import { fileUrl, findHome } from './home-files.js';
 import { placeOfKind } from './places.js';
 
+/** After the page was loaded again, the computer knows that nobody goes on with its recordings. */
+const PAGE = crypto.randomUUID();
+
 /** App → what it uses: { camera, microphone }. */
 const users = new Map();
 
@@ -116,7 +119,7 @@ export async function record(kind, stream) {
     audioBitsPerSecond: 128_000,
   });
   const form = recorder.mimeType.includes('mp4') ? 'mp4' : 'webm';
-  const id = system ? await call('takes.start', kind, form) : null;
+  const id = system ? await call('takes.start', kind, form, PAGE) : null;
   const parts = [];
   let sent = Promise.resolve();
   let problem = null;
@@ -135,9 +138,11 @@ export async function record(kind, stream) {
     });
   };
   recorder.start(1000);
-  let since = Date.now();
+  // The time of day can be set anew meanwhile, and this one only goes on.
+  let since = performance.now();
   let before = 0;
-  const seconds = () => before + (recorder.state === 'recording' ? (Date.now() - since) / 1000 : 0);
+  const seconds = () =>
+    before + (recorder.state === 'recording' ? (performance.now() - since) / 1000 : 0);
   return {
     stopped,
     seconds,
@@ -147,7 +152,7 @@ export async function record(kind, stream) {
       recorder.pause();
     },
     resume() {
-      since = Date.now();
+      since = performance.now();
       recorder.resume();
     },
     /** Returns where it is now. `problem` says why it ended early. */
@@ -209,7 +214,7 @@ export async function takesOf(kind) {
 }
 
 /** What a power cut left over. It is finished now, and the list says where it is. */
-export const rescue = async () => (system ? call('takes.rescue').catch(() => []) : []);
+export const rescue = async () => (system ? call('takes.rescue', PAGE).catch(() => []) : []);
 
 /** Seconds as 0:07, 12:30 or 1:02:03. */
 export function clockOf(seconds) {

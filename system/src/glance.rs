@@ -4,8 +4,8 @@
 
 use crate::archives::room::{Input, Room};
 use crate::files::{base64, data_address, existing, home, why};
+use crate::reader;
 use crate::run::Answer;
-use crate::search::words;
 use crate::thumbs;
 use crate::vault;
 use serde_json::{json, Value};
@@ -106,8 +106,8 @@ pub fn words(path: &str) -> Answer<Value> {
     let full = existing(path)?;
     let about = full.metadata().map_err(why)?;
     let end = full.extension().and_then(|end| end.to_str()).unwrap_or_default().to_lowercase();
-    let reader = words::reader(&end).filter(|_| about.is_file()).ok_or(NONE)?;
-    let mut text = neat(&words::whole(&full, about.len(), reader, &AtomicBool::new(false)).ok_or(NONE)?);
+    let text = Some(&full).filter(|_| about.is_file()).and_then(|full| reader::words(full, about.len(), &end, &AtomicBool::new(false)));
+    let mut text = neat(&text.ok_or(NONE)?);
     if text.is_empty() {
         return Err(NONE.into());
     }

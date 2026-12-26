@@ -14,7 +14,7 @@
 use crate::people::Person;
 use crate::run::{run, Answer};
 use crate::undo::{self, Ends, To, Undo};
-use crate::{account, joined, kept, safe, Facts};
+use crate::{account, has_windows, joined, kept, safe, Facts};
 use serde_json::{json, Value};
 use std::fs::{self, OpenOptions};
 use std::os::unix::fs::OpenOptionsExt;
@@ -388,8 +388,53 @@ pub fn erase(facts: &Facts, asker: &Person, request: &Value) -> Answer<Value> {
     if let Err(reason) = hide_menu() {
         eprintln!("The start menu still waits for a choice: {reason}");
     }
+    settle_clock();
     seen["erased"] = true.into();
     Ok(seen)
+}
+
+/// Windows keeps the clock of the board in local time, so this system did the same until now. Without
+/// a Windows it runs in UTC. It is noted when this is decided, and until then every start of this
+/// service tries again. The removal is complete without it.
+pub fn settle_clock() {
+    let _one = CLOCK.lock().unwrap();
+    let Some(mut note) = read_note().filter(waits_for_clock) else { return };
+    let settled = another_windows().and_then(|is_there| {
+        note["clock"] = if is_there { "local" } else { "utc" }.into();
+        if !is_there {
+            run("timedatectl", &["--no-ask-password", "set-local-rtc", "0"], 60)?;
+        }
+        write_note(&note)
+    });
+    if let Err(reason) = settled {
+        eprintln!("The clock of the board still runs as for Windows: {reason}");
+    }
+}
+
+static CLOCK: Mutex<()> = Mutex::new(());
+
+fn waits_for_clock(note: &Value) -> bool {
+    note["state"] == "done" && note["clock"].is_null()
+}
+
+/// Whether any disk of this computer still has a Windows. An error when that cannot be seen now.
+fn another_windows() -> Answer<bool> {
+    let list = run("lsblk", &["--json", "--tree", "--output", "NAME,KNAME,PATH,TYPE,RM,HOTPLUG,TRAN,FSTYPE"], 20)?;
+    let list: Value = serde_json::from_str(&list).map_err(|error| error.to_string())?;
+    let folder = work_folder()?;
+    is_any(has_windows::partitions(&list).iter().map(|(part, format)| (part.as_str(), has_windows::holds(part, format, &folder))))
+}
+
+fn is_any<'a>(parts: impl Iterator<Item = (&'a str, Option<bool>)>) -> Answer<bool> {
+    let mut unclear = None;
+    for (part, answer) in parts {
+        match answer {
+            Some(true) => return Ok(true),
+            Some(false) => {}
+            None => unclear = Some(part),
+        }
+    }
+    unclear.map_or(Ok(false), |part| Err(format!("{part} could not be read")))
 }
 
 /// On an encrypted disk, the start of the computer has to open the new part too.
@@ -645,6 +690,21 @@ mod tests {
         let text = "Label: none  uuid: 1\n\tTotal devices 2 FS bytes used 1\n\tdevid    1 size 10 used 5 path /dev/mapper/system\n\tdevid    2 size 10 used 0 path /dev/sda2\n";
         assert_eq!(devices_in(text), ["/dev/mapper/system", "/dev/sda2"]);
         assert_eq!((number_of("/dev/nvme0n1p12"), number_of("/dev/sda")), (Some(12), None));
+    }
+
+    #[test]
+    fn the_clock_changes_once_and_only_without_any_windows() {
+        for (note, waits) in [
+            (json!({ "state": "waiting" }), false), (json!({ "state": "erasing" }), false), (json!({ "state": "leaving" }), false), (json!({ "state": "done" }), true),
+            (json!({ "state": "done", "clock": "utc" }), false), (json!({ "state": "done", "clock": "local" }), false),
+        ] {
+            assert_eq!(waits_for_clock(&note), waits, "{note}");
+        }
+        let any = |answers: &[Option<bool>]| is_any(answers.iter().map(|answer| ("/dev/sdb1", *answer)));
+        assert_eq!(any(&[]), Ok(false));
+        assert_eq!(any(&[Some(false), Some(false)]), Ok(false));
+        assert_eq!(any(&[None, Some(true)]), Ok(true));
+        assert!(any(&[Some(false), None, Some(false)]).is_err(), "it is asked again later");
     }
 
     /// The disk that a script has made for a trial: UOS_DISK, its notes in UOS_NOTE, and where the

@@ -4,6 +4,7 @@ import { $, esc, on } from '../core/dom.js';
 import { alertsBetween, dayKey, layOut, timeName } from '../core/events.js';
 import { prefs } from '../core/prefs.js';
 import { dateText, firstDay, isWeekend, secondDate, weekNumber } from '../core/region.js';
+import { t } from '../core/language.js';
 import { doesRepeat } from '../core/repeats.js';
 import {
   addEvent,
@@ -353,7 +354,7 @@ function calendarMenu({ dataset }) {
 const LONGEST = 12 * 3_600_000;
 let toldUntil = Math.floor(Date.now() / 60_000) * 60_000 - 60_000;
 
-function aboutTime({ day, start, allDay }, now) {
+export function aboutTime({ day, start, allDay }, now) {
   const [year, month, date] = day.split('-').map(Number);
   const days = Math.round(
     (new Date(year, month - 1, date) - new Date(dayKey(now) + 'T00:00')) / 864e5,
@@ -363,7 +364,8 @@ function aboutTime({ day, start, allDay }, now) {
     day: 'numeric',
     month: 'long',
   });
-  if (allDay) return days === 0 ? 'Today.' : days === 1 ? 'Tomorrow.' : `On ${name}.`;
+  if (allDay)
+    return days === 0 ? 'All day today.' : days === 1 ? 'All day tomorrow.' : `All day on ${name}.`;
   const minutes = Math.round((new Date(year, month - 1, date, 0, start) - now) / 60_000);
   const time = timeName(start);
   if (minutes < 0) return `Started at ${time}.`;
@@ -391,7 +393,7 @@ export function announceEvents(now = new Date()) {
     if (told.has(key)) continue;
     told.add(key);
     const place = event.place ? ` ${event.place}` : '';
-    notify('calendar', event.title, `${aboutTime(event, new Date(minute))}${place}`);
+    notify('calendar', event.title, `${t(aboutTime(event, new Date(minute)))}${place}`);
   }
 }
 

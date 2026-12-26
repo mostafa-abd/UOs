@@ -6,6 +6,7 @@ use super::*;
 use crate::alias;
 use crate::defaults::types_of;
 use crate::files::{existing, free, why};
+use crate::{safe, text, vault};
 use std::collections::HashMap;
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -20,8 +21,9 @@ pub const ENTRY: &str = "universal-os-win-";
 /// When a file was written last, and its size.
 type Stamp = (i64, i64, u64);
 
-/// Files that programs have open now: the space, the file and its copy.
-static OPEN: Mutex<Vec<(String, PathBuf, PathBuf)>> = Mutex::new(Vec::new());
+/// Files that programs have open now, with the space. They are noted on the disk too, because the
+/// computer can turn off before a file was brought back.
+static OPEN: Mutex<Vec<(String, Given)>> = Mutex::new(Vec::new());
 
 fn stamp(file: &File) -> Option<Stamp> {
     file.metadata().ok().map(|about| (about.mtime(), about.mtime_nsec(), about.len()))
@@ -47,7 +49,7 @@ impl Drive {
     }
 
     /// Makes a new file. A link that a program put in its place is not followed.
-    fn create(&self, path: &Path) -> io::Result<File> {
+    pub(super) fn create(&self, path: &Path) -> io::Result<File> {
         let folder = path.parent().and_then(|folder| self.at(folder)).ok_or(ErrorKind::NotFound)?;
         let name = std::ffi::CString::new(path.file_name().unwrap_or_default().as_bytes())?;
         let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC;
@@ -57,7 +59,9 @@ impl Drive {
 }
 
 /// A file that a program works on.
+#[derive(Clone, Debug, PartialEq)]
 struct Given {
+    /// Nothing when only the copy is known, see `noted`.
     file: PathBuf,
     copy: PathBuf,
     /// The name of the program, for a file that gets another name.
@@ -67,6 +71,8 @@ struct Given {
     copy_was: Option<Stamp>,
     /// The copy at the last look. One that still changes is not finished.
     seen: Option<Stamp>,
+    /// Whether the file is in a folder with a password.
+    is_secret: bool,
 }
 
 impl Given {
@@ -89,7 +95,7 @@ impl Given {
                 return Err(why(error));
             }
             let (file_was, copy_was) = (stamp(&from), stamp(&to));
-            return Ok(Given { file: file.into(), copy, program: program.into(), file_was, copy_was, seen: None });
+            return Ok(Given { file: file.into(), copy, program: program.into(), file_was, copy_was, seen: None, is_secret: vault::around(file).is_some() });
         }
         Err("There are too many files with this name".into())
     }
@@ -103,6 +109,9 @@ impl Given {
         self.seen = now;
         if now == self.copy_was || !is_quiet {
             return Ok(None);
+        }
+        if self.file.as_os_str().is_empty() {
+            return Err("The folder that this file belongs to is locked".into());
         }
         let is_same = stamp_at(&self.file).is_some() && stamp_at(&self.file) == self.file_was;
         let target = if is_same { self.file.clone() } else { self.beside() };
@@ -135,12 +144,12 @@ fn bring(copy: &mut File, target: &Path) -> io::Result<()> {
     if copy.metadata()?.len() > LARGEST {
         return Err(ErrorKind::FileTooLarge.into());
     }
-    let new = target.with_file_name(format!(".universal-os-{}.new", std::process::id()));
-    let _ = fs::remove_file(&new);
+    let new = safe::beside(target);
     let mut write = || {
         let mut to = fs::OpenOptions::new().write(true).create_new(true).mode(0o644).open(&new)?;
         io::copy(&mut copy.take(LARGEST), &mut to)?;
         if let Ok(about) = target.metadata() {
+            text::copy_notes(target, &to);
             // Disks from Windows know no rights.
             let _ = to.set_permissions(about.permissions());
         }
@@ -148,10 +157,64 @@ fn bring(copy: &mut File, target: &Path) -> io::Result<()> {
         fs::rename(&new, target)
     };
     let done = write();
-    if done.is_err() {
-        let _ = fs::remove_file(&new);
+    match &done {
+        Ok(()) => safe::settle(target.parent().unwrap_or(target)),
+        Err(_) => drop(fs::remove_file(&new)),
     }
     done
+}
+
+/* ---------- The note of what is open ---------- */
+
+fn note_file() -> PathBuf {
+    home().join(".local/share/universal-os/windows-files.json")
+}
+
+/// The list for the disk. What is in a folder with a password is noted nowhere outside of it, so
+/// for its files there is only the copy.
+fn noted(open: &[(String, Given)]) -> Value {
+    let one = |(space, given): &(String, Given)| {
+        let file = if given.is_secret { Path::new("") } else { &given.file };
+        json!({ "space": space, "file": file.to_str()?, "copy": given.copy.to_str()?, "program": given.program, "fileWas": given.file_was, "copyWas": given.copy_was }).into()
+    };
+    open.iter().filter_map(one).collect::<Vec<Value>>().into()
+}
+
+fn read_noted(text: &str) -> Vec<(String, Given)> {
+    let list: Vec<Value> = serde_json::from_str(text).unwrap_or_default();
+    let one = |one: &Value| {
+        let text = |name: &str| one[name].as_str().map(str::to_owned);
+        let stamp = |name: &str| serde_json::from_value::<Option<Stamp>>(one[name].clone()).ok().flatten();
+        let file = PathBuf::from(text("file")?);
+        let is_secret = file.as_os_str().is_empty();
+        let given = Given { file, copy: text("copy")?.into(), program: text("program")?, file_was: stamp("fileWas"), copy_was: stamp("copyWas"), seen: None, is_secret };
+        Some((text("space")?, given))
+    };
+    list.iter().filter_map(one).collect()
+}
+
+/// Changes the list of open files, in the memory and on the disk.
+fn change(work: impl FnOnce(&mut Vec<(String, Given)>)) {
+    let mut open = OPEN.lock().unwrap();
+    work(&mut open);
+    let done = if open.is_empty() {
+        fs::remove_file(note_file()).or_else(|error| if error.kind() == ErrorKind::NotFound { Ok(()) } else { Err(error) })
+    } else {
+        safe::write(&note_file(), noted(&open).to_string().as_bytes(), 0o600)
+    };
+    if let Err(error) = done {
+        eprintln!("The files of Windows programs are not noted: {error}");
+    }
+}
+
+/// Brings back what programs saved shortly before the computer or the desktop ended.
+pub fn resume() {
+    for (name, given) in read_noted(&fs::read_to_string(note_file()).unwrap_or_default()) {
+        if let Some(space) = Space::new(&name).ok().filter(|space| space.folder().is_dir()) {
+            change(|open| open.push((name, given.clone())));
+            watch(space, given);
+        }
+    }
 }
 
 /// Looks after a file until the last program in the space has ended.
@@ -160,15 +223,28 @@ fn watch(space: Space, mut given: Given) {
         let mut told = None;
         loop {
             std::thread::sleep(PAUSE);
+            // Whoever removes the program brings the file back at once, see finish().
+            let known = OPEN.lock().unwrap().iter().find(|(name, one)| *name == space.name && one.copy == given.copy).map(|(_, one)| one.clone());
+            let Some(known) = known else { break };
+            given = Given { seen: given.seen, ..known };
             let is_last = !space.is_running();
             let Some(drive) = space.drive() else { break };
             let name = |path: &Path| path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            match given.look(&drive, is_last) {
+            let was = given.copy_was;
+            let looked = given.look(&drive, is_last);
+            if given.copy_was != was {
+                change(|open| {
+                    if let Some((_, known)) = open.iter_mut().find(|(name, one)| *name == space.name && one.copy == given.copy) {
+                        known.clone_from(&given);
+                    }
+                });
+            }
+            match looked {
                 Ok(Some(new)) => tell(json!({ "given": { "program": given.program, "beside": name(&new) } })),
                 Ok(None) => (),
                 Err(reason) if is_last || told != given.seen => {
                     told = given.seen;
-                    tell(json!({ "given": { "program": given.program, "failed": name(&given.file), "reason": reason } }));
+                    tell(json!({ "given": { "program": given.program, "failed": name(if given.file.as_os_str().is_empty() { &given.copy } else { &given.file }), "reason": reason } }));
                 }
                 Err(_) => (),
             }
@@ -180,8 +256,43 @@ fn watch(space: Space, mut given: Given) {
                 break;
             }
         }
-        OPEN.lock().unwrap().retain(|(name, _, copy)| *name != space.name || *copy != given.copy);
+        change(|open| open.retain(|(name, one)| *name != space.name || one.copy != given.copy));
     });
+}
+
+/// Brings back everything that the programs of a space saved, before the space is deleted. They have
+/// ended. When a file cannot be brought back, the space is its only place.
+pub(super) fn finish(space: &Space) -> Answer<()> {
+    let Some(drive) = space.drive() else { return Ok(()) };
+    let mut done = Ok(());
+    change(|open| done = finish_in(open, &space.name, &drive));
+    done
+}
+
+fn finish_in(open: &mut Vec<(String, Given)>, space: &str, drive: &Drive) -> Answer<()> {
+    let mut done = Ok(());
+    open.retain_mut(|(name, given)| {
+        if name != space {
+            return true;
+        }
+        match given.look(drive, true) {
+            Err(reason) => {
+                let name = given.copy.file_name().unwrap_or_default().to_string_lossy();
+                done = Err(format!("“{name}” could not be saved: {reason}"));
+                true
+            }
+            Ok(new) => {
+                if let Some(new) = new {
+                    tell(json!({ "given": { "program": given.program, "beside": new.file_name().unwrap_or_default().to_string_lossy() } }));
+                }
+                if given.is_saved(drive) {
+                    drive.delete(&given.copy);
+                }
+                false
+            }
+        }
+    });
+    done
 }
 
 /// Starts a program with a file. One that runs already cannot be told about it from outside, but
@@ -195,17 +306,19 @@ pub fn open(id: &str, path: &str) -> Answer<Value> {
     let program = read_programs(&space).into_iter().find(|program| program.id == id).ok_or("This program is no longer installed")?;
     let drive = space.drive().ok_or("The space of this program is damaged")?;
     let answer = |copy: &Path, running: bool| json!({ "running": running, "name": copy.file_name().unwrap_or_default().to_string_lossy() });
-    let known = OPEN.lock().unwrap().iter().find(|(name, open, _)| *name == space.name && *open == file).map(|(_, _, copy)| copy.clone());
+    let known = OPEN.lock().unwrap().iter().find(|(name, one)| *name == space.name && one.file == file).map(|(_, one)| one.copy.clone());
     if let Some(copy) = known {
         return Ok(answer(&copy, true));
     }
     let given = Given::new(&drive, &file, &program.name)?;
+    // Before the program starts: from now on the copy can be the only new version.
+    change(|open| open.push((space.name.clone(), given.clone())));
     let started = launch_with(id, Some(windows_path(&given.copy)));
     if started.is_err() {
         drive.delete(&given.copy);
+        change(|open| open.retain(|(name, one)| *name != space.name || one.copy != given.copy));
     }
     let done = answer(&given.copy, started?["running"] == true);
-    OPEN.lock().unwrap().push((space.name.clone(), file, given.copy.clone()));
     watch(space, given);
     Ok(done)
 }
@@ -288,6 +401,71 @@ pub fn note() {
 mod tests {
     use super::*;
 
+    #[test]
+    fn two_files_of_one_folder_are_brought_back_at_once() {
+        let (base, _) = base("two");
+        let work = |name: &'static str, letter: u8| {
+            let base = base.clone();
+            std::thread::spawn(move || {
+                let (from, to) = (base.join(format!("wine/{name}")), base.join(format!("mine/{name}")));
+                fs::write(&from, vec![letter; 300_000]).unwrap();
+                let (mut wrong, mut failed) = (0, 0);
+                for _ in 0..150 {
+                    fs::write(&to, "old").unwrap();
+                    let done = bring(&mut File::open(&from).unwrap(), &to);
+                    std::thread::sleep(Duration::from_millis(3));
+                    let now = fs::read(&to).unwrap();
+                    failed += usize::from(done.is_err());
+                    wrong += usize::from(done.is_ok() && now != vec![letter; 300_000]);
+                }
+                (wrong, failed)
+            })
+        };
+        let (a, b) = (work("a.txt", b'a'), work("b.txt", b'b'));
+        let (a, b) = (a.join().unwrap(), b.join().unwrap());
+        let _ = fs::remove_dir_all(&base);
+        assert_eq!((a, b), ((0, 0), (0, 0)), "files with the content of the other one, and failures");
+    }
+
+    #[test]
+    fn a_file_keeps_its_tags_when_it_is_brought_back() {
+        let (base, drive) = base("tags");
+        let file = base.join("mine/Plan.txt");
+        fs::write(&file, "one").unwrap();
+        // The disk of the test may have no place for notes.
+        if crate::attributes::write(&file, crate::attributes::COMMENT, "mine").is_ok() {
+            let mut given = Given::new(&drive, &file, "Pad").unwrap();
+            fs::write(base.join("wine/drive_c").join(&given.copy), "two").unwrap();
+            assert_eq!(given.look(&drive, true), Ok(None));
+            assert_eq!(fs::read_to_string(&file).unwrap(), "two");
+            assert_eq!(crate::attributes::read(&file, crate::attributes::COMMENT).as_deref(), Some("mine"));
+        }
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn what_was_open_when_the_computer_ended_is_finished_later() {
+        let (base, drive) = base("later");
+        let (file, secret) = (base.join("mine/Plan.txt"), base.join("mine/Secret.txt"));
+        fs::write(&file, "one").unwrap();
+        fs::write(&secret, "one").unwrap();
+        let mut open: Vec<_> = [&file, &secret].map(|file| ("pad".to_owned(), Given::new(&drive, file, "Pad").unwrap())).into();
+        open[1].1.is_secret = true;
+        for (_, given) in &open {
+            fs::write(base.join("wine/drive_c").join(&given.copy), "saved at the end").unwrap();
+        }
+        let text = noted(&open).to_string();
+        assert!(!text.contains(secret.to_str().unwrap()), "the place of a file with a password is not noted");
+        let mut again = read_noted(&text);
+        assert_eq!(again[0], open[0]);
+        assert_eq!(again[0].1.look(&drive, true), Ok(None));
+        assert_eq!(fs::read_to_string(&file).unwrap(), "saved at the end");
+        assert!(again[1].1.look(&drive, true).is_err() && !again[1].1.is_saved(&drive), "the copy stays");
+        assert_eq!(fs::read_to_string(&secret).unwrap(), "one");
+        assert!(read_noted("").is_empty() && read_noted("{ half").is_empty() && read_noted("[1, {}]").is_empty());
+        fs::remove_dir_all(base).unwrap();
+    }
+
     fn base(name: &str) -> (PathBuf, Drive) {
         let base = std::env::temp_dir().join(format!("universal-os-given-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
@@ -318,6 +496,29 @@ mod tests {
         assert_eq!(file.metadata().unwrap().mode() & 0o777, 0o600);
         assert!(given.is_saved(&drive));
         assert_eq!(fs::read_dir(base.join("mine")).unwrap().count(), 1);
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn nothing_that_was_saved_leaves_with_the_program() {
+        let (base, drive) = base("finish");
+        let (file, secret) = (base.join("mine/Plan.txt"), base.join("mine/Secret.txt"));
+        fs::write(&file, "one").unwrap();
+        fs::write(&secret, "one").unwrap();
+        let given = |file: &Path| Given::new(&drive, file, "Pad").unwrap();
+        let mut open = vec![("pad".to_owned(), given(&file)), ("other".to_owned(), given(&file))];
+        let copy = base.join("wine/drive_c").join(&open[0].1.copy);
+        fs::write(&copy, "saved a moment ago").unwrap();
+        assert_eq!(finish_in(&mut open, "pad", &drive), Ok(()));
+        assert_eq!(fs::read_to_string(&file).unwrap(), "saved a moment ago");
+        assert!(!copy.exists() && open.len() == 1 && open[0].0 == "other");
+        // Its folder is locked, so the copy is all there is.
+        let mut open = vec![("pad".to_owned(), given(&secret))];
+        open[0].1.file = PathBuf::new();
+        let copy = base.join("wine/drive_c").join(&open[0].1.copy);
+        fs::write(&copy, "saved a moment ago").unwrap();
+        assert!(finish_in(&mut open, "pad", &drive).unwrap_err().contains("Secret.txt"));
+        assert!(copy.exists() && open.len() == 1);
         fs::remove_dir_all(base).unwrap();
     }
 

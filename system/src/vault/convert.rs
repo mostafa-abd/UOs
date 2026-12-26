@@ -72,6 +72,20 @@ pub fn is_locked(folder: &Path) -> bool {
     folder.join(HIDDEN).join(ABOUT).symlink_metadata().is_ok_and(|about| about.is_file())
 }
 
+/// What lies beside the encrypted files of a closed folder. Such files are not encrypted. They come
+/// from a program that works on the disk without this one, such as another system or a backup.
+pub fn beside(folder: &Path) -> Answer<Vec<PathBuf>> {
+    Ok(twin::names(folder)?.into_iter().filter(|name| name != HIDDEN).map(|name| folder.join(name)).collect())
+}
+
+/// The number that a locked folder got when it was locked.
+pub fn id_of(folder: &Path) -> Option<String> {
+    about(folder)?["id"].as_str().map(str::to_owned)
+}
+
+/// What is kept in `HIDDEN` and holds that number.
+pub const ABOUT_INSIDE: &str = ".locked/about.json";
+
 fn is_from(folder: &Path, id: &str) -> bool {
     about(folder).is_some_and(|about| about["id"] == id)
 }
@@ -435,7 +449,8 @@ fn new_mode(folder: &Path) -> u32 {
 /* ---------- Taking the lock away ---------- */
 
 /// Puts plain files in the place of a locked folder that is closed. `config` is the wrapped key
-/// that `password` opens.
+/// that `password` opens. What lies beside the encrypted files comes along, because the old folder
+/// is deleted afterwards.
 pub fn free_again(ground: &Ground, folder: &Path, password: &str, recovery: bool, stop: &std::sync::atomic::AtomicBool, tell: &dyn Fn(f64)) -> Result<(), Fail> {
     let old = parts(folder);
     let config = if recovery { &old.recovery } else { &old.config };
@@ -445,7 +460,12 @@ pub fn free_again(ground: &Ground, folder: &Path, password: &str, recovery: bool
         let how = How { read_only: true, minutes: None };
         let view = cipher::mount(&old.files, config, &place, password, how)?;
         let work = (|| {
-            let size = twin::measure(&place)?;
+            let mut size = twin::measure(&place)?;
+            let beside = beside(folder)?;
+            for item in &beside {
+                let more = twin::measure(item)?;
+                size = twin::Size { files: size.files + more.files, bytes: size.bytes + more.bytes };
+            }
             check(folder, needed(size))?;
             let before = twin::stamp(folder)?;
             let count = progress(size.bytes, tell);
@@ -456,6 +476,13 @@ pub fn free_again(ground: &Ground, folder: &Path, password: &str, recovery: bool
             settle(&job.work)?;
             cipher::forget_cache(&new);
             twin::compare(&place, &new, &watch)?;
+            for item in &beside {
+                twin::copy_one(item, &free(&new, &item.file_name().unwrap_or_default().to_string_lossy()), &watch)?;
+            }
+            if !beside.is_empty() {
+                settle(&job.work)?;
+                twin::dress(&place, &new)?;
+            }
             // A tag that was put on the closed folder is newer than the one in it.
             twin::copy_marks(folder, &new).map_err(why)?;
             point("compared")?;
@@ -807,5 +834,25 @@ mod tests {
         assert_eq!(resume(&ground), []);
         assert!(top.join("Documents/a").exists() && top.join(".universal-os-lock-7/new/b").exists());
         twin::remove(&top).unwrap();
+    }
+
+    #[test]
+    fn files_beside_the_encrypted_ones_come_along() {
+        if is_missing() {
+            return;
+        }
+        let trial = Trial::new("beside");
+        trial.lock().unwrap();
+        set_mode(&trial.folder, 0o700).unwrap();
+        fs::write(trial.folder.join("written later.txt"), "new work").unwrap();
+        fs::write(trial.folder.join("plan.txt"), "another plan").unwrap();
+        fs::create_dir_all(trial.folder.join("deep/other")).unwrap();
+        fs::write(trial.folder.join("deep/other/x"), "x").unwrap();
+        trial.free().unwrap();
+        let read = |path: &str| fs::read_to_string(trial.folder.join(path)).unwrap();
+        assert_eq!((read("written later.txt"), read("plan.txt"), read("deep 2/other/x")), ("new work".into(), "a plan".into(), "x".into()));
+        assert_eq!(read("plan 2.txt"), "another plan");
+        trial.is_tidy();
+        trial.end();
     }
 }

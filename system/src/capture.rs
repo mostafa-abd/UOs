@@ -6,6 +6,7 @@ use crate::files::{base64, existing, home, names, why};
 use crate::overlay;
 use crate::owner::is_locked;
 use crate::run::{run, Answer};
+use crate::safe;
 use crate::save_places;
 use crate::session::folder;
 use serde_json::{json, Value};
@@ -189,9 +190,7 @@ fn read_png(text: &str) -> Answer<Vec<u8>> {
 /// Saves a changed picture in the place of the one before.
 pub fn save(path: &str, picture: &str) -> Answer<Value> {
     let (path, bytes) = (own(path)?, read_png(picture)?);
-    let part = path.with_extension("part");
-    let written = fs::write(&part, bytes).and_then(|()| fs::rename(&part, &path));
-    written.inspect_err(|_| drop(fs::remove_file(&part))).map_err(why)?;
+    safe::write(&path, &bytes, 0o644).map_err(why)?;
     if path == copied() { copy_file(&path) } else { Ok(Value::Null) }
 }
 

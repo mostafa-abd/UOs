@@ -109,6 +109,12 @@ pub fn pause(asleep: bool) {
     WAKE.notify_all();
 }
 
+/// The computer slept, and waiting stood still meanwhile. The time is looked at anew.
+pub fn woke() {
+    CLOCK.lock().unwrap().failed = 0;
+    WAKE.notify_all();
+}
+
 /// How long to wait. None means until something happens. `metered` is None without the internet.
 fn next(clock: &Clock, has_books: bool, metered: Option<bool>, now: SystemTime) -> Option<Duration> {
     if clock.asleep || !has_books {

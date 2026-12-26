@@ -6,6 +6,7 @@
 //! a package it is made here, from the folders and the start menu of Windows.
 
 use crate::disks::Disk;
+use crate::has_windows::is_windows;
 use crate::kept::{at, files, find, is_one_of, items, names_in, At, Choices, Found, Unclear, PACKAGE};
 use crate::ntfs;
 use crate::plan;
@@ -51,10 +52,6 @@ impl Drop for Opened {
 }
 
 /* ---------- What is there ---------- */
-
-pub fn is_windows(root: &Path) -> bool {
-    find(root, &["Windows", "System32", "config", "SYSTEM"]).is_some()
-}
 
 /// Only what starts Windows is in it, and nothing of a person.
 pub fn is_start(root: &Path) -> bool {

@@ -73,6 +73,35 @@ export function due(alarms, timers, now = Date.now()) {
   return { alarms: nextAlarms, timers: nextTimers, rings, missed };
 }
 
+/**
+ * A clock that was ahead and is right again leaves moments that are too far away. They come back
+ * to where they belong: { alarms, timers }, the same lists when nothing was wrong. An alarm that is
+ * nearly due stays as it is, because after a small step back it has just rung.
+ */
+export function nearer(alarms, timers, now = Date.now()) {
+  const fix = (list, change) => {
+    const all = list.map(change);
+    return all.some((one, i) => one !== list[i]) ? all : list;
+  };
+  return {
+    alarms: fix(alarms, (alarm) => {
+      const next = alarm.on && alarm.next ? nextRing(alarm, now) : null;
+      const isFar = next && next < alarm.next && next - now > LATE;
+      const isLong = alarm.snooze > now + SNOOZE;
+      if (!isFar && !isLong) return alarm;
+      return {
+        ...alarm,
+        next: isFar ? next : alarm.next,
+        snooze: isLong ? now + SNOOZE : alarm.snooze,
+      };
+    }),
+    timers: fix(timers, (timer) => {
+      const last = now + timer.seconds * 1000;
+      return timer.ends > last ? { ...timer, ends: last } : timer;
+    }),
+  };
+}
+
 /** After the time zone has changed, 7:30 is another moment. */
 export const again = (alarms, now = Date.now()) =>
   alarms.map((alarm) => (alarm.on ? { ...alarm, next: nextRing(alarm, now) } : alarm));

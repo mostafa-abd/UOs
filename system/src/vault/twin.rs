@@ -49,7 +49,7 @@ fn failed(path: &Path) -> impl Fn(io::Error) -> String + '_ {
 }
 
 /// The names in a folder, always in the same order. One that cannot be read is an error.
-fn names(folder: &Path) -> Answer<Vec<OsString>> {
+pub fn names(folder: &Path) -> Answer<Vec<OsString>> {
     let entries = fs::read_dir(folder).map_err(failed(folder))?;
     let mut names = entries.map(|entry| entry.map(|entry| entry.file_name())).collect::<io::Result<Vec<_>>>().map_err(failed(folder))?;
     names.sort();
@@ -190,6 +190,12 @@ pub fn copy(from: &Path, to: &Path, watch: &Watch) -> Answer<()> {
     fill(from, to, &mut HashMap::new(), watch)
 }
 
+/// Puts an exact copy of one item under a name that is not taken yet, and looks whether it is one.
+pub fn copy_one(from: &Path, to: &Path, watch: &Watch) -> Answer<()> {
+    copy_item(from, to, &mut HashMap::new(), watch)?;
+    compare(from, to, watch)
+}
+
 type Links = HashMap<(u64, u64), PathBuf>;
 
 fn fill(from: &Path, to: &Path, links: &mut Links, watch: &Watch) -> Answer<()> {
@@ -257,7 +263,7 @@ fn copy_bytes(source: &mut File, target: &mut File, look: &Metadata, watch: &Wat
 }
 
 /// Marks, rights and dates. For a folder this comes after its content.
-fn dress(from: &Path, to: &Path) -> Answer<()> {
+pub fn dress(from: &Path, to: &Path) -> Answer<()> {
     let look = from.symlink_metadata().map_err(failed(from))?;
     copy_marks(from, to).map_err(failed(from))?;
     if !look.is_symlink() {

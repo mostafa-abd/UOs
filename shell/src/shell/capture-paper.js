@@ -76,6 +76,8 @@ export async function drawTools(mode, menuIsOpen) {
   const paper = makePaper(width, HEIGHT);
   const { ink } = paper;
   const hot = [];
+  /** What the places are called for people who hear the screen. */
+  const names = {};
   const middle = HEIGHT / 2;
   let x = PAD;
 
@@ -83,7 +85,8 @@ export async function drawTools(mode, menuIsOpen) {
     box(ink, [x + 6, 15, 1, HEIGHT - 30], 0, colors.line);
     x += 13;
   };
-  const tool = (name, shape, { film, chosen }) => {
+  const tool = (name, shape, label, { film, chosen } = {}) => {
+    names[name] = label;
     const place = [x, middle - 20, SIDE, 40];
     if (chosen) box(ink, place, 12, colors.chosen);
     drawShape(ink, shape, x + (SIDE - 24) / 2, middle - 11.5, colors.text, film);
@@ -91,11 +94,11 @@ export async function drawTools(mode, menuIsOpen) {
     x += SIDE + 4;
   };
 
-  tool('close', 'close', {});
+  tool('close', 'close', 'Close');
   line();
-  for (const [id, { shape, film }] of Object.entries(modes)) {
+  for (const [id, { name, shape, film }] of Object.entries(modes)) {
     if (id === 'record-screen') line();
-    tool(`mode:${id}`, shape, { film, chosen: id === mode });
+    tool(`mode:${id}`, shape, name, { film, chosen: id === mode });
   }
   line();
   const options = [x, middle - 16, optionsWidth, 32];
@@ -106,6 +109,7 @@ export async function drawTools(mode, menuIsOpen) {
   ink.lineCap = ink.lineJoin = 'round';
   ink.stroke(new Path2D(`M${x + optionsWidth - 20} ${middle - 1.5}l4 4 4-4`));
   hot.push([...options, 11, 'options']);
+  names.options = 'Options';
   x += optionsWidth + 8;
   // A window is taken by clicking it, so there is nothing to press here.
   if (mode === 'window') {
@@ -114,7 +118,7 @@ export async function drawTools(mode, menuIsOpen) {
       color: colors.soft,
       align: 'center',
     });
-    return { ...paper, ...colors, radius: RADIUS, hot };
+    return { ...paper, ...colors, radius: RADIUS, hot, names };
   }
   const button = [x, middle - 17, goWidth, 34];
   box(ink, button, 12, modes[mode].film ? '#ff3b30' : accent());
@@ -125,7 +129,8 @@ export async function drawTools(mode, menuIsOpen) {
     align: 'center',
   });
   hot.push([...button, 12, 'go']);
-  return { ...paper, ...colors, radius: RADIUS, hot };
+  names.go = modes[mode].film ? 'Record' : 'Capture';
+  return { ...paper, ...colors, radius: RADIUS, hot, names };
 }
 
 const accent = () =>
@@ -182,6 +187,8 @@ export async function drawOptions(film) {
   const paper = makePaper(WIDTH, height);
   const { ink } = paper;
   const hot = [];
+  /** What the places are called for people who hear the screen. */
+  const names = {};
   let y = 6;
   for (const [label, name, chosen] of rows) {
     if (!name) {
@@ -199,7 +206,8 @@ export async function drawOptions(film) {
     }
     write(ink, t(label), [36, y + ROW / 2 + 0.5, WIDTH - 50], { size: 13.5, color: colors.text });
     hot.push([6, y, WIDTH - 12, ROW, 9, name]);
+    names[name] = label;
     y += ROW;
   }
-  return { ...paper, ...colors, radius: 16, hot };
+  return { ...paper, ...colors, radius: 16, hot, names };
 }

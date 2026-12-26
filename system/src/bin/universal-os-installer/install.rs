@@ -8,7 +8,7 @@ use crate::plan::{self, Command, Efi, Ids, NewPart, Role};
 use crate::request::{Mode, Request};
 use crate::run::{run, run_with, Answer};
 use crate::stage::Stage;
-use crate::{joined, swap, target, updates};
+use crate::{has_windows, joined, swap, target, updates};
 use serde_json::Value;
 use std::fs;
 use std::io::{BufRead, BufReader};
@@ -116,6 +116,8 @@ struct Plan {
     efi: Efi,
     ids: Ids,
     squashfs: String,
+    /// Whether a Windows stays in this computer.
+    windows: bool,
     /// Only in `Mode::Replace`.
     swap: Option<swap::Swap>,
 }
@@ -162,10 +164,12 @@ fn check(request: &Request) -> Answer<Plan> {
             (Value::Null, parts, efi)
         }
     };
+    let erased = (request.mode == Mode::Whole).then_some(disk.path.as_str());
+    let windows = disks::windows_stays(&disks::now()?, erased, &|part| has_windows::holds(&part.path, &part.format, Path::new(FOLDER)) != Some(false));
     // Time has passed. The disk that is written is the one that the user saw, or none.
     let disk = chosen(request)?;
     is_free(&disk.path)?;
-    Ok(Plan { disk, before, parts, efi, ids, squashfs, swap })
+    Ok(Plan { disk, before, parts, efi, ids, squashfs, windows, swap })
 }
 
 /* ---------- The disk ---------- */
@@ -335,7 +339,7 @@ fn configure(plan: &Plan, request: &Request) -> Answer<()> {
         remove(path)?;
     }
     remove("var/lib/dbus/machine-id")?;
-    for file in target::files(request, &plan.ids, Some(&plan.efi), &machine, day.trim()) {
+    for file in target::files(request, &plan.ids, Some(&plan.efi), plan.windows, &machine, day.trim()) {
         write(file.path, &file.text, 0o644)?;
     }
     remove("etc/localtime")?;

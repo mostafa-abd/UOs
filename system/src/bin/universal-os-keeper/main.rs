@@ -96,6 +96,9 @@ mod family;
 #[allow(dead_code)]
 #[path = "../../folder.rs"]
 mod folder;
+#[path = "../../has_windows.rs"]
+#[allow(dead_code)]
+mod has_windows;
 mod household;
 #[path = "../../joined.rs"]
 #[allow(dead_code)]
@@ -122,6 +125,7 @@ mod reset;
 #[allow(dead_code)]
 #[path = "../../run.rs"]
 mod run;
+#[allow(dead_code)]
 #[path = "../../safe.rs"]
 mod safe;
 #[path = "../../sealed.rs"]
@@ -222,6 +226,7 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
             }))
         }
         "lock" => sessions::lock(uid).map(done),
+        "first-screen" => sessions::show_first(uid).map(done),
         // Also before the password: it is typed with the same hands.
         "keys" => slow_keys::set(uid, request["slow"].as_u64(), request["bounce"].as_u64()).map(done),
         "unlock" => unlock(&asker, request),
@@ -384,6 +389,7 @@ fn main() {
         Some("--keys") => exit(slow_keys::main()),
         _ => {}
     }
+    std::thread::spawn(windows::settle_clock);
     let served = socket::serve(
         Duration::from_secs(60),
         || !account::is_guessing() && !windows::is_busy(),

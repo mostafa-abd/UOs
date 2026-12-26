@@ -4,6 +4,7 @@ import { $, esc, on } from '../core/dom.js';
 import { dateText } from '../core/region.js';
 import { call, system } from '../core/system.js';
 import {
+  apart,
   contactBooks,
   contacts as people,
   findContacts,
@@ -498,16 +499,13 @@ function joinSame() {
   const less = people().length - next.length;
   if (!less) return notify('contacts', 'No duplicates', 'There are no duplicates.');
   const before = people();
-  const now = new Set(next.map(({ id }) => id));
-  /** Those that were deleted on a server come back as new ones. */
-  const back = () =>
-    before.map((one) => (one.book && !now.has(one.id) ? movedPerson(one, one.book) : one));
   keepContacts(next).then(
     () =>
       notify('contacts', `${countText(less)} merged with another contact`, 'No data was lost.', {
         actions: [['undo', 'Undo']],
         act: (name) =>
-          name === 'undo' && keepContacts(back()).catch(fail('It could not be restored')),
+          name === 'undo' &&
+          keepContacts(apart(people(), before, next)).catch(fail('It could not be restored')),
       }),
     fail('Nothing was changed'),
   );

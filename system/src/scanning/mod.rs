@@ -15,6 +15,7 @@ mod sane;
 
 use crate::files;
 use crate::run::{run, Answer};
+use crate::safe;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -220,7 +221,7 @@ fn keep(pages: &[PathBuf], folder: &Path, name: &str, format: &str) -> Answer<Va
     if format == "pdf" {
         let pictures = pages.iter().map(|page| fs::read(page).map_err(files::why)).collect::<Answer<Vec<_>>>()?;
         let to = files::free(folder, &format!("{name}.pdf"));
-        fs::write(&to, crate::pdf::from_jpegs(&pictures)?).map_err(files::why)?;
+        safe::write(&to, &crate::pdf::from_jpegs(&pictures)?, 0o666).map_err(files::why)?;
         kept.push(to);
     } else {
         for page in pages {
@@ -232,9 +233,12 @@ fn keep(pages: &[PathBuf], folder: &Path, name: &str, format: &str) -> Answer<Va
             } else {
                 fs::copy(page, &to).map_err(files::why)?;
             }
+            // The pages are deleted after this, and nobody wants to scan them again.
+            fs::File::open(&to).and_then(|file| file.sync_all()).map_err(files::why)?;
             kept.push(to);
         }
     }
+    safe::settle(folder);
     Ok(json!({ "files": kept.iter().filter_map(|file| files::page_path(file)).collect::<Vec<_>>() }))
 }
 

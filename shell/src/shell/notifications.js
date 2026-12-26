@@ -4,6 +4,7 @@
  */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { isFresh } from '../core/fresh.js';
 import { t, turnNow } from '../core/language.js';
 import { patch } from '../core/patch.js';
 import { prefs, setPref } from '../core/prefs.js';
@@ -98,7 +99,7 @@ function receive(notice) {
 }
 
 async function show(notice, isChange = false) {
-  if (prefs.noticeSound && !notice.quiet && !isChange && Date.now() - lastSound > PAUSE) {
+  if (prefs.noticeSound && !notice.quiet && !isChange && !isFresh(lastSound, PAUSE)) {
     lastSound = Date.now();
     chime();
   }

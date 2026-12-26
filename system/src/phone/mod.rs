@@ -28,6 +28,8 @@ mod transfer;
 #[cfg(test)]
 mod tests;
 
+pub use bus::{Arg, Bus, Message};
+
 use crate::files;
 use crate::run::Answer;
 use crate::save_places;

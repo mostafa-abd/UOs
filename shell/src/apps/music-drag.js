@@ -132,6 +132,8 @@ function dragNext(event, node) {
       const [, ...others] = all;
       const near = others.find((one) => clientY < one.getBoundingClientRect().bottom);
       const last = near ?? others.at(-1);
+      // The list can end while somebody drags.
+      if (!last) return;
       const { top, height } = last.getBoundingClientRect();
       const isAfter = clientY > top + height / 2;
       goal = Number(last.dataset.queue) + (isAfter ? 1 : 0);

@@ -369,6 +369,23 @@
 .password-dialog :is(input:not([type='checkbox']), textarea):focus {
   outline: 3px solid color-mix(in srgb, var(--accent), transparent 50%);
 }
+/* The code for a Bluetooth keyboard, which is read from far away. */
+.pair-code {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+.pair-code b {
+  width: 34px;
+  padding: 7px 0;
+  border-radius: 8px;
+  background: var(--control-strong);
+  font: 600 22px/1.2 var(--mono, monospace);
+  text-align: center;
+}
+.pair-code .typed {
+  background: color-mix(in srgb, var(--accent), transparent 70%);
+}
 /* The font of code tells similar letters apart. */
 .recovery-key {
   display: grid;

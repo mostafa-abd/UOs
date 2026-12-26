@@ -102,7 +102,7 @@ export async function drawNotice(notice, settings = prefs) {
     });
     return [...place, BUTTON / 2, name];
   });
-  return { ...paper, ...look, radius: size.radius, hot };
+  return { ...paper, ...look, radius: size.radius, hot, names: Object.fromEntries(buttons) };
 }
 
 /** The word in a pill, for a moment of waiting: "3", with a cross to give up. */
@@ -118,5 +118,11 @@ export async function drawCount(count) {
   });
   box(paper.ink, [78, 11, 34, 34], 17, '#ffffff2e');
   drawSymbol(paper.ink, 'close', 88.5, 21.5, 13, '#fff', 2.6);
-  return { ...paper, ...look, radius: 28, hot: [[78, 11, 34, 34, 17, 'close']] };
+  return {
+    ...paper,
+    ...look,
+    radius: 28,
+    hot: [[78, 11, 34, 34, 17, 'close']],
+    names: { close: 'Cancel' },
+  };
 }

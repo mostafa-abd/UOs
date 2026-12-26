@@ -3,7 +3,7 @@ import { registerActions, runAction } from '../core/actions.js';
 import { $ } from '../core/dom.js';
 import { onPrefChange, prefs, setPref } from '../core/prefs.js';
 import { call, installed } from '../core/system.js';
-import { endingText, isTime, openingOf, toggleStart } from '../data/startup.js';
+import { endingText, isTime, isTooLate, openingOf, toggleStart } from '../data/startup.js';
 import { withLastTabs } from '../data/real-apps.js';
 import { appOf, systemApps } from '../data/system-apps.js';
 import { notify } from './notifications.js';
@@ -65,6 +65,12 @@ function remember() {
 let clock = 0;
 /** The minute that was already told. */
 let told = 0;
+let ending = 0;
+
+function end(what, due) {
+  // The computer slept after the question. Whoever wakes it wants to use it.
+  if (!isTooLate(due, Date.now())) runAction(`power:${what}`);
+}
 
 function look() {
   const now = new Date();
@@ -73,7 +79,8 @@ function look() {
   told = minute;
   const { what } = prefs.offPlan;
   const [title, text] = endingText[what];
-  const ending = setTimeout(() => runAction(`power:${what}`), 60_000);
+  clearTimeout(ending);
+  ending = setTimeout(end, 60_000, what, now.getTime() + 60_000);
   notify('settings', title, text, {
     actions: [['later', 'Not Today']],
     act: (name) => name === 'later' && clearTimeout(ending),
@@ -82,6 +89,9 @@ function look() {
 
 function plan() {
   clearInterval(clock);
+  // Another plan is told anew, and no plan ends nothing.
+  clearTimeout(ending);
+  told = 0;
   if (prefs.offPlan?.on) clock = setInterval(look, 20_000);
 }
 

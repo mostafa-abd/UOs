@@ -28,6 +28,9 @@ const FOR_KEY: [&str; 4] = ["--pbkdf", "pbkdf2", "--pbkdf-force-iterations", "10
 const MARK: &str = "universal-os-recovery";
 /// Marks the password of a person who is not the first one here.
 const PERSON: &str = "universal-os-person";
+/// Is there while somebody gets a password, and names the slots without a mark from before. After a
+/// power cut, a new one without a mark is the password of nobody.
+const BEGUN: &str = "universal-os-begun";
 
 /// A file in memory that only this program and the ones it starts can read.
 fn unnamed_file(text: &str) -> Answer<fs::File> {
@@ -87,6 +90,16 @@ impl Header {
             .collect()
     }
 
+    /// The number of each mark of a change that was cut off, and the slots without a mark from before.
+    fn begun(&self) -> Vec<(String, Vec<String>)> {
+        let marks = self.0["tokens"].as_object().into_iter().flatten().filter(|(_, mark)| mark["type"] == BEGUN);
+        marks.map(|(number, mark)| {
+            let before = mark["before"].as_array().into_iter().flatten().filter_map(|slot| slot.as_str().map(str::to_owned));
+            (number.clone(), before.collect())
+        })
+        .collect()
+    }
+
     /// Slots without a mark belong to passwords of the first account.
     fn passwords(&self) -> Vec<String> {
         let marked = self.marked(false);
@@ -125,7 +138,7 @@ fn remove(disk: &str, secret: &str, slot: &str) -> Answer<()> {
 /// Makes `new` the only password of the disk. `secret` is what opens it now: the password from
 /// before or the recovery key. `for_user` sets the password of the user in between.
 pub fn change_password(disk: &str, secret: &str, new: &str, for_user: impl FnOnce() -> Answer<()>) -> Answer<()> {
-    let slot = add(disk, secret, new, &FOR_PASSWORD)
+    let slot = clean(disk).and_then(|()| add(disk, secret, new, &FOR_PASSWORD))
         .map_err(|reason| format!("The password of the disk was not changed ({reason}). Everything is as before"))?;
     if let Err(reason) = for_user() {
         let _ = remove(disk, secret, &slot);
@@ -150,18 +163,37 @@ pub fn has_person(disk: &str, user: &str) -> bool {
 /// Lets `new` open the disk for this person, in the place of what they had before. `secret` is
 /// something that opens it now.
 pub fn set_person(disk: &str, secret: &str, user: &str, new: &str) -> Answer<()> {
-    let before = Header::read(disk)?.person(user);
-    let slot = add(disk, secret, new, &FOR_PASSWORD)?;
+    clean(disk)?;
+    let header = Header::read(disk)?;
+    let before = header.person(user);
+    let begun = json!({ "type": BEGUN, "keyslots": [], "before": header.passwords() });
+    cryptsetup(&["token", "import", disk], Some(&begun.to_string()))?;
+    let slot = add(disk, secret, new, &FOR_PASSWORD).inspect_err(|_| drop(clean(disk)))?;
     let mark = json!({ "type": PERSON, "keyslots": [slot], "user": user });
     if let Err(reason) = cryptsetup(&["token", "import", disk], Some(&mark.to_string())) {
-        let _ = remove(disk, secret, &slot);
+        let _ = clean(disk);
         return Err(reason);
     }
+    clean(disk)?;
     take_away(disk, before)
+}
+
+/// Finishes what a power cut has left of `set_person`.
+fn clean(disk: &str) -> Answer<()> {
+    for (number, before) in Header::read(disk)?.begun() {
+        let (known, new): (Vec<String>, Vec<String>) = Header::read(disk)?.passwords().into_iter().partition(|slot| before.contains(slot));
+        // Without one from before, nobody can say which one is the password of the first account.
+        for slot in new.iter().filter(|_| !known.is_empty()) {
+            cryptsetup(&["luksKillSlot", "--batch-mode", disk, slot], None)?;
+        }
+        cryptsetup(&["token", "remove", "--token-id", &number, disk], None)?;
+    }
+    Ok(())
 }
 
 /// The password of this person does not open the disk any more.
 pub fn remove_person(disk: &str, user: &str) -> Answer<()> {
+    clean(disk)?;
     take_away(disk, Header::read(disk)?.person(user))
 }
 
@@ -193,8 +225,9 @@ pub fn opens_with_key(disk: &str, key: &Key) -> Answer<bool> {
 
 /// Makes this the only recovery key. The one from before stops working last.
 pub fn set_recovery_key(disk: &str, password: &str, key: &Key, day: &str) -> Answer<()> {
-    let before = Header::read(disk)?;
     let same = "The recovery key was not changed";
+    clean(disk).map_err(|reason| format!("{same} ({reason})"))?;
+    let before = Header::read(disk)?;
     let slot = add(disk, password, key.passphrase(), &FOR_KEY).map_err(|reason| format!("{same} ({reason})"))?;
     let mark = json!({ "type": MARK, "keyslots": [slot], "made": day });
     if let Err(reason) = cryptsetup(&["token", "import", disk], Some(&mark.to_string())) {
@@ -383,6 +416,35 @@ mod tests {
         let Some(disk) = Sample::new("last") else { return };
         assert!(remove(disk.path(), OLD, "0").is_err());
         assert!(disk.takes(OLD));
+    }
+
+    /// Whoever is removed does not open the disk any more, also when the power went while they got
+    /// their password.
+    #[test]
+    fn a_password_of_somebody_never_stays_without_its_mark() {
+        let Some(sample) = Sample::new("begun") else { return };
+        set_person(sample.path(), OLD, "lina", "password of lina").unwrap();
+        for (steps, next) in (0..).flat_map(|steps| [(steps, "remove"), (steps, "password")]) {
+            let disk = sample.copy(&format!("{next}-{steps}"));
+            STEPS.set(steps);
+            let result = set_person(disk.path(), OLD, "lina", "another one 1");
+            STEPS.set(u32::MAX);
+            assert!(disk.takes(OLD), "step {steps}");
+            assert!(disk.takes("password of lina") || disk.takes("another one 1"), "step {steps}");
+            if next == "password" {
+                // The first account changes its password before anything else happens.
+                change_password(disk.path(), OLD, NEW, || Ok(())).unwrap();
+            }
+            remove_person(disk.path(), "lina").unwrap();
+            assert!(!disk.takes("password of lina") && !disk.takes("another one 1"), "step {steps}, {next}");
+            assert!(disk.takes(if next == "password" { NEW } else { OLD }), "step {steps}, {next}");
+            let header = Header::read(disk.path()).unwrap();
+            assert_eq!((header.slots().len(), header.begun().len()), (1, 0), "step {steps}, {next}");
+            if result.is_ok() && next == "password" {
+                assert!(steps >= 10, "every step was cut off once");
+                break;
+            }
+        }
     }
 
     /// Stops each change after every number of steps, and looks at what is left on the disk.

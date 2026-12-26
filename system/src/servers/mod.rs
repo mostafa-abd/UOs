@@ -18,13 +18,14 @@ use crate::archives::room::Job;
 use crate::extra::{self, Package};
 use crate::files::{home, why};
 use crate::run::{run, run_with, words_of, Answer};
+use crate::safe;
 use crate::secrets::aes::Aes;
 use crate::{disks, owner};
 use address::{Address, Kind};
 use serde_json::{json, Value};
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::io::{BufRead, BufReader};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -87,18 +88,13 @@ fn private_folder(folder: &Path) -> Answer<()> {
     fs::DirBuilder::new().recursive(true).mode(0o700).create(folder).map_err(why)
 }
 
-/// Written next to the old one first, so that a full disk or a lost current leaves the old one.
+/// A full disk or a lost current leaves the old one.
 fn write_private(path: &Path, text: &str) -> Answer<()> {
     private_folder(path.parent().ok_or(UNKNOWN)?)?;
-    let new = path.with_extension("new");
-    let _ = fs::remove_file(&new);
-    let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new).map_err(why)?;
-    file.write_all(text.as_bytes()).and_then(|()| file.sync_all()).map_err(why)?;
-    fs::rename(new, path).map_err(why)
+    safe::write(path, text.as_bytes(), 0o600).map_err(why)
 }
 
-fn read_list(text: &str) -> (Vec<Server>, u64) {
-    let saved: Value = serde_json::from_str(text).unwrap_or_default();
+fn read_list(saved: &Value) -> (Vec<Server>, u64) {
     let servers: Vec<Server> = saved["servers"].as_array().into_iter().flatten().filter_map(|one| {
         let id = one["id"].as_u64().filter(|id| (FIRST..FIRST + 1_000_000).contains(id))?;
         let address = Address::load(&one["address"])?;
@@ -113,7 +109,7 @@ fn read_list(text: &str) -> (Vec<Server>, u64) {
 fn with<T>(work: impl FnOnce(&mut All) -> T) -> T {
     let mut all = ALL.lock().unwrap();
     if !all.is_loaded {
-        let (servers, last) = read_list(&fs::read_to_string(folder().join("servers.json")).unwrap_or_default());
+        let (servers, last) = read_list(&safe::json(&folder().join("servers.json")).unwrap_or_default());
         *all = All { servers, last, is_loaded: true };
     }
     work(&mut all)
@@ -251,6 +247,9 @@ fn sshfs(address: &Address, place: &Path, has_password: bool) -> Vec<String> {
 
 /// Where rclone keeps files that are open or on their way. Every server has its own.
 fn cache(id: u64) -> PathBuf {
+    if cfg!(test) {
+        return folder().join("cache").join(id.to_string());
+    }
     home().join(".cache/universal-os/servers").join(id.to_string())
 }
 
@@ -308,6 +307,19 @@ fn plain_reason(text: &str, address: &Address) -> String {
     last.rsplit("error was: ").next().unwrap_or(last).chars().take(200).collect()
 }
 
+/// A note of rclone. It writes them in place, so one can be half for a moment, and that does not mean
+/// that its file has arrived.
+fn note_of(path: &Path) -> Value {
+    for _ in 0..10 {
+        match fs::read(path).map(|text| serde_json::from_slice(&text)) {
+            Ok(Ok(note)) => return note,
+            Ok(Err(_)) => std::thread::sleep(Duration::from_millis(30)),
+            Err(_) => break,
+        }
+    }
+    Value::Null
+}
+
 /// Files that rclone still has to send, by the notes that it keeps beside them, and their size.
 fn on_the_way(notes: &Path) -> (usize, u64) {
     let mut all = (0, 0);
@@ -318,7 +330,7 @@ fn on_the_way(notes: &Path) -> (usize, u64) {
             all = (all.0 + count, all.1 + size);
             continue;
         }
-        let note: Value = fs::read_to_string(path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+        let note = note_of(&path);
         if note["Dirty"] == true {
             all = (all.0 + 1, all.1 + note["Size"].as_u64().unwrap_or(0));
         }
@@ -405,7 +417,7 @@ fn attach(server: &Server, secret: &Path, place: &Path) -> Answer<u64> {
     let has_password = secret.metadata().is_ok_and(|about| about.len() > 1);
     let command = if is_sftp { sshfs(address, place, has_password) } else { rclone(address, secret, place, &cache(server.id)) };
     let mut args = vec![
-        "--user".to_owned(), "--quiet".into(), "--collect".into(), format!("--unit={}", server.unit()), "--property=TimeoutStopSec=20".into(),
+        "--user".to_owned(), "--quiet".into(), "--collect".into(), "--expand-environment=no".into(), format!("--unit={}", server.unit()), "--property=TimeoutStopSec=20".into(),
         format!("--property=StandardError=file:{}", log.display()), "--property=Nice=5".into(),
     ];
     if is_sftp && has_password {
@@ -700,9 +712,21 @@ pub fn change_saved(id: u64, wish: &Value) -> Answer<Value> {
 }
 
 /// Disconnects a server and deletes everything that was saved about it here. Nothing on the
-/// server changes.
+/// server changes. Files that it did not take yet are only here, so they are named first.
 pub fn forget(id: u64) -> Answer<Value> {
+    /// Who forgets a server once more gives up on that many files.
+    static WARNED: Mutex<Vec<(u64, usize)>> = Mutex::new(Vec::new());
     let server = find(id)?;
+    let known = WARNED.lock().unwrap().iter().find(|(one, _)| *one == id).map(|(_, count)| *count);
+    if known.is_none() && root(id).is_ok() {
+        let _ = settle(&server.place());
+    }
+    let (count, _) = on_the_way(&cache(id).join("vfsMeta"));
+    WARNED.lock().unwrap().retain(|(one, _)| *one != id);
+    if count > known.unwrap_or(0) {
+        WARNED.lock().unwrap().push((id, count));
+        return Err(format!("Files that have not been transferred to this server yet: {count}. Connect to it to transfer them, or forget it again to discard them"));
+    }
     unmount(&server);
     for secret in server.secrets() {
         let _ = fs::remove_file(secret);
@@ -867,6 +891,27 @@ mod tests {
     }
 
     #[test]
+    fn a_note_that_is_just_being_written_counts() {
+        let notes = std::env::temp_dir().join(format!("uos-notes-{}", std::process::id()));
+        fs::create_dir_all(notes.join("server")).unwrap();
+        let note = notes.join("server/Plan.txt");
+        fs::write(&note, "").unwrap();
+        let writer = std::thread::spawn({
+            let note = note.clone();
+            move || {
+                std::thread::sleep(Duration::from_millis(60));
+                fs::write(note, r#"{ "Dirty": true, "Size": 7 }"#).unwrap();
+            }
+        });
+        assert_eq!(on_the_way(&notes), (1, 7));
+        writer.join().unwrap();
+        // One that stays broken does not hold everything up.
+        fs::write(&note, "{ half").unwrap();
+        assert_eq!(on_the_way(&notes), (0, 0));
+        fs::remove_dir_all(notes).unwrap();
+    }
+
+    #[test]
     fn programs_get_plain_words() {
         let place = Path::new("/run/x/1");
         let words = sshfs(&at("sftp://mona@nas:2222/my data"), place, true);
@@ -902,6 +947,22 @@ mod tests {
     }
 
     #[test]
+    fn a_server_that_still_waits_for_files_is_asked_about_twice() {
+        let id = 991;
+        with(|all| all.servers.push(Server { id, name: "nas".into(), address: at("ftp://nas/films"), keep: false, auto: false, state: "closed", note: None, device: None }));
+        let notes = cache(id).join("vfsMeta");
+        fs::create_dir_all(&notes).unwrap();
+        fs::write(notes.join("one"), r#"{"Size": 5, "Dirty": true}"#).unwrap();
+        assert!(forget(id).unwrap_err().contains("yet: 1."));
+        // More came since the question.
+        fs::write(notes.join("two"), r#"{"Size": 5, "Dirty": true}"#).unwrap();
+        assert!(forget(id).unwrap_err().contains("yet: 2."));
+        assert!(find(id).is_ok() && notes.join("one").is_file());
+        forget(id).unwrap();
+        assert!(find(id).is_err() && !cache(id).exists());
+    }
+
+    #[test]
     fn reasons_are_plain() {
         let nas = at("smb://nas/films");
         for (text, words) in [
@@ -919,9 +980,9 @@ mod tests {
     #[test]
     fn the_list_is_read_carefully() {
         let good = json!({ "id": FIRST + 3, "name": "Films", "address": at("smb://nas/films").save(), "keep": true });
-        let (servers, last) = read_list(&json!({ "last": FIRST + 9, "servers": [good, { "id": 5, "address": {} }, { "id": FIRST + 4, "address": { "kind": "smb", "host": "-x" } }] }).to_string());
+        let (servers, last) = read_list(&json!({ "last": FIRST + 9, "servers": [good, { "id": 5, "address": {} }, { "id": FIRST + 4, "address": { "kind": "smb", "host": "-x" } }] }));
         assert_eq!((servers.len(), servers[0].name.as_str(), servers[0].keep, servers[0].auto, last), (1, "Films", true, false, FIRST + 9));
-        assert_eq!(read_list("broken").1, FIRST);
+        assert_eq!(read_list(&Value::Null).1, FIRST);
     }
 
     /// Looks for the computers around, and connects to the first one with shared folders.

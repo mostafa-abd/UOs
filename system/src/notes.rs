@@ -6,6 +6,7 @@ use crate::capture::short;
 use crate::files::{existing, free, good_name, home, why};
 use crate::pictures;
 use crate::run::Answer;
+use crate::safe;
 use serde_json::Value;
 use std::fs;
 use std::io::ErrorKind;
@@ -49,8 +50,7 @@ fn keep(folder: &Path, data: &str) -> Answer<String> {
     let file = folder.join(&name);
     if !file.exists() {
         fs::create_dir_all(folder).map_err(why)?;
-        let part = folder.join(format!("{name}.part"));
-        fs::write(&part, bytes).and_then(|()| fs::rename(&part, &file)).inspect_err(|_| drop(fs::remove_file(&part))).map_err(why)?;
+        safe::write(&file, &bytes, 0o644).map_err(why)?;
     }
     Ok(name)
 }

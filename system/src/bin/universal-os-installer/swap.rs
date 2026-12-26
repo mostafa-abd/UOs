@@ -19,7 +19,7 @@ use crate::replace::{self, Map, Replace, Room};
 use crate::request::{Mode, Request};
 use crate::run::{run, Answer};
 use crate::undo::{self, Ends, To, Undo, UNDO};
-use crate::{ntfs, replace::node};
+use crate::{has_windows, ntfs, replace::node};
 use serde_json::{json, Value};
 use std::fs;
 use std::os::unix::fs::{chown, DirBuilderExt, PermissionsExt};
@@ -102,7 +102,7 @@ fn study<'a>(windows: u32, moving: &Value, disk: &'a Disk, all: &'a [Disk]) -> A
     let looked = moving::look(disk, all, Path::new(FOLDER))?;
     let package = if looked["package"]["windows"] == windows { looked["package"].clone() } else { Value::Null };
     let opened = Opened::new(&part.path, &place(), false)?;
-    if !moving::is_windows(&opened.place) {
+    if !has_windows::is_windows(&opened.place) {
         return Err("There is no Windows on this partition".into());
     }
     let earlier = Undo::load(&opened.place.join(UNDO));

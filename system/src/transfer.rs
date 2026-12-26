@@ -157,16 +157,17 @@ fn is_fixed(path: &Path) -> bool {
 }
 
 /// Notes that a name is taken, and which ones are inside of two folders with the same name.
-fn clash(from: &Path, to: &Path, key: &str, found: &mut Vec<Value>) {
+/// `stays` says what cannot be replaced.
+fn clash(from: &Path, to: &Path, key: &str, stays: &dyn Fn(&Path) -> bool, found: &mut Vec<Value>) {
     let both = can_merge(from, to);
-    found.push(json!({ "key": key, "folders": both, "fixed": is_fixed(to), "from": about(from), "to": about(to) }));
+    found.push(json!({ "key": key, "folders": both, "fixed": stays(to), "from": about(from), "to": about(to) }));
     if !both {
         return;
     }
     for entry in fs::read_dir(from).into_iter().flatten().flatten() {
         let there = to.join(entry.file_name());
         if found.len() < MOST_CLASHES && there.symlink_metadata().is_ok() {
-            clash(&entry.path(), &there, &format!("{key}/{}", entry.file_name().to_string_lossy()), found);
+            clash(&entry.path(), &there, &format!("{key}/{}", entry.file_name().to_string_lossy()), stays, found);
         }
     }
 }
@@ -214,6 +215,12 @@ impl<'a> Wish<'a> {
         Ok(full)
     }
 
+    /// The folders of every home cannot be replaced, and neither can a folder that one of the items
+    /// is in: the item would go away together with it, before it has its new place.
+    fn stays(&self, there: &Path) -> bool {
+        is_fixed(there) || self.paths.iter().any(|path| self.item(path).is_ok_and(|item| item.starts_with(there)))
+    }
+
     /// Whether another disk than that of the system has to do with it.
     fn crosses(&self, path: &str) -> bool {
         files::is_on_disk(path) || files::is_on_disk(self.to)
@@ -244,7 +251,7 @@ pub fn plan(wish: &Value, tell: &dyn Fn(Value)) -> Answer<Value> {
         }
         let there = folder.join(name_of(&full)?);
         if full.parent() != Some(&*folder) && there.symlink_metadata().is_ok() {
-            clash(&full, &there, name_of(&full)?, &mut found);
+            clash(&full, &there, name_of(&full)?, &|there| wish.stays(there), &mut found);
         }
     }
     if new > free {
@@ -385,7 +392,7 @@ impl Work<'_> {
         let rest = &self.choices[if both { "*/" } else { "*" }];
         let choice = self.choices[key].as_str().or(rest.as_str()).unwrap_or("both");
         // Something else can be there by now than what the user was asked about.
-        let fits = !(choice == "merge" && !both || choice == "replace" && is_fixed(there));
+        let fits = !(choice == "merge" && !both || choice == "replace" && (from.starts_with(there) || self.wish.stays(there)));
         if fits { choice.into() } else { "both".into() }
     }
 
@@ -439,6 +446,9 @@ impl Work<'_> {
     /// The new one arrives as a whole before the old one leaves.
     fn replace(&mut self, from: &Path, folder: &Path, name: &str) -> Answer<PathBuf> {
         let there = folder.join(name);
+        if from.starts_with(&there) {
+            return Err("The item is in the folder that it would replace. Move it to another folder first.".into());
+        }
         let old = page_path_of(&there).ok_or("This place cannot be opened")?;
         vault::close_below(from)?;
         let near = self.moves() && device(from) == device(folder);
@@ -578,7 +588,7 @@ mod tests {
         for (kind, to) in [("copy", "b"), ("copy", "c"), ("move", "d")] {
             let (from, to) = (top.join("a/Set"), top.join(to));
             let mut found = Vec::new();
-            clash(&from, &to.join("Set"), "Set", &mut found);
+            clash(&from, &to.join("Set"), "Set", &|_| false, &mut found);
             assert!(found.len() == 1 && found[0]["folders"] == false, "nobody is asked to merge them");
             let (problems, _) = with(kind, json!({ "Set": "merge", "*/": "merge", "*": "merge" }), |work| work.top(&from, &to).unwrap());
             assert!(problems.is_empty(), "{problems:?}");
@@ -656,7 +666,7 @@ mod tests {
             fs::write(path, "x").unwrap();
         }
         let mut found = Vec::new();
-        clash(&top.join("a/Set"), &top.join("b/Set"), "Set", &mut found);
+        clash(&top.join("a/Set"), &top.join("b/Set"), "Set", &|_| false, &mut found);
         let keys: Vec<_> = found.iter().map(|one| (one["key"].as_str().unwrap(), one["folders"] == true)).collect();
         assert_eq!(keys, [("Set", true), ("Set/in", true), ("Set/in/x", false)]);
         fs::remove_dir_all(top).unwrap();
@@ -667,5 +677,36 @@ mod tests {
         for bad in [json!({}), json!({ "job": 1, "kind": "erase", "paths": ["a"], "to": "" }), json!({ "job": 1, "kind": "copy", "paths": [], "to": "" })] {
             assert!(Wish::read(&bad).is_err());
         }
+    }
+
+    #[test]
+    fn a_folder_is_not_replaced_by_something_that_is_in_it() {
+        let top = folder("around");
+        // A disk on which no Trash can be made.
+        fs::write(top.join(format!(".Trash-{}", unsafe { libc::getuid() })), "").unwrap();
+        let to = format!("/disk:{}", crate::disks::tests::pretend(top.clone()));
+        let work = |kind: &str, paths: [&str; 2], choice: &str| {
+            for path in ["Album/Album/wedding.jpg", "Other/Album/new.jpg"] {
+                let path = top.join(path);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, "the only one").unwrap();
+            }
+            let paths: Vec<_> = paths.iter().filter(|path| !path.is_empty()).map(|path| format!("{to}/{path}")).collect();
+            let wish = json!({ "job": 990_001, "kind": kind, "paths": paths, "to": to, "choices": { "Album": choice } });
+            let planned = plan(&wish, &|_| ()).unwrap();
+            assert_eq!((&planned["clashes"][0]["fixed"], &planned["trash"]), (&json!(true), &json!(false)), "it is not offered");
+            let done = run(&wish, &|_| ()).unwrap();
+            let left = ["Album", "Album 2", "Album 3", "Album/Album"].iter().filter(|name| top.join(name).join("wedding.jpg").exists()).count();
+            for name in ["Album", "Album 2", "Album 3", "Other"] {
+                let _ = fs::remove_dir_all(top.join(name));
+            }
+            (left, done["problems"].as_array().unwrap().len())
+        };
+        assert_eq!(work("move", ["Album/Album", ""], "replace"), (1, 0));
+        assert_eq!(work("copy", ["Album/Album", ""], "replace"), (2, 0));
+        assert_eq!(work("move", ["Album/Album", ""], "merge"), (1, 0));
+        // The folder that would be replaced has another item that is moved.
+        assert_eq!(work("move", ["Other/Album", "Album/Album/wedding.jpg"], "replace").1, 0);
+        fs::remove_dir_all(top).unwrap();
     }
 }

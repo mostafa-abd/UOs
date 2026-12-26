@@ -75,4 +75,11 @@ function words.before(a, b)
   return a < b
 end
 
+--- At most so many bytes, and never half a letter.
+function words.cut(text, most)
+  if #text <= most then return text end
+  while most > 0 and text:byte(most + 1) >= 128 and text:byte(most + 1) < 192 do most = most - 1 end
+  return text:sub(1, most)
+end
+
 return words

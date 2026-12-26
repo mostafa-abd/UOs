@@ -215,6 +215,18 @@ const contents = ({ to, cc, bcc, subject, text, files, look }) =>
   JSON.stringify([to, cc, bcc, subject, text, files, look]);
 export const isChanged = (draft, saved) => contents(draft) !== contents(saved);
 
+/**
+ * The files of a letter after it was saved. The server got `sent`, and has them as `now`. One that was
+ * taken out in the meantime does not come back, and a new one stays.
+ */
+export function filesAfterSave(files, sent, now) {
+  const isKept =
+    now.length === sent.length
+      ? (_file, at) => files.includes(sent[at])
+      : ({ name }) => files.some((file) => sent.includes(file) && file.name === name);
+  return [...now.filter(isKept), ...files.filter((file) => !sent.includes(file))];
+}
+
 /** A link of the kind mailto:sam@example.com?subject=Hello */
 export function draftFromLink(link) {
   const url = new URL(link);

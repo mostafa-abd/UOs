@@ -16,6 +16,9 @@ mod careful;
 mod disks;
 mod install;
 #[allow(dead_code)]
+#[path = "../../has_windows.rs"]
+mod has_windows;
+#[allow(dead_code)]
 #[path = "../../joined.rs"]
 mod joined;
 #[allow(dead_code)]

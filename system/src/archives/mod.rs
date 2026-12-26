@@ -123,6 +123,8 @@ struct Opened {
 
 static OPENED: Mutex<BTreeMap<u64, Opened>> = Mutex::new(BTreeMap::new());
 static LAST: AtomicU64 = AtomicU64::new(1);
+/// The copies of look_at(), each after the archive that it is from.
+static COPIES: Mutex<Vec<(PathBuf, PathBuf)>> = Mutex::new(Vec::new());
 
 fn opened(id: u64) -> Answer<Opened> {
     OPENED.lock().unwrap().get(&id).cloned().ok_or_else(|| "This archive is no longer open".into())
@@ -423,6 +425,18 @@ fn copies() -> PathBuf {
     home().join(".cache/universal-os/archives")
 }
 
+/// A folder with a password was closed, and nothing from its archives stays outside of it.
+pub fn forget_below(folder: &Path) {
+    OPENED.lock().unwrap().retain(|_, archive| !archive.path.starts_with(folder));
+    COPIES.lock().unwrap().retain(|(archive, copy)| {
+        let is_below = archive.starts_with(folder);
+        if is_below {
+            remove(copy);
+        }
+        !is_below
+    });
+}
+
 /// `{ id, item: "a/b.txt", job }`. Answers with the path of a copy.
 fn look_at(wish: &Value, watch: &Watch) -> Answer<Value> {
     let archive = ready(wish["id"].as_u64().unwrap_or(0))?;
@@ -430,6 +444,7 @@ fn look_at(wish: &Value, watch: &Watch) -> Answer<Value> {
     let number = LAST.fetch_add(1, Ordering::Relaxed);
     let target = copies().join(number.to_string());
     DirBuilder::new().recursive(true).mode(0o700).create(&target).map_err(why)?;
+    COPIES.lock().unwrap().push((archive.path.clone(), target.clone()));
     enough_room(&target, needed_for(&archive, &wanted))?;
     let is_carried = !matches!(archive.tool, Tool::Seven(_));
     let job = watch.job(if is_carried { archive.size() } else { 0 }, Some(&target));

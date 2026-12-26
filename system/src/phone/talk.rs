@@ -186,12 +186,19 @@ impl Talk {
         Some(about)
     }
 
+    /// Forgets the conversation that has been quiet for the longest time, if it is older than this.
+    fn leave_oldest(&mut self, date: u64) -> bool {
+        let newest = |thread: &BTreeMap<(u64, u64), Value>| thread.keys().next_back().map_or(0, |(date, _)| *date);
+        let oldest = self.threads.iter().map(|(id, thread)| (newest(thread), *id)).min().filter(|(last, _)| *last < date);
+        oldest.and_then(|(_, id)| self.threads.remove(&id)).is_some()
+    }
+
     /// Takes over messages and returns those that are new and not from the user.
     pub fn add_messages(&mut self, list: &Value) -> Vec<Value> {
         let mut new = Vec::new();
         for message in list.as_array().into_iter().flatten() {
             let (Some(thread), Some(date)) = (number(&message["thread_id"]), number(&message["date"])) else { continue };
-            if !self.threads.contains_key(&thread) && self.threads.len() >= MOST_THREADS {
+            if !self.threads.contains_key(&thread) && self.threads.len() >= MOST_THREADS && !self.leave_oldest(date) {
                 continue;
             }
             let id = number(&message["_id"]).unwrap_or(0);
@@ -723,6 +730,17 @@ mod tests {
         assert_eq!(talk.view()["unread"], 0);
         talk.add_messages(&json!([message(1, 400, 1, "Hello?")]));
         assert_eq!((&talk.view()["unread"], &talk.threads()[0]["read"]), (&json!(1), &json!(false)));
+    }
+
+    #[test]
+    fn somebody_new_is_heard_on_a_phone_with_many_conversations() {
+        let mut talk = Talk::default();
+        for thread in 0..MOST_THREADS as u64 {
+            talk.add_messages(&json!([message(thread, 1000 + thread, 1, "Hi")]));
+        }
+        assert!(talk.add_messages(&json!([message(9000, 10, 1, "Very old")])).is_empty());
+        assert_eq!(talk.add_messages(&json!([message(9001, 5000, 1, "It is me")])).len(), 1);
+        assert!(talk.threads.len() == MOST_THREADS && talk.threads.contains_key(&9001) && !talk.threads.contains_key(&0));
     }
 
     #[test]

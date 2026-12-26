@@ -2,6 +2,7 @@
 import { registerActions } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
 import { FormulaError, grouped, solve, written } from '../core/formula.js';
+import { isFresh } from '../core/fresh.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { dateText } from '../core/region.js';
 import { call, system } from '../core/system.js';
@@ -57,8 +58,8 @@ const setPair = (measure, units) =>
 /* ---------- Money ---------- */
 
 async function askRates() {
-  if (!system || state.loading || Date.now() - state.asked < 60_000) return;
-  if (prefs.calcRates && Date.now() - prefs.calcRates.time < RATES_LAST) return;
+  if (!system || state.loading || isFresh(state.asked, 60_000)) return;
+  if (prefs.calcRates && isFresh(prefs.calcRates.time, RATES_LAST)) return;
   Object.assign(state, { loading: true, asked: Date.now(), problem: '' });
   for (const address of RATES) {
     try {

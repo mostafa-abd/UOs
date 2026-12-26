@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import {
   everyDay,
   isTime,
+  isTooLate,
   openingOf,
   startsAlone,
   toggleStart,
@@ -46,4 +48,17 @@ test('the day ends one minute after the question, on the chosen days', () => {
   const late = { ...plan, time: '00:00', days: [(at.getDay() + 1) % 7] };
   assert.equal(isTime(late, new Date(2026, 11, 25, 23, 59, 5)), true);
   assert.equal(isTime(null, at), false);
+});
+
+test('an end that slept through its minute does not come after waking', () => {
+  const due = new Date(2026, 11, 25, 23, 30).getTime();
+  assert.equal(isTooLate(due, due + 200), false);
+  assert.equal(isTooLate(due, due - 3_600_000), false);
+  assert.equal(isTooLate(due, new Date(2026, 11, 26, 7, 0).getTime()), true);
+});
+
+test('the end asks whether it is too late, and a changed plan takes it away', async () => {
+  const text = await readFile('shell/src/shell/startup.js', 'utf8');
+  assert.match(text, /if \(!isTooLate\(due, Date\.now\(\)\)\) runAction/);
+  assert.match(text, /function plan\(\) \{[^}]*clearTimeout\(ending\)/);
 });

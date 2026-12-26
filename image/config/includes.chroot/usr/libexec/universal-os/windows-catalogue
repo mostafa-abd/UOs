@@ -102,7 +102,8 @@ def newest_list():
     """The list as a database. It is loaded once a day, about 4 MB."""
     place = CACHE / 'winget.db'
     age = time.time() - place.stat().st_mtime if place.exists() else None
-    if age is not None and age < DAY:
+    # A list from the future was loaded while the clock was wrong.
+    if age is not None and 0 <= age < DAY:
         return place
     CACHE.mkdir(parents=True, exist_ok=True)
     package = CACHE / f'winget-{os.getpid()}.msix'

@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: image-${{ github.ref }}
@@ -25,17 +24,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci && npm run build
-      # Until the office programs are published, the newest ones that were built here are tried.
-      - if: hashFiles('office/package/released') == ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # main takes only its own; a branch takes the newest there is. Not every run makes a package.
-          case "$GITHUB_REF_NAME" in work/*) from=() ;; *) from=(--branch main) ;; esac
-          for run in $(gh run list --workflow office.yml --status success --limit 20 "${from[@]}" --json databaseId --jq '.[].databaseId'); do
-            if gh run download "$run" --name package --dir office/out; then break; fi
-          done
-          ls office/out || echo "::warning::No office package was found, the image is built without it"
       - name: Build the image in Debian 13
         run: |
           mkdir "$RUNNER_TEMP/work"

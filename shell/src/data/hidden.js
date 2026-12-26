@@ -2,6 +2,7 @@
  * Folders and apps that the user does not want to see. Hiding only tidies up. The mark of a folder
  * is on the folder itself, see system/src/vault/hide.rs, and hidden apps are a setting.
  */
+import { isFresh } from '../core/fresh.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { call, system } from '../core/system.js';
 
@@ -25,7 +26,7 @@ export const hiddenFolders = () => folders ?? [];
 /** Looks for hidden folders. Answers whether the list is another one now. */
 export async function findHidden(isNews = false) {
   // Drawing a window again does not have to search the whole disk again.
-  if (!system || (!isNews && Date.now() - asked < 10_000)) return false;
+  if (!system || (!isNews && isFresh(asked, 10_000))) return false;
   asked = Date.now();
   const found = await call('vault.hidden').catch(() => folders ?? []);
   const isSame = JSON.stringify(found) === JSON.stringify(folders ?? []);

@@ -169,6 +169,17 @@ pub fn parse(list: &Value, mediums: &[String], extra: &dyn Fn(&str) -> Extra) ->
     disks
 }
 
+fn is_of_windows(part: &Part) -> bool {
+    [WINDOWS_RESERVED, WINDOWS_RECOVERY].contains(&part.kind.as_str())
+        || ["windows", "system reserved", "system-reserviert"].contains(&part.label.to_lowercase().as_str())
+}
+
+/// Whether a Windows is still in this computer afterwards. `erased` is the path of the disk that
+/// loses everything. Disks that can be pulled out do not count. `holds` looks into a partition.
+pub fn windows_stays(disks: &[Disk], erased: Option<&str>, holds: &dyn Fn(&Part) -> bool) -> bool {
+    disks.iter().filter(|disk| !disk.removable && erased != Some(disk.path.as_str())).any(|disk| disk.parts.iter().any(holds))
+}
+
 /// What a person would call the things on this disk.
 pub fn contents(disk: &Disk) -> Vec<String> {
     let mut names = Vec::new();
@@ -177,11 +188,7 @@ pub fn contents(disk: &Disk) -> Vec<String> {
             names.push(name.to_owned());
         }
     };
-    let windows = |part: &Part| {
-        [WINDOWS_RESERVED, WINDOWS_RECOVERY].contains(&part.kind.as_str())
-            || ["windows", "system reserved", "system-reserviert"].contains(&part.label.to_lowercase().as_str())
-    };
-    let has_windows = disk.parts.iter().any(windows);
+    let has_windows = disk.parts.iter().any(is_of_windows);
     for part in &disk.parts {
         match part.format.as_str() {
             _ if part.kind == EFI || part.kind == WINDOWS_RESERVED || part.kind == WINDOWS_RECOVERY => {}
@@ -418,6 +425,27 @@ mod tests {
         assert_eq!(disks[0].id, "id:ata-sda");
         assert!(!disks[0].removable);
         assert_eq!(contents(&disks[0]), ["Windows"]);
+    }
+
+    #[test]
+    fn a_windows_that_stays_is_known() {
+        // With an old table, nothing but its files says that the second one is a Windows.
+        let old = || {
+            let mut node = disk("sda", 256 * GB, vec![part("sda1", "ntfs", "0x7"), part("sda2", "ntfs", "0x7"), part("sda3", "ntfs", "0x7"), part("sda4", "ntfs", "0x7")]);
+            node["pttype"] = "dos".into();
+            node
+        };
+        let linux = || disk("sdb", 500 * GB, vec![part("sdb1", "ext4", "x"), part("sdb2", "ntfs", "x")]);
+        // Its recovery is still there on a disk whose Windows is gone.
+        let rest = || disk("sdc", 500 * GB, vec![part("sdc1", "", WINDOWS_RESERVED), part("sdc2", "ntfs", WINDOWS_RECOVERY)]);
+        let holds = |part: &Part| part.path == "/dev/sda2";
+        let stays = |nodes: Vec<Value>, erased: Option<&str>| windows_stays(&read(nodes), erased, &holds);
+        assert!(read(vec![old()])[0].parts.iter().all(|part| !is_of_windows(part)));
+        assert!(stays(vec![old()], None) && stays(vec![linux(), old()], Some("/dev/sdb")));
+        assert!(!stays(vec![old(), linux()], Some("/dev/sda")) && !stays(vec![linux(), rest()], None));
+        let mut stick = old();
+        stick["rm"] = true.into();
+        assert!(!stays(vec![stick], None));
     }
 
     #[test]

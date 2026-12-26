@@ -188,9 +188,9 @@ impl Hub {
             state: AtomicU8::new(MOVING), note: Mutex::default(), stopped: AtomicBool::new(false),
         });
         let mut moves = self.moves.lock().unwrap();
-        // Only the newest ones are remembered.
-        if moves.len() >= 60 {
-            let old = moves.iter().position(|moved| !moved.is_moving()).unwrap_or(0);
+        // Only the newest ones are remembered, and all that are still on their way.
+        while moves.len() >= 60 {
+            let Some(old) = moves.iter().position(|moved| !moved.is_moving()) else { break };
             moves.remove(old);
         }
         moves.push(Arc::clone(&moved));
@@ -222,6 +222,8 @@ impl Hub {
 
     /// Hands a file that arrived to the bridge, which puts it into its folder.
     pub fn hand_over(&self, moved: &Move, file: &str, from: &str) {
+        // It is on the disk before the other device hears that it arrived.
+        let _ = fs::File::open(self.folder.join(file)).and_then(|file| file.sync_data());
         let name = Some(clean_name(&moved.name.lock().unwrap())).filter(|name| !name.is_empty()).unwrap_or_else(|| "File".into());
         self.desk.event(json!({ "take": { "move": moved.id, "file": file, "name": name, "from": from } }));
     }
@@ -424,6 +426,19 @@ fn wait_for(door: &TcpListener, link: &Link, moved: &Move) -> Answer<TcpStream> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_on_its_way_stays_in_the_list() {
+        let one = super::super::tests::Computer::new("many");
+        let ended = one.hub.begin_move("Phone", "before.txt", true, None);
+        ended.end(&Ok(()));
+        let moves: Vec<_> = (0..100).map(|number| one.hub.begin_move("Phone", &format!("{number}.txt"), true, None)).collect();
+        let list = || one.hub.moves.lock().unwrap().iter().map(|moved| moved.id).collect::<Vec<_>>();
+        assert_eq!(list(), moves.iter().map(|moved| moved.id).collect::<Vec<_>>());
+        moves.iter().for_each(|moved| moved.end(&Ok(())));
+        one.hub.begin_move("Phone", "after.txt", true, None);
+        assert_eq!(list().len(), 60);
+    }
 
     #[test]
     fn only_files_of_the_bridge_are_sent() {

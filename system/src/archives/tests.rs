@@ -482,3 +482,25 @@ fn rar_files_are_made() {
     fs::write(place.0.join(".local/share/universal-os/rar/since"), "0").unwrap();
     assert!(make_it(json!({ "format": "rar" }), &[&album], &place.0, "Album").unwrap_err().contains("trial"));
 }
+
+#[test]
+fn a_folder_that_closes_takes_the_copies_of_its_archives_along() {
+    let place = Place::new("closes");
+    let mut ids = Vec::new();
+    for folder in ["Secret", "Secrets"] {
+        let copy = place.0.join(format!("copy-{folder}"));
+        fs::create_dir_all(&copy).unwrap();
+        fs::write(copy.join("plan.txt"), "plan").unwrap();
+        fs::set_permissions(copy.join("plan.txt"), Permissions::from_mode(0o400)).unwrap();
+        let path = place.0.join(folder).join("a.zip");
+        COPIES.lock().unwrap().push((path.clone(), copy));
+        let id = LAST.fetch_add(1, Ordering::Relaxed);
+        let archive = Opened { stamp: None, path, parts: Vec::new(), tool: Tool::Tar, items: Arc::default(), password: None, page: None, is_damaged: false };
+        OPENED.lock().unwrap().insert(id, archive);
+        ids.push(id);
+    }
+    forget_below(&place.0.join("Secret"));
+    assert!(!place.0.join("copy-Secret").exists() && place.0.join("copy-Secrets/plan.txt").exists());
+    assert!(opened(ids[0]).is_err() && opened(ids[1]).is_ok());
+    OPENED.lock().unwrap().remove(&ids[1]);
+}

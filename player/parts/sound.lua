@@ -154,8 +154,8 @@ function sound.devices()
 end
 
 --- The picture waits for the sound. When a sound card hangs, everything would stand still, so after some
---- seconds it goes on without sound.
-local stood, last, hangs = 0, nil, false
+--- seconds it goes on without sound. `hangs` is the time when that happened.
+local stood, last, hangs = 0, nil, nil
 local function listen()
   local output = mp.get_property('current-ao')
   local waits = state.idle or state.pause or not output or output == 'null' or mp.get_property_bool('core-idle') or mp.get_property_bool('seeking')
@@ -163,7 +163,7 @@ local function listen()
   stood = place and place == last and stood + 1 or 0
   last = place
   if stood < 3 then return end
-  stood, hangs = 0, true
+  stood, hangs = 0, mp.get_time()
   engine.set('ao', 'null')
   mp.commandv('ao-reload')
   app.say('The sound card does not respond. This plays without sound.', { symbol = 'info', seconds = 6 })
@@ -172,11 +172,20 @@ end
 --- Tries the sound again.
 local function again()
   if hangs then engine.set('ao', '') end
-  hangs = false
+  hangs = nil
+end
+
+--- Headphones that slept for a moment are soon there again. So the next file and the end of a pause try
+--- the sound once more, but only once a minute, because each try can hold up the picture for some seconds.
+local function retry()
+  if not hangs or state.idle or state.pause or mp.get_time() - hangs < 60 then return end
+  again()
+  mp.commandv('ao-reload')
 end
 
 function sound.start()
   mp.add_periodic_timer(1, listen)
+  app.watch({ 'loaded', 'pause' }, retry)
   engine.set('volume', math.min(prefs.volume, 100))
   if prefs.device ~= 'auto' then engine.set('audio-device', prefs.device) end
   apply()

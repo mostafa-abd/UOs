@@ -45,7 +45,9 @@ fn read(path: &Path) -> Answer<(Vec<u8>, &'static str)> {
 fn draw(from: &Path, format: &str, filter: &str, end: &str, exact: bool) -> Answer<Vec<u8>> {
     static LAST: AtomicU32 = AtomicU32::new(0);
     let number = LAST.fetch_add(1, Ordering::Relaxed);
-    let to = std::env::temp_dir().join(format!("universal-os-picture-{}-{number}.{end}", std::process::id()));
+    // In memory and only for this user: the picture can come from a folder with a password.
+    let folder = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|path| path.is_dir()).unwrap_or_else(std::env::temp_dir);
+    let to = folder.join(format!("universal-os-picture-{}-{number}.{end}", std::process::id()));
     let (input, output) = (format!("file:{}", from.display()), format!("file:{}", to.display()));
     let quality: &[&str] = match end {
         "jpg" => &["-q:v", "2"],

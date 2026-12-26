@@ -351,6 +351,11 @@ struct Move<'a> {
     links: Vec<String>,
 }
 
+/// The time of the last change. NTFS counts in steps of 100 nanoseconds.
+fn time(about: &fs::Metadata) -> (i64, i64) {
+    (about.mtime(), about.mtime_nsec() / 100)
+}
+
 /// Where an entry is in the package: at a place of its own, or in the folder around it.
 fn in_package(package: &Package, kept: &Kept, parts: &[String]) -> Option<PathBuf> {
     let there = |path: PathBuf| path.symlink_metadata().is_ok().then_some(path);
@@ -435,8 +440,10 @@ fn run(package: &Package, places: &Move, now: &str, tell: &mut dyn FnMut(&Value)
                 let short = long_name::fit_path(&relative);
                 let name = short.to_str().filter(|name| !name.contains('\n')).ok_or("This name cannot be used here")?;
                 let (from, there) = (file.metadata().map_err(why)?, target.symlink_metadata().ok());
+                // One that is newer was changed by the person after it came, and stays as it is. The
+                // keeper has the same rule.
                 let is_known = known.contains_key(name)
-                    && there.is_some_and(|there| there.is_file() && there.len() == from.len() && there.modified().ok() == from.modified().ok());
+                    && there.is_some_and(|there| there.is_file() && (there.len() == from.len() && time(&there) == time(&from) || there.len() > 0 && time(&there) > time(&from)));
                 if !is_known {
                     let mut on_bytes = |size: u64| tell(&json!({ "file": name, "bytes": size }));
                     // What came with the package has a checksum from Windows.
@@ -755,6 +762,25 @@ mod tests {
         let to = result["paths"][1]["to"].as_str().unwrap();
         assert!(to.ends_with(".mp4") && round.made.home().join(&to[2..]).is_file());
         run(&round.package(), &Move { home: &round.made.home(), folder: &round.made.0.join("note"), old: Some(round.old.clone()), waiting: Vec::new(), programs: Value::Null, links: Vec::new() }, "now", &mut |_| panic!("nothing is copied twice")).unwrap();
+    }
+
+    #[test]
+    fn what_the_person_changed_here_stays() {
+        let round = Round::new("edited", json!([entry("Docs", true, Some("Docs"))]), &[], &["Docs/plan.txt", "Docs/gone.txt", "Docs/same.txt"]);
+        assert_eq!(round.run()["complete"], true);
+        let docs = round.made.home().join("Docs");
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        fs::write(docs.join("plan.txt"), "a newer plan").unwrap();
+        for name in ["plan.txt", "same.txt"] {
+            fs::File::options().write(true).open(docs.join(name)).unwrap().set_modified(later).unwrap();
+        }
+        fs::remove_file(docs.join("gone.txt")).unwrap();
+        for _ in 0..2 {
+            let result = round.run();
+            assert_eq!(fs::read_to_string(docs.join("plan.txt")).unwrap(), "a newer plan");
+            assert_eq!(round.home(), ["Docs/gone.txt", "Docs/plan.txt", "Docs/same.txt"]);
+            assert_eq!((&result["complete"], &result["paths"][0]["files"]), (&json!(true), &json!(3)));
+        }
     }
 
     fn made(name: &str) -> (Made, Package) {

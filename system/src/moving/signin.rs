@@ -90,6 +90,11 @@ fn cookie(one: &Value, now: f64) -> Option<Value> {
 }
 
 /// "accounts.shop.co.uk" belongs to "shop.co.uk". Only for the list on the page, so near is enough.
+/// Whether it looks like such a file. Only the password can say whether it is a good one.
+pub fn is_closed(file: &[u8]) -> bool {
+    file.starts_with(START) && file.len() > 52
+}
+
 pub fn site_of(host: &str) -> String {
     let host = host.trim_start_matches('.').to_ascii_lowercase();
     let parts: Vec<&str> = host.split('.').collect();

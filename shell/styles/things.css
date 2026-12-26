@@ -48,3 +48,28 @@
   margin: 0;
   padding: 8px 13px;
 }
+.things-hand {
+  padding: 12px 16px 16px;
+}
+.things-hand p {
+  margin: 0;
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+.things-hand ol {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 12px;
+  padding-inline-start: 22px;
+  user-select: text;
+}
+.things-hand .setting-buttons {
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.things-direct {
+  display: contents;
+}
+.things-direct[hidden] {
+  display: none;
+}

@@ -51,6 +51,13 @@ pub struct Item {
     sum: String,
 }
 
+impl Item {
+    /// What names no profile belongs to the first one.
+    pub fn profile(&self) -> &str {
+        if self.folder.is_empty() { "Default" } else { &self.folder }
+    }
+}
+
 struct Keys([u8; 64]);
 
 impl Drop for Keys {

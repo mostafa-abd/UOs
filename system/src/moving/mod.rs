@@ -6,11 +6,13 @@
 //! work.rs      goes through the programs and keeps the state of each
 //! kept.rs      the files that are still on the old partition
 //! signin.rs    the closed file with sign-ins
+//! hand.rs      the extension that the person adds to Chrome and Edge, with its pages in put/
 //! locked.rs    the closed files that open accounts
 //! browsers.rs  the browsers here, and what they let in and out
 //! pipe.rs      speaks to a browser that this program started
 
 mod browsers;
+mod hand;
 mod kept;
 mod locked;
 mod package;
@@ -39,7 +41,7 @@ fn package() -> Answer<Package> {
 /// The package, or why it cannot be used, and how far everything is.
 fn look() -> Value {
     kept::open_old();
-    let mut all = json!({ "state": work::state(), "hasWindows": package::has_choices(), "unlocked": false, "stays": browsers::stays(), "package": null, "problem": null });
+    let mut all = json!({ "state": work::state(), "hasWindows": package::has_choices(), "unlocked": false, "stays": browsers::stays(), "hand": hand::now(), "package": null, "problem": null });
     match package::find() {
         Ok(Some(package)) => {
             all["package"] = package.view();
@@ -80,9 +82,9 @@ fn profiles(package: &Package, from: &str, password: &str, locked: Option<&Locke
         all.push((folder.to_owned(), one.profile.clone(), signin::open(&package.root.join(&one.inside), password)?));
     }
     // A profile can have passwords or data of sites and no file from the extension.
-    for item in locked.into_iter().flat_map(|locked| &locked.items).filter(|item| item.program == from && !item.folder.is_empty()) {
-        if !all.iter().any(|(folder, _, _)| *folder == item.folder) {
-            all.push((item.folder.clone(), String::new(), json!({ "browser": from })));
+    for item in locked.into_iter().flat_map(|locked| &locked.items).filter(|item| item.program == from) {
+        if !all.iter().any(|(folder, _, _)| folder == item.profile()) {
+            all.push((item.profile().to_owned(), String::new(), json!({ "browser": from })));
         }
     }
     if all.is_empty() { Err("There are no sign-ins for this program".into()) } else { Ok(all) }
@@ -137,13 +139,10 @@ fn take_sign_ins(from: &str, password: &str, to: &str, wanted: &Value) -> Answer
         let mut list = None;
         if let Some(locked) = locked.as_deref() {
             // Before the browser is started, because it reads these files at its start.
-            if parts.sign_ins && locked.items.iter().any(|item| item.kind == Kind::File && item.program == from && item.folder == folder) {
-                match browsers::put_site_data(locked, from, &folder, to, &profile) {
-                    Ok(done) => work::note_items(&package, locked, &done.iter().map(|blob| (blob.as_str(), Ok(()))).collect::<Vec<_>>()),
-                    Err(reason) => one["siteData"] = reason.into(),
-                }
+            if let Some(reason) = parts.sign_ins.then(|| bring_site_data(&package, locked, from, &folder, to, &profile)).flatten() {
+                one["siteData"] = reason.into();
             }
-            let is_it = |item: &&locked::Item| item.kind == Kind::Passwords && item.program == from && (item.folder == folder || item.folder.is_empty());
+            let is_it = |item: &&locked::Item| item.kind == Kind::Passwords && item.program == from && item.profile() == folder;
             if let Some(item) = locked.items.iter().find(is_it).filter(|_| wanted["passwords"] == true) {
                 list = Some((item, locked.secret(item)?));
             }
@@ -158,11 +157,68 @@ fn take_sign_ins(from: &str, password: &str, to: &str, wanted: &Value) -> Answer
         add_up(&mut sum, done?, &profile);
         add_up(&mut sum, one, &profile);
     }
+    finish_sign_ins(package, from, "The sign-ins are in place. Please open the sites that are important to you and check them");
+    Ok(sum)
+}
+
+/// Lays the next file with sign-ins into a folder for the extension, and opens the browser there.
+fn hand(from: &str, to: &str, at: usize, language: &str) -> Answer<Value> {
+    let to = browsers::find(to)?;
+    hand::check(to)?;
+    if is_file(from) {
+        let file = PathBuf::from(full_path(from)?);
+        return hand::add(to, &hand::Turn { from, file: &file, profile: "Default", name: "", at: 0, count: 1 }, language);
+    }
+    let package = package()?;
+    let program = package.programs.iter().find(|program| program.id == from).ok_or("There are no sign-ins for this program")?;
+    let one = program.sign_ins.get(at).ok_or("There are no sign-ins for this program")?;
+    let folder = if one.folder.is_empty() { "Default" } else { &one.folder };
+    let profile = work::profile(to, from, folder, &one.profile)?;
+    // The browser reads what its sites have saved at its start.
+    if let Some(locked) = work::unlocked(&package) {
+        bring_site_data(&package, &locked, from, folder, to, &profile);
+    }
+    let file = package.root.join(&one.inside);
+    hand::add(to, &hand::Turn { from, file: &file, profile: &profile, name: &one.profile, at, count: program.sign_ins.len() }, language)
+}
+
+/// The person says that the page of the extension is done. The next profile follows, if there is one.
+fn handed(language: &str) -> Answer<Value> {
+    let now = hand::now();
+    let (from, to) = (now["from"].as_str().unwrap_or_default(), now["browser"].as_str().unwrap_or_default());
+    let (at, count) = (now["at"].as_u64().unwrap_or(0) as usize + 1, now["count"].as_u64().unwrap_or(0) as usize);
+    if now["way"] != "add" || at >= count {
+        hand::end()?;
+        if now["way"] == "add" && !is_file(from) {
+            finish_sign_ins(package()?, from, "You confirmed that the sign-ins were added. Please open the sites that are important to you and check them");
+        }
+        return Ok(Value::Null);
+    }
+    hand(from, to, at, language)
+}
+
+fn finish_sign_ins(package: Package, from: &str, text: &str) {
+    if let Some(locked) = work::unlocked(&package) {
+        let list = |item: &&locked::Item| item.kind == Kind::Passwords && item.program == from && !work::has_item(&item.blob);
+        let later = "Passwords can be added to Brave or Chromium. Please open the sign-ins once more and choose one of them";
+        let left: Vec<_> = locked.items.iter().filter(list).map(|item| (item.blob.as_str(), Err(later.to_owned()))).collect();
+        work::note_items(&package, &locked, &left);
+    }
     work::opened(from);
-    work::set(from, "ask", "The sign-ins are in place. Please open the sites that are important to you and check them", true);
+    work::set(from, "ask", text, true);
     // What is left on the old drive is counted again.
     let _ = work::start(package, &[]);
-    Ok(sum)
+}
+
+/// What sites have saved goes into the closed browser. Returns why that did not work.
+fn bring_site_data(package: &Package, locked: &Locked, from: &str, folder: &str, to: &browsers::Browser, profile: &str) -> Option<String> {
+    let files: Vec<&str> = locked.items.iter().filter(|item| item.kind == Kind::File && item.program == from && item.folder == folder).map(|item| item.blob.as_str()).collect();
+    if files.iter().all(|blob| work::has_item(blob)) {
+        return None;
+    }
+    let done = browsers::put_site_data(locked, from, folder, to, profile).map(drop);
+    work::note_items(package, locked, &files.iter().map(|blob| (*blob, done.clone())).collect::<Vec<_>>());
+    done.err()
 }
 
 /// The person said yes: the sign-ins are in the browser, and nobody needs the files any more.
@@ -188,6 +244,9 @@ fn open(id: &str) -> Answer<Value> {
     }
     if let Some(app) = work::app(id) {
         return apps::launch(app);
+    }
+    if let Some(file) = work::starter(id) {
+        return crate::run::start("gio", &["launch", &file]).map(|()| Value::Null);
     }
     // Some programs of Windows are a page on the internet here.
     let is_web = package()?.programs.iter().any(|program| program.id == id && program.way == "web");
@@ -217,6 +276,10 @@ pub fn call(name: &str, args: &[Value]) -> Answer<Value> {
             if again.iter().any(|id| !package.programs.iter().any(|program| program.id == *id)) {
                 return Err("Unknown request".into());
             }
+            kept::open_old();
+            if !kept::is_reachable(&package) {
+                return Err("The Windows drive is not open. Your files on it are safe. Please check again in a moment, or restart the computer".into());
+            }
             // With the password, the protected items come along too.
             if !text(1).is_empty() {
                 work::unlock(&package, text(1))?;
@@ -227,8 +290,18 @@ pub fn call(name: &str, args: &[Value]) -> Answer<Value> {
         "move.done" => work::done(),
         "move.seen" => work::seen(&package()?.mark()),
         "move.open" => open(text(0)),
-        "move.say" => work::say(text(0), flag(1) == Some(true)),
+        "move.say" => work::say(package()?, text(0), flag(1) == Some(true)),
         "move.signins" => take_sign_ins(text(0), text(1), text(2), value(3)),
+        "move.hand" => {
+            passwords::gate()?;
+            hand(text(0), text(1), 0, text(2))
+        }
+        "move.handed" => handed(text(0)),
+        "move.handEnd" => hand::end().map(|()| Value::Null),
+        "move.saver" => {
+            passwords::gate()?;
+            hand::save(browsers::find(text(0))?)
+        }
         "move.forget" => forget_file(text(0)),
         "move.stay" => browsers::set_stay(flag(0) == Some(true)).map(|()| Value::Null),
         "move.site" => {
@@ -265,5 +338,34 @@ mod tests {
     fn only_shops_of_extensions_open() {
         assert!(call("move.extension", &["https://evil.example/".into(), "brave".into()]).unwrap_err().contains("not the page"));
         assert!(is_file("disk:1/a.uosmove") && is_file("edge.uosmove") && !is_file("edge"));
+    }
+
+    #[test]
+    fn sign_ins_are_not_handed_over_without_the_password_of_the_account() {
+        let args = ["edge", "chrome", "en"].map(Value::from);
+        for name in ["move.hand", "move.saver", "move.signins", "move.between", "move.forget"] {
+            assert_eq!(call(name, &args).unwrap_err(), passwords::gate().unwrap_err(), "{name}");
+        }
+    }
+
+    /// The steps for Chrome, with a made-up package on a drive and a Chrome that the script which
+    /// starts this has put there. Nothing here looks into that browser.
+    #[test]
+    #[ignore = "starts Chrome, and writes to the home folder that HOME names"]
+    fn chrome_gets_a_folder_for_each_profile() {
+        assert!(crate::files::home().starts_with("/tmp"), "only with a home folder for this");
+        let folder = crate::files::home().join("Sign-Ins to Add");
+        let mut now = hand("edge", "chrome", 0, "en").unwrap();
+        while !now.is_null() {
+            let files = std::fs::read_dir(&folder).unwrap().count();
+            println!("{} of {}: {} “{}”, {files} files, known after a new start: {}", now["at"], now["count"], now["profile"], now["name"], hand::now() == now);
+            std::thread::sleep(std::time::Duration::from_secs(6));
+            println!("while it is open: {:?}", handed("en").map(|_| ()));
+            crate::run::run("pkill", &["-f", "mh-chrome"], 5).ok();
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            now = handed("en").unwrap();
+        }
+        println!("folder left: {}, known: {}", folder.exists(), hand::now());
+        println!("state: {}", work::state()["items"]["edge"]);
     }
 }

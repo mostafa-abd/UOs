@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// The programs that Flathub has, by their name in the package.
-const STORE: [(&str, &str); 33] = [
+const STORE: [(&str, &str); 34] = [
     ("firefox", "org.mozilla.firefox"), ("opera", "com.opera.Opera"), ("vlc", "org.videolan.VLC"), ("libreoffice", "org.libreoffice.LibreOffice"),
     ("wps", "com.wps.Office"), ("vscode", "com.visualstudio.code"), ("android-studio", "com.google.AndroidStudio"), ("postman", "com.getpostman.Postman"),
     ("discord", "com.discordapp.Discord"), ("telegram", "org.telegram.desktop"), ("zoom", "us.zoom.Zoom"), ("slack", "com.slack.Slack"),
@@ -28,19 +28,41 @@ const STORE: [(&str, &str); 33] = [
     ("obs", "com.obsproject.Studio"), ("handbrake", "fr.handbrake.ghb"), ("thunderbird", "org.mozilla.Thunderbird"), ("filezilla", "org.filezillaproject.Filezilla"),
     ("qbittorrent", "org.qbittorrent.qBittorrent"), ("anydesk", "com.anydesk.Anydesk"), ("dropbox", "com.dropbox.Client"), ("chromium", "org.chromium.Chromium"),
     ("mpv", "io.mpv.Mpv"), ("bitwarden", "com.bitwarden.desktop"), ("okular", "org.kde.okular"), ("keepassxc", "org.keepassxc.KeePassXC"),
-    ("signal", "org.signal.Signal"),
+    ("signal", "org.signal.Signal"), ("epic", "com.heroicgameslauncher.hgl"),
+];
+
+/// One entry in the package stands for all of these. The name that it had in Windows says which one.
+const JETBRAINS: [(&str, &str); 12] = [
+    ("IntelliJ IDEA Community", "com.jetbrains.IntelliJ-IDEA-Community"), ("IntelliJ", "com.jetbrains.IntelliJ-IDEA-Ultimate"),
+    ("PyCharm Community", "com.jetbrains.PyCharm-Community"), ("PyCharm", "com.jetbrains.PyCharm-Professional"),
+    ("WebStorm", "com.jetbrains.WebStorm"), ("PhpStorm", "com.jetbrains.PhpStorm"), ("CLion", "com.jetbrains.CLion"), ("GoLand", "com.jetbrains.GoLand"),
+    ("DataGrip", "com.jetbrains.DataGrip"), ("RubyMine", "com.jetbrains.RubyMine"), ("RustRover", "com.jetbrains.RustRover"), ("Rider", "com.jetbrains.Rider"),
 ];
 
 /// Where the programs are that open in the browser here.
-const PAGES: [(&str, &str); 13] = [
+const PAGES: [(&str, &str); 14] = [
+    ("chatgpt", "https://chatgpt.com/"),
     ("office", "https://www.office.com/"), ("teams", "https://teams.microsoft.com/"), ("onedrive", "https://onedrive.live.com/"),
     ("google-drive", "https://drive.google.com/"), ("pikpak", "https://mypikpak.com/"), ("whatsapp", "https://web.whatsapp.com/"),
     ("whatsapp-web", "https://web.whatsapp.com/"), ("messenger", "https://www.facebook.com/messages/"), ("figma", "https://www.figma.com/"),
     ("canva", "https://www.canva.com/"), ("capcut", "https://www.capcut.com/"), ("autocad", "https://web.autocad.com/"), ("apple-music", "https://music.apple.com/"),
 ];
 
-/// Tools for the terminal, which the keeper brings from Debian, and where each one is then.
-const TOOLS: [(&str, &str); 3] = [("git", "/usr/bin/git"), ("github-cli", "/usr/bin/gh"), ("nodejs", "/usr/bin/nodejs")];
+/// What the keeper brings from Debian or from its maker, and where it is then. Most are for the terminal.
+const TOOLS: [(&str, &str); 5] =
+    [("git", "/usr/bin/git"), ("github-cli", GITHUB), ("nodejs", "/usr/bin/nodejs"), ("claude-code", "/usr/bin/claude"), ("docker", "/usr/bin/docker")];
+const GITHUB: &str = "/usr/bin/gh";
+/// These have a window. dpkg knows which files belong to them, also the one that starts them.
+const WINDOWS: [(&str, &str); 3] = [
+    ("claude", "/var/lib/dpkg/info/claude-desktop.list"), ("antigravity", "/var/lib/dpkg/info/antigravity-app.list"), ("teamviewer", "/var/lib/dpkg/info/teamviewer.list"),
+];
+
+/// Why nothing of these can be brought from here.
+const REASONS: [(&str, &str); 3] = [
+    ("davinci", "Its maker gives the Linux version only to people who register on its website. Please download it there"),
+    ("antigravity-ide", "Its maker offers the Linux version only as an archive that cannot be checked here. You can use this instead: Antigravity, or Visual Studio Code with the Antigravity extension"),
+    ("jetbrains", "Please install the tools that you use from the Store"),
+];
 
 /// These are part of the system.
 const SYSTEM: [&str; 2] = ["ffmpeg", "python"];
@@ -76,8 +98,15 @@ fn way(program: &Program) -> Way {
         "chrome" | "edge" => return Way::Maker,
         _ => {}
     }
-    if let Some((_, place)) = TOOLS.iter().find(|(id, _)| *id == program.id) {
+    if let Some((_, place)) = WINDOWS.iter().chain(&TOOLS).find(|(id, _)| *id == program.id) {
         return Way::Tool(place);
+    }
+    if program.id == "jetbrains" {
+        return JETBRAINS.iter().find(|(name, _)| program.name.contains(name)).map_or(Way::Nothing, |(_, app)| Way::Store(app));
+    }
+    // Our own viewer opens the same files, when the Windows version did not come along.
+    if program.id == "sumatrapdf" {
+        return if has_program { Way::Wine } else { Way::Instead };
     }
     match program.way.as_str() {
         // What has a named reason not to work is not tried.
@@ -92,7 +121,20 @@ fn way(program: &Program) -> Way {
 
 /// The app of Flathub for a program of the package.
 pub fn app(id: &str) -> Option<&'static str> {
-    STORE.iter().find(|(own, _)| *own == id).map(|(_, app)| *app).filter(|app| is_there(app))
+    let all = if id == "jetbrains" { &JETBRAINS[..] } else { &STORE[..] };
+    all.iter().filter(|(own, _)| id == "jetbrains" || *own == id).map(|(_, app)| *app).find(|app| is_there(app))
+}
+
+/// The file that starts a program with a window, out of the list of its files.
+pub fn starter(id: &str) -> Option<String> {
+    let (_, list) = WINDOWS.iter().find(|(own, _)| *own == id)?;
+    starter_in(&fs::read_to_string(list).ok()?)
+}
+
+fn starter_in(list: &str) -> Option<String> {
+    let all: Vec<&str> = list.lines().filter(|line| line.starts_with("/usr/share/applications/") && line.ends_with(".desktop")).collect();
+    // A second file can be there for links. The shortest name is the program itself.
+    all.into_iter().min_by_key(|line| line.len()).map(str::to_owned)
 }
 
 pub fn page(id: &str) -> Option<&'static str> {
@@ -114,7 +156,16 @@ fn outcome(program: &Program, way: &Way, missing: bool) -> (&'static str, String
         _ if missing => ("ask", "Some of its data is on a Windows drive that is not available now. Please connect the drive and select “Check for Files Again”".into(), false),
         Way::Web => ("ask", with_place(program, "It opens in the browser. Please sign in there once".into()), false),
         Way::Here if SYSTEM.contains(&program.id.as_str()) => ("ready", "It is part of the system. You can use it in Terminal".into(), false),
+        Way::Store("com.heroicgameslauncher.hgl") => ("ask", with_place(program, "The games of Epic open here in Heroic. Please open it and sign in to Epic once".into()), true),
+        Way::Tool(_) if program.id == "teamviewer" => ("ask", "Please open it and sign in once. This computer has a new TeamViewer ID, and remote access must be set up again".into(), true),
+        Way::Tool(_) if program.id == "docker" => ("ask", with_place(program, "You can use it in Terminal with “sudo docker”. Linux cannot open the images and containers from Windows. Please load them again".into()), true),
+        Way::Tool(_) if WINDOWS.iter().any(|(id, _)| *id == program.id) => ("ask", "Please open it and sign in once. Its maker does not allow the sign-in to be transferred".into(), true),
         Way::Tool(_) => ("ready", "You can use it in Terminal".into(), false),
+        Way::Instead if program.id == "sumatrapdf" => ("ready", "PDF files open in the viewer of Universal OS".into(), false),
+        Way::Nothing if REASONS.iter().any(|(id, _)| *id == program.id) => {
+            let reason = REASONS.iter().find(|(id, _)| *id == program.id).map_or("", |(_, reason)| reason);
+            (if program.id == "jetbrains" { "ask" } else { "no" }, with_place(program, reason.into()), false)
+        }
         Way::Instead if other.is_empty() => ("no", with_place(program, "It is only available for Windows".into()), false),
         Way::Instead => ("no", with_place(program, format!("It is only available for Windows. You can use this instead: {other}")), false),
         Way::Nothing if program.way == "linux" => ("no", "The Store does not offer it yet. Its maker has a version for Linux. The data that came with it is in your home folder".into(), false),
@@ -206,8 +257,22 @@ fn unfinished(package: &Package, known: &Value) -> Vec<(String, String)> {
         if item["opened"] != true && program.sign_ins.iter().any(|one| package.root.join(&one.inside).exists()) {
             all.push((program.name.clone(), "The sign-ins of this program have not been opened yet".to_owned()));
         }
+        if item["reported"] == true {
+            all.push((program.name.clone(), "You reported that something is missing".to_owned()));
+        }
     }
     all
+}
+
+/// The state of each program for `kept.json`.
+fn states(package: &Package, items: &Value) -> Value {
+    let all = package.programs.iter().map(|program| {
+        let item = &items[&program.id];
+        let state = if is_settled(item) { item["state"].clone() } else { "waiting".into() };
+        let sign_ins = if program.sign_ins.is_empty() { "none" } else if item["opened"] == true { "ready" } else { "waiting" };
+        json!({ "id": program.id, "name": program.name, "state": state, "why": item["why"].as_str().unwrap_or_default(), "signins": sign_ins })
+    });
+    all.collect::<Vec<_>>().into()
 }
 
 pub fn state() -> Value {
@@ -230,11 +295,19 @@ fn begin_with(package: &Package, runs: bool) -> Answer<Value> {
 }
 
 /// The person has looked at a program: it is as it was, or something is missing.
-pub fn say(id: &str, good: bool) -> Answer<Value> {
+pub fn say(package: Package, id: &str, good: bool) -> Answer<Value> {
     if read()["items"][id]["look"] != true {
         return Err("This program does not require an answer".into());
     }
-    if good { set(id, "ready", "", false) } else { set(id, "ask", "You reported that something is missing. Please sign in there or try again", true) }
+    if good {
+        set(id, "ready", "", false);
+    } else {
+        set(id, "ask", "You reported that something is missing. Please sign in there or try again", true);
+        change(|all| all["items"][id]["reported"] = true.into())?;
+        kept::take_back(&package.programs.iter().find(|program| program.id == id).map_or(String::new(), |program| program.name.clone()))?;
+    }
+    // Whether everything is there is found out again.
+    let _ = start(package, &[]);
     Ok(state())
 }
 
@@ -302,6 +375,10 @@ fn name_of(item: &Item) -> String {
     }
 }
 
+pub fn has_item(blob: &str) -> bool {
+    read()["locked"]["done"].as_array().is_some_and(|done| done.iter().any(|one| one == blob))
+}
+
 /// Writes down which protected items are in place now, and why the others are not.
 pub fn note_items(package: &Package, locked: &Locked, results: &[(&str, Answer<()>)]) {
     keep(|all| {
@@ -349,14 +426,13 @@ fn is_settled(item: &Value) -> bool {
 
 /// The tool of the maker takes its token itself, and keeps it in its own way.
 fn give_token(locked: &Locked, item: &Item) -> Answer<()> {
-    let (_, tool) = TOOLS[1];
-    if !Path::new(tool).exists() {
+    if !Path::new(GITHUB).exists() {
         return Err("GitHub CLI is not installed yet".into());
     }
     let mut token = locked.secret(item)?;
     let word = std::str::from_utf8(&token).unwrap_or_default().trim();
     let is_token = !word.is_empty() && word.bytes().all(|letter| letter.is_ascii_graphic());
-    let done = if is_token { crate::run::run_with(tool, &["auth", "login", "--hostname", "github.com", "--with-token"], Some(word), 60).map(drop) } else { Err(String::new()) };
+    let done = if is_token { crate::run::run_with(GITHUB, &["auth", "login", "--hostname", "github.com", "--with-token"], Some(word), 60).map(drop) } else { Err(String::new()) };
     super::pipe::wipe(&mut token);
     done.map_err(|_| "GitHub did not confirm this sign-in. Please check the internet connection and try again".into())
 }
@@ -642,7 +718,8 @@ fn run(package: &Package) -> Answer<()> {
     }
     if !STOP.load(Ordering::Relaxed) {
         let mut on_bytes = go_on("files");
-        let all = kept::move_all(package, unfinished(package, &read()), &mut |step| on_bytes(step["bytes"].as_u64().unwrap_or(0)))?;
+        let known = read();
+        let all = kept::move_all(package, unfinished(package, &known), states(package, &known["items"]), &mut |step| on_bytes(step["bytes"].as_u64().unwrap_or(0)))?;
         tell(json!({ "kept": all }));
     }
     Ok(())
@@ -730,11 +807,13 @@ mod tests {
         assert_eq!(way(&program("edge", "linux", json!([]), json!({}))), Way::Maker);
         assert_eq!(way(&program("vlc", "linux", json!([]), json!({}))), Way::Store("org.videolan.VLC"));
         assert_eq!(way(&program("python", "linux", json!([]), json!({}))), Way::Here);
-        assert_eq!(way(&program("claude", "linux", json!([]), json!({}))), Way::Nothing);
+        assert_eq!(way(&program("newer", "linux", json!([]), json!({}))), Way::Nothing);
         assert_eq!(way(&program("npp", "wine", own.clone(), json!({}))), Way::Wine);
         assert_eq!(way(&program("some", "unknown", own, json!({}))), Way::Wine);
         assert_eq!(way(&program("some2", "unknown", json!([]), json!({}))), Way::Nothing);
         assert_eq!(way(&program("git", "linux", json!([]), json!({}))), Way::Tool("/usr/bin/git"));
+        let claude = program("claude", "linux", json!([]), json!({}));
+        assert!(matches!(outcome(&claude, &way(&claude), false), ("ask", _, true)));
         // The Windows version is tried, and another program is only an offer beside it.
         let folder = json!([{ "kind": "program", "from": "C:\\P", "in": "data/p/1" }]);
         let paint = program("paint", "alternative", folder.clone(), json!({ "expect": "ask", "offer": "Pinta" }));
@@ -743,6 +822,29 @@ mod tests {
         let driver = program("driver", "unknown", folder, json!({ "expect": "no", "why": "It is a driver for Windows." }));
         assert_eq!(outcome(&driver, &way(&driver), false), ("no", "It is a driver for Windows.".into(), false));
         assert_eq!(way(&program("figma", "web", json!([]), json!({}))), Way::Web);
+    }
+
+    #[test]
+    fn what_has_a_way_is_not_called_impossible() {
+        let own = |id: &str, name: &str| program(id, "linux", json!([]), json!({ "name": name, "expect": "ask" }));
+        for (id, state, look) in [("claude", "ask", true), ("claude-code", "ready", false), ("antigravity", "ask", true), ("teamviewer", "ask", true), ("docker", "ask", true), ("epic", "ask", true), ("sumatrapdf", "ready", false), ("davinci", "no", false), ("antigravity-ide", "no", false)] {
+            let one = own(id, id);
+            let (real, reason, asks) = outcome(&one, &way(&one), false);
+            assert_eq!((real, asks), (state, look), "{id}");
+            assert!(!reason.is_empty());
+        }
+        for (name, app) in [("PyCharm 2026.1", "com.jetbrains.PyCharm-Professional"), ("PyCharm Community Edition 2025.2", "com.jetbrains.PyCharm-Community"), ("JetBrains Rider 2026.1", "com.jetbrains.Rider"), ("IntelliJ IDEA 2026.1", "com.jetbrains.IntelliJ-IDEA-Ultimate")] {
+            assert_eq!(way(&own("jetbrains", name)), Way::Store(app));
+        }
+        let toolbox = own("jetbrains", "JetBrains Toolbox");
+        assert!(matches!(outcome(&toolbox, &way(&toolbox), false), ("ask", reason, false) if reason.contains("Store")));
+        let folder = json!([{ "kind": "program", "from": "C:\\P", "in": "data/p/1" }]);
+        assert_eq!(way(&program("sumatrapdf", "wine", folder, json!({}))), Way::Wine);
+        let wsl = program("wsl", "none", json!([]), json!({ "expect": "no", "why": "It runs Linux inside Windows." }));
+        assert_eq!(outcome(&wsl, &way(&wsl), false), ("no", "It runs Linux inside Windows.".into(), false));
+        let files = "/.\n/usr/share/applications/maker-url-handler.desktop\n/usr/share/applications/maker.desktop\n/usr/share/doc/x.desktop\n";
+        assert_eq!(starter_in(files).unwrap(), "/usr/share/applications/maker.desktop");
+        assert_eq!(starter_in("/usr/bin/x\n"), None);
     }
 
     #[test]
@@ -758,7 +860,7 @@ mod tests {
         assert_eq!(state(&program("telegram", "linux", json!([]), json!({ "data": false })), false), ("ready", false));
         assert_eq!(state(&program("discord", "linux", json!([]), json!({ "expect": "ask", "why": "Sign in" })), false), ("ask", true));
         assert_eq!(state(&program("edge", "linux", json!([]), json!({ "signin": "signin/edge.uosmove" })), false), ("ask", false));
-        assert_eq!(state(&program("claude", "linux", json!([]), json!({})), false), ("no", false));
+        assert_eq!(state(&program("newer", "linux", json!([]), json!({})), false), ("no", false));
         assert_eq!(state(&program("photoshop", "alternative", json!([]), json!({})), false), ("no", false));
         assert_eq!(state(&program("npp", "wine", json!([{ "kind": "program", "from": "C:\\N", "in": "data/npp/1" }]), json!({})), false), ("ask", true));
     }
@@ -817,6 +919,11 @@ mod tests {
         assert_eq!(names(Value::Null), ["Protected items"]);
         assert_eq!(names(json!({ "done": [], "left": [{ "blob": "1", "from": "C:\\k", "why": "w" }] })), ["C:\\k"]);
         assert!(names(json!({ "done": ["1"], "left": [] })).is_empty());
+        // The person opened it and missed something.
+        let items = json!({ "git": { "state": "ask", "why": "w", "reported": true } });
+        assert_eq!(unfinished(&package, &json!({ "items": items, "locked": { "left": [] } })), [("Git".to_owned(), "You reported that something is missing".to_owned())]);
+        assert_eq!(states(&package, &items), json!([{ "id": "git", "name": "Git", "state": "ask", "why": "w", "signins": "none" }]));
+        assert_eq!(states(&package, &Value::Null)[0]["state"], "waiting");
     }
 
     #[test]
@@ -860,6 +967,12 @@ mod tests {
         println!("stopped: {}", wait(!begun)["kept"]["paths"]);
         start(package(), &[]).unwrap();
         println!("after it went on: {}", wait(false));
+        if let Ok(word) = std::env::var("UOS_WORD") {
+            println!("with a wrong password: {:?}", unlock(&package(), "wrong"));
+            unlock(&package(), &word).unwrap();
+            start(package(), &[]).unwrap();
+            println!("protected items: {}", wait(false)["locked"]);
+        }
         for one in state()["kept"]["left"].as_array().unwrap().clone() {
             kept::give(one["from"].as_str().unwrap()).unwrap();
         }

@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const HELPER: &str = include_str!("helper.js");
+pub const HELPER: &str = include_str!("helper.js");
 pub const OPEN: &str = "Please close this browser and all of its windows first";
 
 pub struct Browser {
@@ -111,7 +111,15 @@ impl Browser {
         if !self.is_installed() {
             return Err(format!("{} is not installed", self.name));
         }
-        if self.runs() {
+        // The last parts of a browser that was just closed need a moment.
+        let is_closed = (0..50).any(|_| {
+            let runs = self.runs();
+            if runs {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            !runs
+        });
+        if !is_closed {
             return Err(OPEN.into());
         }
         let profile = format!("--profile-directory={profile}");
@@ -330,13 +338,14 @@ pub fn take_in(mut all: Value, to: &Browser, profile: &str, parts: Parts, passwo
     let result = (|| {
         let mut pipe = to.begin(true, profile)?;
         let mut done = add(to, &mut pipe, &all, parts)?;
-        if let Some(list) = passwords {
-            done["passwords"] = add_passwords(&mut pipe, list)?;
-        }
+        let added = passwords.map(|list| add_passwords(&mut pipe, list)).transpose()?;
         if parts.sign_ins {
             signin::put(&mut pipe, &cookies)?;
         }
         pipe.end()?;
+        if let Some(added) = added {
+            done["passwords"] = check_passwords(to, profile, added)?;
+        }
         if parts.sign_ins {
             done["ended"] = ended.into();
             done["sites"] = check_twice(to, profile, &cookies)?.into();
@@ -415,10 +424,8 @@ fn passwords(list: &[u8]) -> Answer<Vec<Value>> {
     }).collect())
 }
 
-/// Adds passwords through the page of the browser for them, as if the person had typed each one there.
-/// They are on no disk before the browser has locked them.
-fn add_passwords(pipe: &mut Pipe, list: &[u8]) -> Answer<Value> {
-    let all = passwords(list)?;
+/// Opens the page of the browser for passwords, runs this there, and closes it.
+fn on_password_page<T>(pipe: &mut Pipe, work: impl FnOnce(&mut Pipe, &str) -> Answer<T>) -> Answer<T> {
     let page = pipe.ask("Target.createTarget", json!({ "url": "chrome://password-manager/passwords", "background": true }))?;
     let target = page["targetId"].as_str().unwrap_or_default().to_owned();
     let is_ready = (0..50).any(|_| {
@@ -428,22 +435,48 @@ fn add_passwords(pipe: &mut Pipe, list: &[u8]) -> Answer<Value> {
         }
         ready
     });
-    let count = all.len();
-    let mut added = 0;
-    let mut done = if is_ready { Ok(()) } else { Err("The password manager of the browser did not answer".to_owned()) };
-    for part in all.chunks(50) {
-        if done.is_err() {
-            break;
-        }
-        let part = Value::from(part.to_vec());
-        let code = format!("(async (all) => {{ let added = 0; for (const one of all) try {{ await chrome.passwordsPrivate.addPassword(one); added += 1; }} catch {{}} return added; }})({part})");
-        done = pipe.run_in(&target, &code, 120).map(|count| added += count.as_u64().unwrap_or(0) as usize);
-        wipe(&mut code.into_bytes());
-        super::pipe::forget(part);
-    }
-    all.into_iter().for_each(super::pipe::forget);
+    let done = if is_ready { work(pipe, &target) } else { Err("The password manager of the browser did not answer".into()) };
     let _ = pipe.ask("Target.closeTarget", json!({ "targetId": target }));
-    done.map(|()| json!({ "added": added, "refused": count - added }))
+    done
+}
+
+/// How many passwords the browser has. It answers only when it has read all of them, and before that
+/// it would not notice that one is there already.
+fn count_passwords(pipe: &mut Pipe, target: &str) -> Answer<usize> {
+    let count = pipe.run_in(target, "chrome.passwordsPrivate.getSavedPasswordList().then((all) => all.length)", 60)?;
+    count.as_u64().map(|count| count as usize).ok_or_else(|| "The password manager of the browser did not answer".into())
+}
+
+/// Adds passwords through the page of the browser for them, as if the person had typed each one there.
+/// They are on no disk before the browser has locked them. Returns how many there were before.
+fn add_passwords(pipe: &mut Pipe, list: &[u8]) -> Answer<(usize, usize, usize)> {
+    let all = passwords(list)?;
+    let done = on_password_page(pipe, |pipe, target| {
+        let before = count_passwords(pipe, target)?;
+        let mut added = 0;
+        for part in all.chunks(50) {
+            let part = Value::from(part.to_vec());
+            let code = format!("(async (all) => {{ let added = 0; for (const one of all) try {{ await chrome.passwordsPrivate.addPassword(one); added += 1; }} catch {{}} return added; }})({part})");
+            let count = pipe.run_in(target, &code, 120);
+            wipe(&mut code.into_bytes());
+            super::pipe::forget(part);
+            added += count?.as_u64().unwrap_or(0) as usize;
+        }
+        Ok((before, added, all.len() - added))
+    });
+    all.into_iter().for_each(super::pipe::forget);
+    done
+}
+
+/// After a new start of the browser: are they there?
+fn check_passwords(browser: &Browser, profile: &str, (before, added, refused): (usize, usize, usize)) -> Answer<Value> {
+    let mut pipe = browser.begin(false, profile)?;
+    let now = on_password_page(&mut pipe, |pipe, target| count_passwords(pipe, target))?;
+    pipe.end()?;
+    if now < before + added {
+        return Err("The browser did not keep all passwords. Please try again".into());
+    }
+    Ok(json!({ "added": added, "refused": refused }))
 }
 
 /* ---------- Profiles ---------- */
@@ -661,6 +694,7 @@ mod tests {
     fn two_profiles(file: &Path, every: Parts) {
         use super::super::locked::tests::{entry, folder};
         let brave = find("brave").unwrap();
+        set_stay(true).unwrap();
         let list = "name,url,username,password,note\nx,https://x.example/,sam,\"made,up\"\"word\",\ny,https://y.example/,,made-up-two,\nbad,,,,\n";
         let site = entry("0001", "edge", Some("~/.config/microsoft-edge/Profile 3/Local Storage/note"), b"of a site", json!({ "folder": "Profile 3" }));
         let secret = entry("0002", "edge", None, list.as_bytes(), json!({ "folder": "Profile 3", "kind": "passwords" }));

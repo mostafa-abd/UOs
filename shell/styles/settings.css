@@ -398,7 +398,7 @@
 .password-dialog > input[type='text']::placeholder {
   text-transform: none;
 }
-.password-dialog > label {
+:is(.password-dialog, .things-direct) > label {
   display: flex;
   align-items: center;
   gap: 7px;

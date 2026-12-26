@@ -7,6 +7,10 @@
 //!     "paths": [{ "from", "to", "files", "bytes", "moved" }],   each folder that was kept
 //!     "left": [{ "from", "why" }],                              what nobody decided about, or could not be read
 //!     "given": ["C:\\..."],                                     what the person said may go with Windows
+//!     "known": [{ "from", "why" }],                             what does not come along and needs no answer, such as what the
+//!                                                               person left out or what Windows locked for one computer
+//!     "programs": [{ "id", "name", "state", "why", "signins" }],  "ready", "ask" or "no", and "waiting" when it is not here yet;
+//!                                                               "signins" is "none", "waiting" or "ready"
 //!     "complete": false }                                       true only when nothing is missing
 //! kept.sha256 beside it: "<sha256>  <path below the home folder>", as sha256sum writes it.
 
@@ -30,8 +34,7 @@ pub fn old_place() -> PathBuf {
 /// did is seen afterwards, and the page says so.
 pub fn open_old() {
     static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
-    let mounts = fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
-    if !super::package::has_choices() || super::package::places(&mounts).contains(&old_place()) {
+    if !super::package::has_choices() || is_open(&old_place()) {
         return;
     }
     let mut last = LAST.lock().unwrap();
@@ -41,6 +44,15 @@ pub fn open_old() {
         }
         *last = Some(std::time::Instant::now());
     }
+}
+
+/// Without a folder from Windows, everything has to come from the drive itself.
+pub fn is_reachable(package: &Package) -> bool {
+    !package.is_alone || is_open(&old_place())
+}
+
+fn is_open(place: &PathBuf) -> bool {
+    super::package::places(&fs::read_to_string("/proc/self/mountinfo").unwrap_or_default()).contains(place)
 }
 
 pub fn folder() -> PathBuf {
@@ -246,6 +258,8 @@ struct Move<'a> {
     old: Option<PathBuf>,
     /// Programs, or parts of them, that are not in place yet, and why. Their data may be nowhere else.
     waiting: Vec<(String, String)>,
+    /// The state of each program, for the last question before Windows goes.
+    programs: Value,
 }
 
 /// Copies all that was kept, and writes down how far it is. Called again, it goes on.
@@ -352,6 +366,7 @@ fn run(package: &Package, places: &Move, now: &str, tell: &mut dyn FnMut(&Value)
         for program in &package.programs {
             decided.extend(program.parts.iter().filter_map(|part| windows_parts(&part.from)).filter(|(drive, _)| *drive == package.drive).map(|(_, parts)| parts));
         }
+        decided.extend(package.known.iter().filter_map(|(from, _)| windows_parts(from)).filter(|(drive, _)| *drive == package.drive).map(|(_, parts)| parts));
         let more = undecided(old, package.drive, &decided).into_iter().filter(|(from, _)| !is_given(from));
         left.extend(more.map(|(from, why)| (from, why.to_owned())));
         for from in package.lost.iter().filter(|from| !is_given(from)) {
@@ -370,7 +385,7 @@ fn run(package: &Package, places: &Move, now: &str, tell: &mut dyn FnMut(&Value)
     let complete = !is_stopped && places.old.is_some() && left.is_empty() && all_moved;
     let result = json!({
         "version": 1, "made": now, "partition": { "drive": package.drive.to_string(), "serial": package.serial }, "list": "kept.sha256",
-        "paths": paths, "left": left.iter().map(|(from, why)| json!({ "from": from, "why": why })).collect::<Vec<_>>(), "given": given, "full": is_full, "complete": complete,
+        "paths": paths, "left": left.iter().map(|(from, why)| json!({ "from": from, "why": why })).collect::<Vec<_>>(), "given": given, "known": package.known.iter().map(|(from, why)| json!({ "from": from, "why": why })).collect::<Vec<_>>(), "programs": places.programs, "full": is_full, "complete": complete,
     });
     crate::safe::write(&note, result.to_string().as_bytes(), 0o600).map_err(why)?;
     Ok(result)
@@ -391,10 +406,10 @@ pub fn reopen() -> Answer<()> {
     close(&folder())
 }
 
-pub fn move_all(package: &Package, waiting: Vec<(String, String)>, tell: &mut dyn FnMut(&Value) -> bool) -> Answer<Value> {
+pub fn move_all(package: &Package, waiting: Vec<(String, String)>, programs: Value, tell: &mut dyn FnMut(&Value) -> bool) -> Answer<Value> {
     let now = crate::run::run("date", &["--utc", "+%Y-%m-%dT%H:%M:%SZ"], 5)?;
     let (home, folder) = (home(), folder());
-    run(package, &Move { home: &home, folder: &folder, old: old_partition(package), waiting }, now.trim(), tell)
+    run(package, &Move { home: &home, folder: &folder, old: old_partition(package), waiting, programs }, now.trim(), tell)
 }
 
 pub fn state() -> Value {
@@ -415,6 +430,15 @@ pub fn give(from: &str) -> Answer<Value> {
     all["complete"] = false.into();
     crate::safe::write(&folder().join("kept.json"), all.to_string().as_bytes(), 0o600).map_err(why)?;
     Ok(all)
+}
+
+/// Something is missing after all, so an earlier yes to leave it behind does not count any more.
+pub fn take_back(from: &str) -> Answer<()> {
+    let mut all = state();
+    let Some(given) = all["given"].as_array_mut() else { return Ok(()) };
+    given.retain(|one| one != from);
+    all["complete"] = false.into();
+    crate::safe::write(&folder().join("kept.json"), all.to_string().as_bytes(), 0o600).map_err(why)
 }
 
 /// Reads every copy once more, just before the last yes. Files that the person changed or moved
@@ -472,7 +496,7 @@ mod tests {
         fs::create_dir_all(home.join("Downloads")).unwrap();
         fs::write(home.join("Downloads/a.txt"), "own").unwrap();
         symlink("/etc", made.0.join("old/users/Sam/Downloads/link")).unwrap();
-        let places = Move { home: &home, folder: &folder, old: Some(made.0.join("old")), waiting: Vec::new() };
+        let places = Move { home: &home, folder: &folder, old: Some(made.0.join("old")), waiting: Vec::new(), programs: Value::Null };
         let result = run(&package, &places, "now", &mut go).unwrap();
         assert_eq!(result["complete"], true, "{result}");
         assert_eq!((&result["paths"][0]["files"], &result["paths"][0]["bytes"], &result["paths"][0]["moved"]), (&json!(2), &json!(3), &json!(true)));
@@ -498,7 +522,7 @@ mod tests {
         fs::create_dir_all(made.0.join("old/Stuff/empty")).unwrap();
         fs::write(made.0.join("old/film.mp4"), "f").unwrap();
         fs::write(made.0.join("old/users/Sam/plan.txt"), "p").unwrap();
-        let places = Move { home: &home, folder: &folder, old: Some(made.0.join("old")), waiting: Vec::new() };
+        let places = Move { home: &home, folder: &folder, old: Some(made.0.join("old")), waiting: Vec::new(), programs: Value::Null };
         let result = run(&package, &places, "now", &mut go).unwrap();
         let left: Vec<&str> = result["left"].as_array().unwrap().iter().filter_map(|one| one["from"].as_str()).collect();
         assert_eq!(left, ["C:\\film.mp4", "C:\\users\\Sam\\plan.txt"]);
@@ -524,7 +548,7 @@ mod tests {
         fs::File::create(old.join("users/Sam/Downloads/hollow")).unwrap().set_len(1 << 20).unwrap();
         symlink("unsupported reparse tag 0x9000601a", old.join("users/Sam/cloud.txt")).unwrap();
         fs::create_dir_all(old.join("users/Sam/Downloads/empty/inner")).unwrap();
-        let places = Move { home: &home, folder: &folder, old: Some(old), waiting: Vec::new() };
+        let places = Move { home: &home, folder: &folder, old: Some(old), waiting: Vec::new(), programs: Value::Null };
         let result = run(&package, &places, "now", &mut go).unwrap();
         let mut left: Vec<&str> = result["left"].as_array().unwrap().iter().filter_map(|one| one["from"].as_str()).collect();
         left.sort();
@@ -550,7 +574,7 @@ mod tests {
         // A file that was damaged on the way is not taken.
         fs::write(made.package().join("files/C/Notes/b"), "c").unwrap();
         let (home, folder, package) = (made.home(), made.0.join("note"), Package::open(&made.package()).unwrap());
-        let result = run(&package, &Move { home: &home, folder: &folder, old: Some(old), waiting: Vec::new() }, "now", &mut go).unwrap();
+        let result = run(&package, &Move { home: &home, folder: &folder, old: Some(old), waiting: Vec::new(), programs: Value::Null }, "now", &mut go).unwrap();
         let left: Vec<&str> = result["left"].as_array().unwrap().iter().filter_map(|one| one["from"].as_str()).collect();
         assert_eq!(left, ["C:\\Users\\Sam\\Notes\\b", "C:\\Users\\Sam\\Notes\\open.db"]);
         assert!(home.join("Notes/a").exists() && !home.join("Notes/b").exists());
@@ -563,7 +587,7 @@ mod tests {
         // A link in the way: nothing is written through it.
         fs::remove_dir_all(home.join("Downloads")).ok();
         symlink("/tmp", home.join("Downloads")).unwrap();
-        let places = Move { home: &home, folder: &folder, old: Some(made.0.join("old")), waiting: Vec::new() };
+        let places = Move { home: &home, folder: &folder, old: Some(made.0.join("old")), waiting: Vec::new(), programs: Value::Null };
         let mut result = run(&package, &places, "now", &mut go).unwrap();
         let left: Vec<Value> = result["left"].as_array().unwrap().iter().map(|one| one["from"].clone()).collect();
         assert!(!left.is_empty() && result["complete"] == false);
@@ -576,7 +600,7 @@ mod tests {
     fn a_program_that_waits_keeps_the_old_drive() {
         let (made, package) = made("waits");
         let (home, folder) = (made.home(), made.0.join("note"));
-        let mut places = Move { home: &home, folder: &folder, old: Some(made.0.join("old")), waiting: vec![("Chat".into(), "why".into())] };
+        let mut places = Move { home: &home, folder: &folder, old: Some(made.0.join("old")), waiting: vec![("Chat".into(), "why".into())], programs: json!([{ "id": "chat", "state": "ask" }]) };
         let result = run(&package, &places, "now", &mut go).unwrap();
         assert!(result["complete"] == false && result["left"][0]["from"] == "Chat");
         places.waiting.clear();
@@ -588,9 +612,9 @@ mod tests {
         let (made, package) = made("away");
         let (home, folder) = (made.home(), made.0.join("note"));
         let old = made.0.join("old");
-        let away = run(&package, &Move { home: &home, folder: &folder, old: None, waiting: Vec::new() }, "now", &mut go).unwrap();
+        let away = run(&package, &Move { home: &home, folder: &folder, old: None, waiting: Vec::new(), programs: Value::Null }, "now", &mut go).unwrap();
         assert!(away["complete"] == false && away["paths"][0]["moved"] == false);
-        let places = Move { home: &home, folder: &folder, old: Some(old), waiting: Vec::new() };
+        let places = Move { home: &home, folder: &folder, old: Some(old), waiting: Vec::new(), programs: Value::Null };
         assert_eq!(run(&package, &places, "now", &mut go).unwrap()["complete"], true);
         // While a new round goes on, the old answer is not there.
         fs::remove_file(home.join("Downloads/a.txt")).unwrap();

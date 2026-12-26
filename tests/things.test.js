@@ -3,15 +3,19 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import {
+  byHand,
   foldersOf,
+  handSteps,
   hasSignIns,
   hasWork,
   leftOf,
+  mayRemoveWindows,
   opens,
   passwordWay,
   resultOf,
   sampleBrowsers,
   sampleThings,
+  savers,
   sitesOf,
   sources,
   summary,
@@ -128,6 +132,16 @@ function pretend() {
   return { context, view, visited };
 }
 
+test('Windows can be removed only when nothing is missing', () => {
+  const all = (complete, busy, hasWindows = true) => ({
+    hasWindows,
+    state: { busy, kept: { complete } },
+  });
+  assert.ok(mayRemoveWindows(all(true, false)));
+  assert.ok(!mayRemoveWindows(all(false, false)) && !mayRemoveWindows(all(true, true)));
+  assert.ok(!mayRemoveWindows(all(true, false, false)) && !mayRemoveWindows({}));
+});
+
 test('the password from Windows is asked for only while it helps', () => {
   const all = (locked, unlocked) => ({ package: { locked: true }, state: { locked }, unlocked });
   assert.ok(wantsPassword(all(undefined, false)));
@@ -169,4 +183,28 @@ test('the helper adds bookmarks in their folders, and only once', async () => {
   assert.deepEqual(visited, ['https://old.example/', 'https://new.example/']);
   const all = plain(await context.uosRead());
   assert.deepEqual(all.history[0], { url: 'https://old.example/', title: '', lastVisitTime: 1 });
+});
+
+test('Chrome and Edge get their sign-ins from the extension that the person adds', () => {
+  const all = [
+    ...sampleBrowsers,
+    { id: 'chrome', name: 'Google Chrome', installed: false, speaks: false },
+  ];
+  assert.deepEqual(byHand(all), [['edge', 'Microsoft Edge']]);
+  assert.deepEqual(
+    savers(all).map(([id]) => id),
+    ['brave', 'edge'],
+  );
+  assert.ok(targets(all).every(([id]) => !byHand(all).some(([own]) => own === id)));
+  const now = {
+    browserName: 'Microsoft Edge',
+    page: 'edge://extensions',
+    folder: 'Sign-Ins to Add',
+  };
+  const steps = handSteps({ ...now, way: 'add' });
+  assert.ok(steps[0].includes('edge://extensions') && steps[2].includes('Sign-Ins to Add'));
+  assert.notEqual(steps[3], handSteps({ ...now, way: 'save' })[3]);
+  // The page cannot see what the browser took, so it only repeats what the person said.
+  assert.deepEqual(resultOf({ isConfirmed: true }).length, 1);
+  assert.match(resultOf({ isConfirmed: true })[0], /^You confirmed/);
 });

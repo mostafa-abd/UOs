@@ -127,7 +127,7 @@
 .password-dialog > input.plain {
   text-transform: none;
 }
-.password-dialog > label {
+:is(.password-dialog, .things-direct) > label {
   text-align: start;
 }
 

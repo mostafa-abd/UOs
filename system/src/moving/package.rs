@@ -106,6 +106,8 @@ pub struct Package {
     pub programs: Vec<Program>,
     /// What Windows could not copy, and what belongs to no program here.
     pub lost: Vec<String>,
+    /// What does not come along, and why. It is only named.
+    pub known: Vec<(String, &'static str)>,
     /// Programs whose data the person does not want, so nothing of them is missing.
     pub without: Vec<String>,
     /// Only a list from the installer, without a folder of files.
@@ -209,6 +211,15 @@ fn read_small(path: &Path, largest: u64) -> Answer<String> {
     Ok(all)
 }
 
+/// The number of a partition as Windows shows it. The disk itself has a longer one with the same end.
+fn serial_of(list: &Value) -> String {
+    let serial = text(&list["from"]["serial"]).to_ascii_uppercase().replace('-', "");
+    if !serial.bytes().all(|letter| letter.is_ascii_hexdigit()) {
+        return String::new();
+    }
+    if serial.len() == 16 { serial[8..].to_owned() } else { serial }
+}
+
 /// Where the installer writes down what the person chose there. It has the form of the list in a
 /// package, and also names what is on the partition of Windows and in no package.
 const CHOICES: &str = "/var/lib/universal-os/windows/move.json";
@@ -221,8 +232,7 @@ fn json_of(list: &str) -> Answer<Value> {
 /// The answers from the installer count instead of those in the package. What only the installer knows
 /// is still on the partition of Windows.
 fn with_choices(mut all: Value, choices: &Value) -> Value {
-    let number = |list: &Value| text(&list["from"]["serial"]).to_ascii_uppercase().replace('-', "");
-    if choices["version"] != 1 || (number(&all) != number(choices) && !number(&all).is_empty()) {
+    if choices["version"] != 1 || (serial_of(&all) != serial_of(choices) && !serial_of(&all).is_empty()) {
         return all;
     }
     let is_same = |one: &Value, other: &Value, key: &str| one[key].as_str().zip(other[key].as_str()).is_some_and(|(one, other)| one.to_lowercase() == other.to_lowercase());
@@ -261,7 +271,17 @@ fn with_choices(mut all: Value, choices: &Value) -> Value {
     all
 }
 
+/// The installer writes beside it whether Windows is still there. After it was erased, or while that
+/// goes on, nothing can come from it any more.
+fn is_waiting(path: &Path) -> bool {
+    let Ok(note) = read_small(&path.with_file_name("windows.json"), LARGEST_LIST) else { return true };
+    json_of(&note).is_ok_and(|note| note["state"] == "waiting")
+}
+
 fn choices_at(path: &Path) -> Option<Value> {
+    if !is_waiting(path) {
+        return None;
+    }
     let file = open_plain(path).ok()?;
     let owner = std::os::unix::fs::MetadataExt::uid(&file.metadata().ok()?);
     if owner != 0 && owner != unsafe { libc::getuid() } {
@@ -276,6 +296,17 @@ fn only_choices(choices: Value) -> Answer<Package> {
     let mut package = parse(Path::new(CHOICES).parent().unwrap_or(Path::new("/")), with_choices(nothing, &choices))?;
     package.is_alone = true;
     Ok(package)
+}
+
+/// What is known not to come along, in words for the person. The package only has short notes.
+fn why_not(from: &str, why: &str) -> Option<&'static str> {
+    match why {
+        "was left out by your choice" => Some("You chose to leave it out"),
+        "can be downloaded again" => Some("It can be downloaded again"),
+        "is locked by Windows for this computer" if from.contains("\\User Data\\") => Some("Windows locked it for one computer. The sign-ins of a browser are transferred with its extension instead"),
+        "is locked by Windows for this computer" => Some("Windows locked it for one computer. Please sign in once in this program"),
+        _ => None,
+    }
 }
 
 fn parse(root: &Path, all: Value) -> Answer<Package> {
@@ -296,9 +327,14 @@ fn parse(root: &Path, all: Value) -> Answer<Package> {
     }
     // What opens an account was never copied, and some files could not be read in Windows. They go from
     // the old drive to their place, if that is there.
-    let mut lost = Vec::new();
+    let (mut lost, mut known) = (Vec::new(), Vec::new());
     for value in all["left"].as_array().into_iter().flatten() {
         let Some((from, parts)) = value["from"].as_str().and_then(|from| Some((from, windows_parts(from)?.1))) else { continue };
+        // The person knows about these, so nobody fetches them or waits for them.
+        if let Some(why) = why_not(from, &text(&value["why"])) {
+            known.push((from.to_owned(), why));
+            continue;
+        }
         let part = |to: PathBuf| Part { kind: "data".into(), from: from.to_owned(), to: Some(to), inside: None };
         if let Some(to) = value["to"].as_str() {
             let to = at_home(to).ok_or(NOT_SAFE)?;
@@ -323,17 +359,17 @@ fn parse(root: &Path, all: Value) -> Answer<Package> {
             None => lost.push(from.to_owned()),
         }
     }
-    let serial = text(&all["from"]["serial"]).to_ascii_uppercase().replace('-', "");
     Ok(Package {
         root: root.to_owned(),
         made: text(&all["made"]),
         trial: all["trial"] == true,
         drive: text(&all["from"]["drive"]).chars().next().filter(char::is_ascii_alphabetic).unwrap_or('C').to_ascii_uppercase(),
-        serial: Some(serial).filter(|serial| serial.bytes().all(|letter| letter.is_ascii_hexdigit())).unwrap_or_default(),
+        serial: serial_of(&all),
         user: all["from"]["user"].as_str().unwrap_or_default().to_owned(),
         files: all["files"].as_array().into_iter().flatten().map(read_kept).collect::<Answer<_>>()?,
         programs,
         lost,
+        known,
         without,
         is_alone: false,
     })
@@ -395,6 +431,7 @@ pub fn sum_of(mut file: impl Read, mut on_bytes: impl FnMut(u64)) -> std::io::Re
 }
 
 impl Package {
+    #[cfg(test)]
     pub fn open(root: &Path) -> Answer<Self> {
         Self::open_with(root, None)
     }
@@ -481,6 +518,7 @@ impl Package {
             "place": self.root, "made": self.made, "trial": self.trial, "mark": self.mark(),
             "from": { "drive": self.drive.to_string(), "serial": self.serial },
             "locked": super::locked::is_there(self), "programs": programs.collect::<Vec<_>>(), "files": files.collect::<Vec<_>>(),
+            "known": self.known.iter().map(|(from, why)| json!({ "from": from, "why": why })).collect::<Vec<_>>(),
         })
     }
 }
@@ -547,7 +585,8 @@ pub fn find() -> Answer<Option<Package>> {
 
 /// Whether the installer has written down that Windows is still there.
 pub fn has_choices() -> bool {
-    Path::new(CHOICES).exists()
+    // Only for the person who owns that list.
+    choices_at(Path::new(CHOICES)).is_some()
 }
 
 #[cfg(test)]
@@ -634,6 +673,7 @@ pub mod tests {
     fn what_windows_could_not_copy_is_known() {
         let mut all = list();
         all["left"] = json!([
+            { "from": "C:\\Users\\Sam\\old", "why": "was left out by your choice" }, { "from": "C:\\Users\\Sam\\Notes\\state", "why": "is locked by Windows for this computer" },
             { "from": "c:\\X\\in\\open.db", "why": "could not be read" }, { "from": "C:\\Users\\Sam\\Downloads\\big", "why": "could not be read" },
             { "from": "C:\\x\\to", "why": "a link to another place" }, { "from": "HKCU\\Software\\X", "why": "could not be read" }
         ]);
@@ -642,13 +682,18 @@ pub mod tests {
         assert_eq!(package.programs[0].parts.len(), 2);
         assert_eq!((&package.programs[0].parts[1].to, &package.programs[0].parts[1].inside), (&Some(".config/vlc/in/open.db".into()), &None));
         assert_eq!(package.lost, ["C:\\Users\\Sam\\Downloads\\big"]);
+        let known: Vec<_> = package.known.iter().map(|(from, _)| from.as_str()).collect();
+        assert_eq!(known, ["C:\\Users\\Sam\\old", "C:\\Users\\Sam\\Notes\\state"]);
+        assert_eq!(package.view()["known"][1]["why"], "Windows locked it for one computer. Please sign in once in this program");
+        assert!(why_not("C:\\Users\\Sam\\Edge\\User Data\\Default\\Cookies", "is locked by Windows for this computer").unwrap().contains("extension"));
+        assert_eq!(why_not("C:\\x", "could not be read"), None);
     }
 
     #[test]
     fn the_answers_from_the_installer_count() {
         let made = Made::new("choices", &list(), &[("data/vlc/1/vlcrc", "a=1")]);
         let choices = json!({
-            "version": 1, "from": { "drive": "C", "serial": "AABBCCDD", "user": "C:\\Users\\Sam" },
+            "version": 1, "from": { "drive": "C", "serial": "01D7AAAAAABBCCDD", "user": "C:\\Users\\Sam" },
             "files": [{ "from": "c:\\users\\sam\\downloads", "keep": false, "to": null }, { "from": "C:\\Film", "keep": true, "to": "~/From Windows/C/Film", "place": "package", "in": "files/C/Film" }],
             "programs": [
                 { "id": "vlc", "keep": true, "data": true, "parts": [{ "kind": "data", "from": "C:\\x" }, { "kind": "data", "from": "C:\\more", "to": "~/more", "in": "data/vlc/9" }] },
@@ -682,6 +727,11 @@ pub mod tests {
         fs::write(&file, bad.to_string()).unwrap();
         symlink(&file, made.0.join("link.json")).unwrap();
         assert!(choices_at(&file).is_some() && choices_at(&made.0.join("link.json")).is_none() && choices_at(&made.0.join("none")).is_none());
+        // Windows was erased: its list says nothing any more.
+        for (state, counts) in [("waiting", true), ("erasing", false), ("done", false)] {
+            fs::write(made.0.join("windows.json"), json!({ "version": 1, "state": state }).to_string()).unwrap();
+            assert_eq!(choices_at(&file).is_some(), counts, "{state}");
+        }
     }
 
     #[test]

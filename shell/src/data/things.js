@@ -42,12 +42,16 @@ export function foldersOf({ package: found, state }) {
 /** What is still on the old drive and stops the last step: nobody decided, or it cannot be read. */
 export const leftOf = ({ state }) => state?.kept?.left ?? [];
 
+/** Whether the window for the last yes makes sense: Windows is still there, and nothing is missing. */
+export const mayRemoveWindows = ({ hasWindows, state }) =>
+  Boolean(hasWindows && state?.kept?.complete && !state.busy);
+
 /** Whether the password from Windows would bring something that is not here yet. */
 export const wantsPassword = ({ package: found, state, unlocked }) =>
   Boolean(found?.locked && !unlocked && (!state?.locked || state.locked.left?.length));
 
 /** Programs that are used in the terminal or only through another one have no window to open. */
-const tools = ['git', 'github-cli', 'nodejs', 'python', 'ffmpeg'];
+const tools = ['git', 'github-cli', 'nodejs', 'claude-code', 'docker', 'python', 'ffmpeg'];
 export const opens = (id) => !tools.includes(id);
 
 /** Browsers whose sign-ins, passwords and data of sites are opened together. */
@@ -79,6 +83,36 @@ export const hasWork = (things, folders) =>
 export const targets = (browsers) =>
   browsers.filter(({ installed, speaks }) => installed && speaks).map(({ id, name }) => [id, name]);
 
+/** Browsers that take sign-ins only from an extension, which the person adds. */
+export const byHand = (browsers) =>
+  browsers
+    .filter(({ id, installed, speaks }) => installed && !speaks && id !== 'firefox')
+    .map(({ id, name }) => [id, name]);
+
+/** Browsers that can save their sign-ins with the extension. */
+export const savers = (browsers) =>
+  browsers
+    .filter(({ id, installed }) => installed && ['brave', 'chrome', 'edge'].includes(id))
+    .map(({ id, name }) => [id, name]);
+
+/** What the person does in the browser, step by step. */
+export function handSteps({ way, browserName, page, folder }) {
+  const steps = [
+    `In ${browserName}, open the address ${page}.`,
+    'Turn on “Developer mode”.',
+    `Select “Load unpacked” and choose the folder “${folder}” in your home folder.`,
+  ];
+  return way === 'add'
+    ? [
+        ...steps,
+        'A new page opens. Please enter the password there, and wait until it says that everything is in place.',
+      ]
+    : [
+        ...steps,
+        'Open the extension “Move to Universal OS” in the toolbar, choose a password and save the file.',
+      ];
+}
+
 /** The browsers that bookmarks and history can be read from directly. */
 export const sources = (browsers) =>
   browsers
@@ -86,8 +120,14 @@ export const sources = (browsers) =>
     .map(({ id, name }) => [id, name]);
 
 /** Sentences about what came out of a file with sign-ins, or out of another browser. */
-export function resultOf({ bookmarks, history, sites, ended, passwords, siteData }) {
+export function resultOf(result) {
+  const { bookmarks, history, sites, ended, passwords, siteData, isConfirmed } = result;
   const lines = [];
+  // Only the page in that browser knows what was added.
+  if (isConfirmed)
+    lines.push(
+      'You confirmed that your sign-ins were added. Please open your sites and check them.',
+    );
   if (bookmarks)
     lines.push(
       `Bookmarks added: ${bookmarks.added}${bookmarks.there ? `. Already present: ${bookmarks.there}` : ''}${bookmarks.refused ? `. Not accepted by the browser: ${bookmarks.refused}` : ''}.`,
@@ -138,6 +178,12 @@ export const sampleThings = {
     locked: true,
     trial: true,
     from: { drive: 'C', serial: '00000000' },
+    known: [
+      {
+        from: 'C:\\Users\\Sam\\AppData\\Local\\Notes\\Local State',
+        why: 'Windows locked it for one computer. Please sign in once in this program',
+      },
+    ],
     programs: [
       { id: 'edge', name: 'Microsoft Edge', data: true, signin: true, bytes: 48_000_000 },
       { id: 'vlc', name: 'VLC', data: true, signin: false, bytes: 90_000 },

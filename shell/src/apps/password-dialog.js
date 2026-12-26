@@ -66,6 +66,6 @@ export async function send(form, busy, work) {
   go.disabled = false;
   go.textContent = label;
   refuse(form, problem);
-  $('input', form).select();
+  $('input', form)?.select();
   return false;
 }

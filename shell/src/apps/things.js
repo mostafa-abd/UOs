@@ -6,18 +6,23 @@
 import { symbol } from '../art/icons.js';
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { prefs } from '../core/prefs.js';
 import { call, onSystem, system } from '../core/system.js';
 import { formatBytes } from '../data/home-files.js';
 import {
+  byHand,
   foldersOf,
+  handSteps,
   hasSignIns,
   hasWork,
   leftOf,
+  mayRemoveWindows,
   opens,
   passwordWay,
   resultOf,
   sampleBrowsers,
   sampleThings,
+  savers,
   sitesOf,
   sources,
   summary,
@@ -149,6 +154,15 @@ function leftPart(left) {
   return `${heading('Items still on the Windows drive')}${group(...rows)}<p class="setting-note">Windows is not erased while this list contains any items. To keep a file, please copy it to your home folder.</p>`;
 }
 
+/** What does not come along, and nobody has to decide about it any more. */
+function knownPart(known) {
+  if (!known?.length) return '';
+  const rows = known
+    .slice(0, 200)
+    .map(({ from, why }) => row(`<bdi>${esc(from)}</bdi>`, '', esc(why)));
+  return `${heading('Not transferred')}${group(...rows)}`;
+}
+
 function programsPart() {
   const { look: all, live } = state;
   if (!all) return group(LOOKING);
@@ -190,6 +204,16 @@ function programsPart() {
     things.length ? heading('Programs') + group(...things.map(programRow)) : '',
     folders.length ? heading('Files') + group(...folders.map(folderRow)) : '',
     leftPart(left),
+    knownPart(all.package.known),
+    mayRemoveWindows(all)
+      ? group(
+          row(
+            'Remove Windows',
+            button('window:open', 'old-windows', 'Continue…'),
+            'Everything that you chose to keep is in place. Please check your programs and files first. Nothing is erased before you confirm it there',
+          ),
+        )
+      : '',
   ].join('');
 }
 
@@ -238,15 +262,38 @@ const resultPart = () =>
         )}</div>${state.result.file ? group(row('The file with your sign-ins', button('things:forget', state.result.file, 'Delete…'), 'This file is no longer needed after you have checked your sites')) : ''}`
     : '';
 
+/* ---------- The extension that the person adds ---------- */
+
+function handPart() {
+  const now = state.look?.hand;
+  if (!now) return '';
+  const { way, browserName, name, at, count, page } = now;
+  const isAdding = way === 'add';
+  const title = isAdding
+    ? `Add your sign-ins to ${browserName}`
+    : `Save the sign-ins of ${browserName}`;
+  const steps = handSteps(now).map((step) => `<li>${esc(step)}</li>`);
+  const profile =
+    count > 1
+      ? `<p>Profile ${at + 1} of ${count}${name ? `: <bdi>${esc(name)}</bdi>` : ''}. Every profile gets its own sign-ins.</p>`
+      : '';
+  return `${heading(esc(title))}<div class="group things-hand" data-key="hand">${profile}<ol>${steps.join('')}</ol><p>${
+    isAdding
+      ? 'The folder contains the file with your sign-ins, which only your password opens. The folder is deleted when you are finished.'
+      : 'The file is saved in your Downloads folder. The folder with the extension is deleted when you are finished.'
+  }</p><span class="setting-buttons"><button class="text-button primary" ${on('things:handed')}>It Is Done</button>${button('things:copy-page', page, 'Copy Address')}${button('things:hand-end', '', 'Cancel')}</span></div>`;
+}
+
 /* ---------- Between browsers ---------- */
 
 function betweenPart() {
   const { browsers, between, look: all } = state;
   const [from, to] = [sources(browsers), targets(browsers)];
-  const locked = browsers.filter(({ installed, speaks }) => installed && !speaks);
   const own = from.some(([id]) => id === between.from) ? between.from : from[0]?.[0];
   const possible = to.filter(([id]) => id !== own);
-  const names = locked.map(({ name }) => name).join(', ');
+  const names = byHand(browsers)
+    .map(([, name]) => name)
+    .join(', ');
   const move = possible.length
     ? group(
         menuRow('data-things="from"', 'From', from, own),
@@ -262,13 +309,18 @@ function betweenPart() {
     heading('From one browser to another'),
     move,
     names
-      ? `<p class="setting-note">These browsers do not allow other programs to add anything: ${esc(names)}. Please use the import function in their own settings.</p>`
+      ? `<p class="setting-note">These browsers accept data only from an extension that you add yourself: ${esc(names)}. Please use “Sign-ins” below. This also transfers bookmarks and history.</p>`
+      : '',
+    browsers.some(({ id, installed }) => id === 'firefox' && installed)
+      ? '<p class="setting-note">Firefox accepts bookmarks and passwords only through the import function in its own settings.</p>'
       : '',
     group(
       row(
         'Sign-ins',
-        button('things:file', '', 'Open File…'),
-        'In the browser that you are signed in with, open the extension “Move to Universal OS”, choose a password and save the file. Then open the file here',
+        savers(browsers).length
+          ? button('things:save', '', 'Save…') + button('things:file', '', 'Open File…')
+          : button('things:file', '', 'Open File…'),
+        'First save the sign-ins of one browser in a file that only your password opens. Then open this file and choose the other browser',
       ),
       row(
         'Passwords',
@@ -290,16 +342,17 @@ function render() {
     className: 'settings things',
     heading: `<div class="title"><b>Bring Your Things</b>${system ? '' : '<small>Sample data</small>'}</div>`,
     page: APP,
-    body: `${problem(state.problem || state.look?.problem)}${programsPart()}${resultPart()}${sitesPart()}${extensionsPart()}${betweenPart()}`,
+    body: `${problem(state.problem || state.look?.problem)}${handPart()}${programsPart()}${resultPart()}${sitesPart()}${extensionsPart()}${betweenPart()}`,
   };
 }
 
 /* ---------- Questions ---------- */
 
 function askSignIns(from, name) {
-  const options = targets(state.browsers);
+  const options = [...targets(state.browsers), ...byHand(state.browsers)];
   if (!options.length) {
-    state.problem = 'No installed browser accepts sign-ins. Please install Brave or Chromium';
+    state.problem =
+      'No installed browser accepts sign-ins. Please install a browser from the Store';
     draw();
     return;
   }
@@ -307,17 +360,36 @@ function askSignIns(from, name) {
     `<label><input type="checkbox" id="things-${id}" ${isOn ? 'checked' : ''}> ${text}</label>`;
   openForm('things-signins', {
     title: 'Open the sign-ins',
-    text: 'Please enter the password that you chose for this file. The browser must be closed.',
+    text: 'Please choose the browser that receives them. It must be closed.',
     data: `data-from="${esc(from)}"`,
-    fields: `${secret('things-password', 'File password')}${choice('things-target', 'Destination browser', options, options.some(([id]) => id === name) ? name : '')}${box('do-signins', 'Sign-ins')}${box('do-bookmarks', 'Bookmarks')}${box('do-history', 'History')}${from.endsWith('.uosmove') ? '' : box('do-passwords', 'Passwords')}${box('do-stay', 'Stay signed in after Brave is closed', state.look?.stays === true)}`,
+    fields: `${choice('things-target', 'Destination browser', options, options.some(([id]) => id === name) ? name : '')}<fieldset class="things-direct" aria-label="What to transfer">${secret('things-password', 'File password')}${box('do-signins', 'Sign-ins')}${box('do-bookmarks', 'Bookmarks')}${box('do-history', 'History')}${from.endsWith('.uosmove') ? '' : box('do-passwords', 'Passwords')}${box('do-stay', 'Stay signed in after Brave is closed', state.look?.stays === true)}</fieldset><p id="things-by-hand" hidden>This browser accepts sign-ins only from an extension that you add yourself. The window then shows each step.</p>`,
     go: 'Transfer',
   });
+  showWay();
 }
+
+const isByHand = (id) => byHand(state.browsers).some(([own]) => own === id);
+
+/** Chrome and Edge ask for the password on their own page, so the dialog does not. */
+function showWay() {
+  const byItself = !isByHand($('#things-target').value);
+  $('.things-direct').hidden = !byItself;
+  $('#things-by-hand').hidden = byItself;
+  $('#things-password').required = byItself;
+}
+
+/** The language of the page in the browser is the one of this system. */
+const language = () => (prefs.language === 'ar' ? 'ar' : 'en');
 
 async function takeSignIns(form) {
   const from = form.dataset.from;
   const password = $('#things-password').value;
   const target = $('#things-target').value;
+  if (isByHand(target)) {
+    const answer = withProof(() => call('move.hand', from, target, language()));
+    await send(form, 'Preparing…', () => answer);
+    return look();
+  }
   const isOn = (id) => $(`#things-do-${id}`).checked;
   const wanted = {
     signins: isOn('signins'),
@@ -375,6 +447,34 @@ async function between(form) {
   look();
 }
 
+function askSave() {
+  openForm('things-save', {
+    title: 'Save the sign-ins of a browser',
+    text: 'Please choose the browser that you are signed in with. The window then shows each step.',
+    fields: choice('things-saver', 'Browser', savers(state.browsers)),
+    go: 'Continue',
+  });
+}
+
+/** After the last step: the next profile, or the file that was saved. */
+async function handed() {
+  const { way, from } = state.look.hand;
+  const next = await call('move.handed', language()).catch(({ message }) => {
+    state.problem = message;
+    return false;
+  });
+  if (next === null && way === 'add')
+    // The file is still there, and the person can delete it now.
+    state.result = { file: from, isConfirmed: true };
+  await look();
+  if (next === null && way === 'save') openSignIns();
+}
+
+async function openSignIns() {
+  const path = await chooseFile('Downloads', 'Open the sign-ins', FILE);
+  if (path) askSignIns(path, '');
+}
+
 function askBetween() {
   const [from, to] = ['from', 'to'].map((name) => $(`[data-things="${name}"]`)?.value);
   const nameOf = (id) => state.browsers.find((one) => one.id === id)?.name;
@@ -415,6 +515,12 @@ async function deletePasswords() {
 const submits = {
   'things-signins': takeSignIns,
   'things-between': between,
+  'things-save': async (form) => {
+    const browser = $('#things-saver').value;
+    const answer = withProof(() => call('move.saver', browser));
+    await send(form, 'Preparing…', () => answer);
+    look();
+  },
   'things-give': (form) => send(form, 'One moment…', () => give(form.dataset.value)),
   'things-unlock': (form) =>
     send(form, 'Opening…', async () => {
@@ -465,10 +571,11 @@ export const things = {
       'things:good': (id) => act('move.say', id, true),
       'things:bad': (id) => act('move.say', id, false),
       'things:signins': (id) => askSignIns(id, id),
-      'things:file': async () => {
-        const path = await chooseFile('Downloads', 'Open the sign-ins', FILE);
-        if (path) askSignIns(path, '');
-      },
+      'things:file': openSignIns,
+      'things:save': askSave,
+      'things:handed': handed,
+      'things:hand-end': () => act('move.handEnd'),
+      'things:copy-page': (page) => call('clipboard.put', page),
       'things:site': () => {
         const [profile, site] = $('#things-site').value.split('|');
         act('move.site', site, state.result.target, profile);
@@ -499,6 +606,7 @@ export const things = {
     });
     document.addEventListener('submit', ({ target }) => submits[target.dataset.form]?.(target));
     document.addEventListener('change', ({ target }) => {
+      if (target.id === 'things-target') showWay();
       const name = target.dataset.things;
       if (!name) return;
       state.between[name] = target.value;

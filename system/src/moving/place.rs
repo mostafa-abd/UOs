@@ -13,7 +13,7 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 pub const STOPPED: &str = "Stopped";
-const FULL: &str = "There is not enough free space";
+pub const FULL: &str = "There is not enough free space";
 /// This much stays free, or the system itself could not work any more.
 pub const RESERVE: u64 = 2_000_000_000;
 

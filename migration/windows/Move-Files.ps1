@@ -37,9 +37,10 @@ function Get-Entry([string] $Path) {
 
 function Join-To([string] $To, [string] $Name) { if ($To) { "$To/$Name" } else { '' } }
 
-# Where a file outside the personal folders goes: C:\Old\a -> ~/From Windows/C/Old/a
+# Where a file outside the personal folders goes: C:\Old\a -> ~/From Windows/Drive C/Old/a.
+# The installer uses the same names.
 function Get-OtherPlace([string] $Path) {
-    return "$FromWindows/$($Path.Substring(0, 1).ToUpper())/$($Path.Substring(3).Replace('\', '/'))".TrimEnd('/')
+    return "$FromWindows/Drive $($Path.Substring(0, 1).ToUpper())/$($Path.Substring(3).Replace('\', '/'))".TrimEnd('/')
 }
 
 # Everything on the drives that is not Windows. $Owned: folder of a program -> its name.

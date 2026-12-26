@@ -42,9 +42,9 @@ $documents.Children = @(
 )
 $rows = @(
     (New-Made "$me\Desktop" 'files' '~/Desktop' 820MB), $documents, (New-Made "$me\Downloads" 'files' '~/Downloads' 12.6GB),
-    (New-Made "$me\Pictures" 'files' '~/Pictures' 41.2GB), (New-Made 'C:\Family trip.mp4' 'files' '~/From Windows/C/Family trip.mp4' 2.3GB $null $false),
-    (New-Made 'C:\Old laptop' 'files' '~/From Windows/C/Old laptop' -1), (New-Made 'E:\Series' 'files' '~/From Windows/E/Series' 88GB),
-    (New-Made "$me\AppData" 'settings' '~/From Windows/C/Users/Sam/AppData' 9GB)
+    (New-Made "$me\Pictures" 'files' '~/Pictures' 41.2GB), (New-Made 'C:\Family trip.mp4' 'files' '~/From Windows/Drive C/Family trip.mp4' 2.3GB $null $false),
+    (New-Made 'C:\Old laptop' 'files' '~/From Windows/Drive C/Old laptop' -1), (New-Made 'E:\Series' 'files' '~/From Windows/Drive E/Series' 88GB),
+    (New-Made "$me\AppData" 'settings' '~/From Windows/Drive C/Users/Sam/AppData' 9GB)
 )
 Set-Decision $rows[0] $true; Set-Decision $documents $true; Set-Decision $documents.Children[1] $false
 Set-Decision $rows[2] $false; Set-Decision $rows[3] $true

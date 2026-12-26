@@ -114,6 +114,10 @@ test('a real move: files stay in place, programs and sign-ins come along', optio
   assert.deepEqual([documents.keep, documents.decided, documents.to], [true, true, '~/Documents']);
   assert.equal(files['c/Users/Name/Downloads'].keep, false);
   assert.equal(files['c/Old stuff/a.txt'].keep, false);
+  // The same places as those of the installer.
+  const inDrive = `~/From Windows/Drive ${root[0].toUpperCase()}/`;
+  const old = files['c/Old stuff/b.txt'];
+  assert.equal(old.to, inDrive + old.from.slice(3).replaceAll('\\', '/'));
   // Nobody decided about these, so they are kept and named.
   for (const name of ['c/Users/Name/Work', 'c/Games/notes.txt', 'c/Program Files/Lost', 'e/Series'])
     assert.deepEqual([files[name].keep, files[name].decided], [true, false], name);

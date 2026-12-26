@@ -6,7 +6,7 @@ import { registerActions } from '../core/actions.js';
 import { $$, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { symbol } from '../art/icons.js';
-import { diskOf, folders, onFileMove, tags } from '../data/folders.js';
+import { diskOf, folders, onFileMove } from '../data/folders.js';
 import {
   carryEntries,
   entryFor,
@@ -15,10 +15,12 @@ import {
   placeOfEntry,
   putEntries,
 } from '../data/sidebar-places.js';
+import { allTags, colorOf, isGivenName } from '../data/tags.js';
 import { addContextMenu } from '../shell/context-menu.js';
 import { item as menuItem, line } from '../shell/menu.js';
 import { diskMenu, diskRows } from './file-disks.js';
 import { openRows } from './file-rows.js';
+import { tagActions } from './file-tags.js';
 import { markOf } from './previews.js';
 import { sidebarNav } from './ui.js';
 
@@ -40,8 +42,8 @@ export function toggleHidden(id) {
 
 /* ---------- Drawing ---------- */
 
-function row({ action = 'files:go', value, name, icon, selected, side, count, entry }) {
-  const main = `<button ${on(action, value)} ${entry ? `data-favourite="${esc(entry)}"` : ''} ${selected ? 'aria-current="page"' : ''}>${icon}<span>${esc(name)}</span>${count == null ? '' : `<small>${count}</small>`}</button>`;
+function row({ action = 'files:go', value, name, icon, selected, side, count, entry, own }) {
+  const main = `<button ${on(action, value)} ${entry ? `data-favourite="${esc(entry)}"` : ''} ${selected ? 'aria-current="page"' : ''}>${icon}<span ${own ? 'dir="auto" translate="no"' : ''}>${esc(name)}</span>${count == null ? '' : `<small>${count}</small>`}</button>`;
   return side
     ? `<div class="nav-row">${main}<button class="nav-side" ${on(side.action, side.value)} aria-label="${esc(side.label)}" title="${esc(side.label)}">${symbol(side.icon, 2)}</button></div>`
     : main;
@@ -62,9 +64,10 @@ const plainRow = (place, current, more = {}) => ({
   ...more,
 });
 
-const tagRow = (id, current) =>
-  plainRow(`tag-${id}`, current, {
-    icon: `<i class="tag-ring" style="--color:${tags[id][1]}"></i>`,
+const tagRow = (tag, current) =>
+  plainRow(`tag-${tag.id}`, current, {
+    icon: `<i class="tag-ring ${colorOf(tag) ? '' : 'no-color'}" style="--color:${colorOf(tag) || 'transparent'}"></i>`,
+    own: !isGivenName(tag),
   });
 
 export function drawSidebar(current) {
@@ -76,7 +79,7 @@ export function drawSidebar(current) {
   const searches = prefs.savedSearches
     .filter(({ id }) => folders[`saved-${id}`])
     .map(({ id }) => plainRow(`saved-${id}`, current));
-  const shownTags = Object.keys(tags).filter((id) => fixed(`tag-${id}`));
+  const shownTags = allTags().filter(({ id }) => fixed(`tag-${id}`));
   return sidebarNav(
     group('favorites', 'Favorites', [
       ...(fixed('start') ? [plainRow('start', current)] : []),
@@ -95,7 +98,7 @@ export function drawSidebar(current) {
         : group(
             'tags',
             'Tags',
-            shownTags.map((id) => tagRow(id, current)),
+            shownTags.map((tag) => tagRow(tag, current)),
           )),
   );
 }
@@ -128,7 +131,8 @@ function rowMenu(place, entry) {
             }) + menuItem('Hide', 'files:hide-row', place)
           : entry
             ? menuItem('Remove from Sidebar', 'files:unfavourite', entry)
-            : menuItem('Hide', 'files:hide-row', place)) +
+            : (place.startsWith('tag-') ? tagActions(place.slice(4)) : '') +
+              menuItem('Hide', 'files:hide-row', place)) +
     line +
     change
   );

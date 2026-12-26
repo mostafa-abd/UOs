@@ -19,7 +19,7 @@ import {
   refOf,
   renameItem,
   reverse,
-  setTag,
+  giveTag,
   trashItem,
 } from '../shell/src/data/folders.js';
 
@@ -98,12 +98,12 @@ test('many items are one step, and a folder comes back with what is in it', asyn
 
 test('a tag comes back as it was', async () => {
   const ref = refOf('documents', folders.documents.items[0]);
-  await act('Tag', (batch) => setTag(ref, 'red', batch));
-  await act('Tag', (batch) => setTag(ref, 'blue', batch));
+  await act('Tags', (batch) => giveTag(ref, 'red', true, batch));
+  await act('Tags', (batch) => giveTag(ref, 'blue', true, batch));
   await undo();
-  assert.equal(findItem(ref).tag, 'red');
+  assert.deepEqual(findItem(ref).tags, ['red']);
   await undo();
-  assert.equal(findItem(ref).tag, null);
+  assert.deepEqual(findItem(ref).tags ?? [], []);
 });
 
 test('what is gone is said, and a new change ends the way forward', async () => {

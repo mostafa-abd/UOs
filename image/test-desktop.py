@@ -292,6 +292,64 @@ def files(machine):
     machine.close_all()
 
 
+def tags(machine):
+    # "Old.txt" has the label of an older version, and "Other.txt" a tag of another desktop.
+    machine.user('mkdir -p Tagged; cd Tagged; touch Old.txt Other.txt New.txt; python3 -c \'import os; os.setxattr("Old.txt", "user.universal-os.tag", b"red"); os.setxattr("Other.txt", "user.xdg.tags", b"Holiday")\'')
+    found = machine.page('''
+      const tagsIn = async (folder) => Object.fromEntries((await call('files.list', folder, false)).map(({ name, tags }) => [name, tags]));
+      const before = await tagsIn('Tagged');
+      const work = (await call('tags.save', '', 'Work', 'gray')).find(({ name }) => name === 'Work').id;
+      const told = await call('files.tags', 'Tagged/New.txt', ['blue', work]);
+      await call('tags.save', work, 'Office', 'green');
+      const renamed = await tagsIn('Tagged');
+      await call('files.rename', 'Tagged/New.txt', 'Newer.txt');
+      return { before, work, told, renamed, moved: await tagsIn('Tagged') };
+    ''')
+    work = found['work']
+    check('the label of an older version is a tag', found['before']['Old.txt'] == ['red'], found)
+    check('a tag of another desktop is there', found['before']['Other.txt'] == ['=Holiday'], found)
+    check('a file keeps two tags when one of them and the file get a new name', found['renamed']['New.txt'] == found['moved']['Newer.txt'] == ['blue', work], found)
+
+    def names():
+        return machine.user('python3 -c \'import os; print(os.getxattr("Tagged/Newer.txt", "user.xdg.tags").decode())\'').strip()
+
+    def becomes(wanted):
+        for _ in range(30):
+            if names() == wanted:
+                return True
+            time.sleep(1)
+        return False
+
+    check('the new name of a tag is written at the file', becomes('Blue,Office'), names())
+    machine.page("act('window:open', 'files'); await wait(800); act('files:go', 'tag-blue'); await wait(2500)")
+    machine.shot('tags')
+    check('a tag shows its files', machine.page("return one('.window[data-window^=\"files\"]').innerText.includes('Newer.txt')"))
+    machine.page(f"await call('tags.remove', '{work}')")
+    check('a deleted tag is taken off the file', becomes('Blue'), names())
+    machine.close_all()
+
+
+def share(machine):
+    machine.user("mkdir -p Shared; printf 'some words' > 'Shared/Plan 1 & 2.txt'")
+    # The page of the desktop runs in the same browser as the pages of messengers.
+    found = machine.page('''
+      const field = document.createElement('textarea');
+      document.body.append(field);
+      const pasted = new Promise((done) => field.addEventListener('paste', async ({ clipboardData }) => {
+        done(await Promise.all([...clipboardData.files].map(async (file) => [file.name, await file.text()])));
+      }));
+      await call('files.toClipboard', ['Shared/Plan 1 & 2.txt'], true);
+      await wait(800);
+      field.focus();
+      await call('paste');
+      const files = await Promise.race([pasted, wait(5000)]);
+      field.remove();
+      return { files, inFiles: await call('files.fromClipboard') };
+    ''')
+    check('a copied file is pasted into a page as a file', found['files'] == [['Plan 1 & 2.txt', 'some words']], found)
+    check('Files can paste it too', found['inFiles'].get('paths') == ['Shared/Plan 1 & 2.txt'], found)
+
+
 def disk_image(machine):
     folder = f'{machine.folder}/iso'
     os.makedirs(folder, exist_ok=True)
@@ -640,7 +698,7 @@ def arabic(machine):
         machine.page(f"act('window:close', '{name}')")
 
 
-PARTS = [every_page, every_app, files, disk_image, notes, drawing, music, automations, words, emoji, right_click, services, airplane, activity, reach, chats, arabic, locked, reports]
+PARTS = [every_page, every_app, files, tags, share, disk_image, notes, drawing, music, automations, words, emoji, right_click, services, airplane, activity, reach, chats, arabic, locked, reports]
 
 
 def main():

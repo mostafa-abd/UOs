@@ -75,7 +75,9 @@ Each part has a number that goes up with every change. At the start, the higher 
 | Folders with a password: how long they stay open, and work that was interrupted | `~/.config/universal-os/locked-folders.json`, `~/.local/share/universal-os/locked-folders/`      |
 | The password for apps, only as a sealed secret                                  | `~/.config/universal-os/app-lock.json`, and a second copy in `~/.local/share/universal-os/`      |
 | Passwords and keys that apps have saved, closed, and their key, closed too      | `~/.local/share/universal-os/secrets/`                                                           |
-| Tags                                                                            | Extended attributes `user.*` of the files themselves                                             |
+| Tags of files                                                                   | Attributes of the files themselves, `user.xdg.tags` as in other desktops                         |
+| Names and colors of the tags                                                    | `~/.config/universal-os/tags.json`                                                               |
+| Tags of files on disks that cannot hold them                                    | `~/.config/universal-os/disk-tags.json`                                                          |
 | Icons that were changed, web apps, launchers                                    | `~/.local/share/universal-os/icons/`, `~/.local/share/applications/`, `~/.local/share/icons/`    |
 | Icons of files, folders, aliases and disks                                      | `~/.local/share/universal-os/looks/`, `~/.local/share/universal-os/alias-icons.json`             |
 | The browser, with what web apps keep                                            | `~/.config/BraveSoftware/Brave-Browser/`                                                         |
@@ -101,7 +103,9 @@ A program that is added later and keeps something in a hidden folder that a pers
 
 Files in a folder with a password leave nothing outside of it: their small pictures and pages are only in the memory while the folder is open, and Recents and the search forget them when it closes.
 
-Tags stay when a file is moved or copied inside the computer. They are lost on disks with FAT or exFAT and in most mails, because those cannot hold them.
+Tags stay when a file is moved, copied, renamed or put in the Trash. Disks with FAT or exFAT and some servers cannot hold them. For files there, this computer keeps the tags in a list of its own and says so once: they show here each time the disk is plugged in, and other computers do not show them. If a file on such a disk is moved or renamed by another computer, its tags here are lost. Mails do not carry tags.
+
+An older version of the system knows one label for each file and still finds it: the first of the six given tags is written in the old place too. A label that it changes counts when the newer version is back.
 
 ## Copies
 

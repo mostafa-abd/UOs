@@ -113,7 +113,7 @@ export function homeFiles() {
     const known = [...folder.items, ...folder.hidden];
     const before = new Map(known.map((item) => [keyIn(folder, item), item]));
     const all = found.map((entry) => {
-      const { name, kind, bytes, modified, created, tag, look, disk, lock } = entry;
+      const { name, kind, bytes, modified, created, tags = [], look, disk, lock } = entry;
       const key = keyIn(folder, entry);
       const path = entry.path ?? join(folder.path, name);
       const { original, gone, app } = entry;
@@ -121,7 +121,7 @@ export function homeFiles() {
         kind,
         bytes,
         modified,
-        tag,
+        tags,
         look,
         original,
         gone,
@@ -138,7 +138,7 @@ export function homeFiles() {
         kind,
         path,
         mark,
-        tag: tag || null,
+        tags,
         look,
         disk,
       };
@@ -452,11 +452,12 @@ export function homeFiles() {
     /** What could not be deleted is still in the list afterwards. */
     emptyTrash: () => call('files.emptyTrash').finally(() => refresh('trash')),
 
-    /** `what` is a tag, or something else that has a call of its own. */
+    /** `what` are the tags, or something else that has a call of its own. */
     async setMark(place, item, what, value, batch) {
-      await call(`files.${what}`, item.path, value ?? '');
+      const done = await call(`files.${what}`, item.path, value ?? '');
       if (what === 'turn') fileChanged(item.path);
       await after(batch, place);
+      return done;
     },
 
     /** The beginning of a text file, or null until it has arrived. */

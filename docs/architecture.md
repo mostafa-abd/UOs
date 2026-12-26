@@ -114,6 +114,12 @@ A folder is listed once by `files.list`, and the shell sorts, groups and draws i
 
 Small pictures are where all desktops keep them, in `~/.cache/thumbnails`, so the ones of other programs count too. `thumbs.rs` makes at most two at a time, and only for what is on the screen: ffmpeg for photos, films and covers of music, poppler for PDF files, and libheif for photos of iPhones. Documents of LibreOffice bring their own picture. A large picture for Quick Look is made when it is asked for. The programs work in the closed room of the [archives](#archives), because the files come from anybody.
 
+### Tags
+
+`system/src/tags` keeps the names of the tags at the file, in `user.xdg.tags`, and the book `tags.json` knows the name and color of each tag, and which names it had before. A new name is therefore right at once for every file, also on a disk that is not plugged in or in a backup. Afterwards a walk with low priority writes the new names at the files, for other programs, and goes on after a restart. Names that the book does not know come from another desktop: they are shown without a color and stay as they are.
+
+`tags/apart.rs` is the list for disks without extended attributes, by the UUID of the disk and the path. `carry.rs`, `files.rs` and `transfer.rs` tell it when an item gets another place or is deleted. The page has the tags in `data/tags.js`, and all that is shown of them in `apps/file-tags.js`.
+
 ### Searching
 
 There is no index and no program in the background. `system/src/search/` walks the folders when somebody asks, with the lowest priority for the processor and the disk. It looks at all names first and then opens the files that can have words, the newest first. It reads text, web pages, RTF, Word, Excel, PowerPoint, LibreOffice and e-books itself, and PDF files with `pdftotext` in the closed room. Capital letters, accents and the forms of Arabic letters make no difference.
@@ -141,6 +147,12 @@ Messages (`shell/src/apps/messages.js`) has the text messages of a linked phone,
 - **Beside the list.** A window of a real app lies above the page of the shell, and the compositor cannot hold it inside another window. So Messages becomes the list in one third of the screen, and the service gets the rest (`apps/messages-beside.js`). `pairWith` in `shell/real-windows.js` lets both come to the front together, while other apps stay behind them. They are also put away, closed and moved to another desktop together. When Messages is dragged away, or on a small screen, the service is a window like any other.
 - **What is new.** The number comes from the title of the window, such as "(3) WhatsApp", and the last line from the notification that the page sends to the system anyway (`data/chats.js`). It is only kept in memory.
 - **Awake or closed.** A service closes with Messages and needs no memory then, but it also brings no messages. The person can choose services that stay awake. They open in the background after signing in, and the resource saver leaves the browser awake for them.
+
+### Sharing as a message
+
+`apps/share.js` is the one Share menu, and `data/sharing.js` knows what fits where. The services in the menu bar offer the same for text that is marked. A text message opens in the app with the text filled in, and leaves through a linked phone after somebody chose a receiver and pressed Send. It has no pictures, because KDE Connect does not deliver them reliably.
+
+Messengers show only when they are installed here. WhatsApp and Telegram have an address that takes a text and asks who gets it. For all others, and for files, the bridge puts the text or the files on the clipboard, the service opens, and a message says that they are ready to be pasted. Files are there as `text/uri-list`, which a page in Brave receives as real files.
 
 ### Servers
 

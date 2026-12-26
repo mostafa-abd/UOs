@@ -1,9 +1,11 @@
 /**
  * What a search for files says: the words that were typed, and the filters. A query is
  * { text, by, where, in, kind, date, size, tag }, and `specOf` turns it into what the computer
- * looks for. Words such as "kind:pdf", "ext:txt", "tag:red" and "-draft" can be typed too.
+ * looks for. Words such as "kind:pdf", "ext:txt", "tag:red" and "-draft" can be typed too. `tag` is
+ * the id of one.
  */
 import { families } from './file-families.js';
+import { allTags } from './tags.js';
 
 export const emptyQuery = {
   text: '',
@@ -85,11 +87,11 @@ function sizesFrom(word) {
 }
 
 /**
- * Splits what was typed: { words, not, kind, ends, tag, sizes, date }. All words have to be there.
+ * Splits what was typed: { words, not, kind, ends, tags, sizes, date }. All words have to be there.
  * "lake OR sea" is one entry with both of them.
  */
 export function readText(text) {
-  const found = { words: [], not: [], ends: [] };
+  const found = { words: [], not: [], ends: [], tags: [] };
   let isEither = false;
   for (const [whole, minus, key, quoted, plain] of text.matchAll(
     /(-?)(?:([a-z]+):)?(?:"([^"]*)"?|(\S+))/gi,
@@ -98,7 +100,7 @@ export function readText(text) {
     const name = key?.toLowerCase();
     if (name === 'kind' && kindFrom(word)) found.kind = kindFrom(word);
     else if (['ext', 'type'].includes(name)) found.ends.push(word.replace(/^\./, '').toLowerCase());
-    else if (name === 'tag') found.tag = word.toLowerCase();
+    else if (name === 'tag') found.tags.push(word);
     else if (name === 'size' && sizesFrom(word)) found.sizes = sizesFrom(word);
     else if (['date', 'modified'].includes(name) && word.toLowerCase() in dateFilters)
       found.date = word.toLowerCase();
@@ -120,6 +122,19 @@ export function readText(text) {
   return found;
 }
 
+/**
+ * The tag that somebody means: its name, or the beginning of only one name. One that this computer
+ * does not know can still be at a file from another desktop.
+ */
+export function tagFrom(word) {
+  const wanted = fold(word);
+  const all = allTags();
+  const begins = all.filter(({ name }) => fold(name).startsWith(wanted));
+  const found =
+    all.find(({ name }) => fold(name) === wanted) ?? (begins.length === 1 ? begins[0] : null);
+  return found?.id ?? `=${word}`;
+}
+
 /** What the computer gets. Everything in it is plain data that it checks again. */
 export function specOf(query, { hidden = false, skip = [], now = new Date() } = {}) {
   const typed = readText(query.text);
@@ -133,7 +148,7 @@ export function specOf(query, { hidden = false, skip = [], now = new Date() } = 
     ends: typed.ends,
     by: typed.only ?? query.by,
     kind: typed.kind ?? query.kind ?? '',
-    tag: typed.tag ?? query.tag ?? '',
+    tags: [...new Set([...typed.tags.map(tagFrom), query.tag].filter(Boolean))],
     since: since ?? null,
     until: until ?? null,
     from: from ?? null,
@@ -145,9 +160,9 @@ export function specOf(query, { hidden = false, skip = [], now = new Date() } = 
 
 /** Whether there is anything to look for. */
 export const isBlank = (query) => {
-  const { words, not, ends, kind, tag, since, until, from, to } = specOf(query);
+  const { words, not, ends, kind, tags, since, until, from, to } = specOf(query);
   return (
-    ![words.length, not.length, ends.length, kind, tag].some(Boolean) &&
+    ![words.length, not.length, ends.length, kind, tags.length].some(Boolean) &&
     [since, until, from, to].every((one) => one === null)
   );
 };
@@ -200,7 +215,7 @@ export function fits(item, spec, { family, text = '' }) {
     !spec.not.some(has) &&
     (!spec.ends.length || spec.ends.some((end) => item.name.toLowerCase().endsWith(`.${end}`))) &&
     (!spec.kind || family === spec.kind) &&
-    (!spec.tag || item.tag === spec.tag) &&
+    spec.tags.every((id) => item.tags?.includes(id)) &&
     (spec.since === null || time >= spec.since) &&
     (spec.until === null || time < spec.until) &&
     (spec.from === null || (item.bytes ?? -1) >= spec.from) &&

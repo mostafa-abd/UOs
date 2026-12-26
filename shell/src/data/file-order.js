@@ -3,7 +3,7 @@
  * them. Nothing here knows the page or the computer.
  *
  * What a view needs to know of a file and is not in the file itself comes in `about`:
- * { kindOf(item), openedOf(item), sizeOf(item), tagOf(item) }.
+ * { kindOf(item), openedOf(item), sizeOf(item), tagOf(item), tagPlace(item) }.
  */
 import { dateText, timeText } from '../core/region.js';
 
@@ -19,24 +19,20 @@ export const sortings = {
   modified: 'Date Modified',
   created: 'Date Created',
   size: 'Size',
-  tag: 'Tag',
+  tag: 'Tags',
 };
 const dates = ['opened', 'modified', 'created'];
 /** The newest and the largest come first, names begin with A. */
 export const startsDown = (by) => by === 'size' || dates.includes(by);
 
 const isFolder = (item) => item.kind === 'folder';
-const orderOfTags = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'];
 
 /** The value that a file is sorted by. Without one, it comes last in both directions. */
 function valueOf(item, by, about) {
   if (by === 'kind') return about.kindOf(item);
   if (by === 'size') return about.sizeOf(item);
   if (by === 'opened') return about.openedOf(item);
-  if (by === 'tag') {
-    const place = orderOfTags.indexOf(item.tag);
-    return place < 0 ? null : place;
-  }
+  if (by === 'tag') return about.tagPlace(item);
   return item[by] ? Number(item[by]) : null;
 }
 
@@ -109,7 +105,7 @@ function headingOf(item, by, about, now) {
     return /\p{N}/u.test(first) ? '0 – 9' : first.normalize('NFD')[0];
   }
   if (by === 'kind') return about.familyOf?.(item) ?? plural(about.kindOf(item));
-  if (by === 'tag') return about.tagOf(item) || 'No Tag';
+  if (by === 'tag') return about.tagOf(item) || 'No Tags';
   if (by === 'size') {
     const size = about.sizeOf(item);
     if (size == null) return isFolder(item) ? 'Folders' : 'No Size';
@@ -148,7 +144,7 @@ export const columns = {
   opened: { name: 'Last Opened', width: 158 },
   size: { name: 'Size', width: 74, end: true },
   kind: { name: 'Kind', width: 112 },
-  tag: { name: 'Tag', width: 72 },
+  tag: { name: 'Tags', width: 110 },
   where: { name: 'Where', width: 180, still: true },
 };
 export const firstColumns = ['modified', 'size', 'kind'];

@@ -6,7 +6,7 @@
  * { kind: 'made', path }                  a new item. Taking it back puts it into the Trash
  * { kind: 'trashed', path, kept }         `kept` is its name in the Trash, and the disk of that
  * { kind: 'removed', path }               a folder that was empty after a move
- * { kind: 'set', path, what, before, after }   a tag, an icon or the like
+ * { kind: 'set', path, what, before, after }   tags, an icon or the like
  *
  * Only this list knows it, so it is gone after the desktop starts again.
  */

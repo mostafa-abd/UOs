@@ -10,6 +10,7 @@ use crate::carry::{self, move_new, Way, STOPPED};
 use crate::files::{self, existing, names, page_path_of, source, why};
 use crate::properties::refuse_read_only;
 use crate::run::Answer;
+use crate::tags;
 use crate::traces;
 use crate::vault;
 use serde_json::{json, Value};
@@ -428,6 +429,7 @@ impl Work<'_> {
         if self.moves() {
             let path = page_path_of(from);
             if fs::remove_dir(from).is_ok() {
+                tags::apart::gone(from);
                 self.note(json!({ "kind": "removed", "path": path }));
             }
         }

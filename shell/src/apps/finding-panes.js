@@ -10,6 +10,7 @@ import { entryOf, nameOfEntry } from '../data/sidebar-places.js';
 import { renderWindow, windows } from '../shell/windows.js';
 import { chooseFolder } from './file-dialog.js';
 import { hides } from './file-sidebar.js';
+import { tagSettings } from './file-tags.js';
 import { keycaps } from './keys-recorder.js';
 import {
   button,
@@ -72,7 +73,8 @@ export const filesPane = () =>
       'Drag folders into the sidebar to add them, and up or down to sort them',
     ),
     row('Recents', button('files:forget', '', 'Clear'), 'Forget which files were opened'),
-  );
+  ) +
+  tagSettings();
 
 const skipRow = (path) =>
   row(

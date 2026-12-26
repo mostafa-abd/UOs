@@ -168,28 +168,51 @@ function Test-SignInFile([string] $Path) {
 
 # --- The virtual disk of a trial ----------------------------------------------
 
-# Making and opening a virtual disk needs an administrator, so Windows asks here and only here.
-function Invoke-MoveDisk([string] $Action, [string] $File, [int] $Megabytes) {
+# Making a virtual disk needs an administrator, so Windows asks here and only here.
+function Open-MoveDisk([string] $File, [int] $Megabytes) {
     $answer = [IO.Path]::GetTempFileName()
     # Encoded, so that no letter of a path can become part of the command.
     $words = (Join-Path $PSScriptRoot 'New-MoveDisk.ps1'), $File, $answer | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }
-    $text = "& $($words[0]) -Action $Action -File $($words[1]) -Answer $($words[2]) -Megabytes $Megabytes"
+    $text = "& $($words[0]) -File $($words[1]) -Megabytes $Megabytes -Answer $($words[2]) -Owner $PID"
     $code = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($text))
     $options = @{
         FilePath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
         ArgumentList = '-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $code
-        Verb = 'RunAs'; WindowStyle = 'Hidden'; Wait = $true
+        Verb = 'RunAs'; WindowStyle = 'Hidden'; PassThru = $true
     }
+    try { $helper = Start-Process @options } catch {
+        [IO.File]::Delete($answer)
+        throw 'Windows did not grant permission to create a virtual disk.'
+    }
+    $result = Wait-MoveDisk $helper $answer
+    if ($result -notmatch '^ok ([A-Z]:)$') { [IO.File]::Delete($answer); throw (New-DiskProblem $result) }
+    return [pscustomobject]@{ Drive = $Matches[1]; Helper = $helper; Answer = $answer }
+}
+
+function Close-MoveDisk($Disk) {
     try {
-        try { Start-Process @options } catch { throw 'Windows did not grant permission to create a virtual disk.' }
-        $result = [IO.File]::ReadAllText($answer)
-        if ($result -notmatch '^ok ?([A-Z]:)?$') {
-            $problem = New-Object InvalidOperationException 'The virtual disk could not be used.'
-            $problem.Data['Detail'] = $result
-            throw $problem
-        }
-        return $Matches[1]
-    } finally { [IO.File]::Delete($answer) }
+        [IO.File]::WriteAllText("$($Disk.Answer).close", '')
+        $result = Wait-MoveDisk $Disk.Helper "$($Disk.Answer).closed"
+        if ($result -ne 'ok') { throw (New-DiskProblem $result) }
+    } finally {
+        foreach ($end in '', '.close', '.closed') { [IO.File]::Delete("$($Disk.Answer)$end") }
+    }
+}
+
+# What the helper wrote, or nothing when it ended without a word.
+function Wait-MoveDisk($Helper, [string] $File) {
+    while ($true) {
+        $ended = $Helper.HasExited
+        try { $text = [IO.File]::ReadAllText($File) } catch { $text = '' }
+        if ($text -or $ended) { return $text }
+        Start-Sleep -Milliseconds 200
+    }
+}
+
+function New-DiskProblem([string] $Detail) {
+    $problem = New-Object InvalidOperationException 'The virtual disk could not be used.'
+    $problem.Data['Detail'] = $Detail
+    return $problem
 }
 
 # --- Writing ------------------------------------------------------------------
@@ -343,13 +366,13 @@ function Write-MoveDisk($Move, [string] $File, [scriptblock] $Each, $Checked) {
     if (-not $Checked) { $Checked = Get-CheckedMove $Move $File $Each }
     # The file grows only with what is in it, so there is room to spare for many small files.
     $megabytes = [int] [Math]::Ceiling($Checked.Need / 1MB * 1.2) + 2048
-    $drive = Invoke-MoveDisk make $File $megabytes
+    $disk = Open-MoveDisk $File $megabytes
     $done = $null
     try {
-        $Move.Folder = "$drive\$PackageName"
+        $Move.Folder = "$($disk.Drive)\$PackageName"
         $done = Write-MovePackage $Move $Each $Checked
     } finally {
-        try { [void] (Invoke-MoveDisk close $File 0) } finally { if (-not $done) { [IO.File]::Delete($File) } }
+        try { Close-MoveDisk $disk } finally { if (-not $done) { [IO.File]::Delete($File) } }
     }
     $done.Folder = $File
     return $done

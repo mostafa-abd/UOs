@@ -1,19 +1,22 @@
 <#
 .SYNOPSIS
-Makes or closes the virtual disk (.vhdx) of a trial. "Move to Universal OS" starts it as administrator.
+Makes the virtual disk (.vhdx) of a trial, waits, and closes it. "Move to Universal OS" starts it as administrator.
 
 .DESCRIPTION
-It uses what comes with every Windows 10 and 11. It makes a new file and touches no other disk.
+It uses what comes with every Windows 10 and 11. It makes a new file and touches no other disk. It
+stays until the disk is closed, so that Windows asks for permission only once. When the program that
+started it is gone, it closes the disk too.
 #>
 
 #Requires -Version 5.1
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)] [ValidateSet('make', 'close')] [string] $Action,
     [Parameter(Mandatory = $true)] [string] $File,
+    [Parameter(Mandatory = $true)] [int] $Megabytes,
+    # Gets the letter of the disk. $Answer.close asks to close it, and $Answer.closed says that it is.
     [Parameter(Mandatory = $true)] [string] $Answer,
-    [int] $Megabytes
+    [Parameter(Mandatory = $true)] [int] $Owner
 )
 
 Set-StrictMode -Version Latest
@@ -59,17 +62,16 @@ function Close-DiskFile([string] $Path) {
     foreach ($part in @($disk | Get-Partition | Where-Object { $_.DriveLetter })) {
         $part | Remove-PartitionAccessPath -AccessPath "$($part.DriveLetter):\"
     }
-    [void] (Dismount-DiskImage -ImagePath $Path)
+    # Another program may still look at the new disk for a moment.
+    for ($try = 1; ; $try++) {
+        try { [void] (Dismount-DiskImage -ImagePath $Path); return } catch { if ($try -ge 10) { throw } }
+        Start-Sleep -Seconds 1
+    }
 }
 
 $new = $false
 try {
     if ($File -notmatch '^[A-Za-z]:\\[^"\r\n]+\.vhdx$') { throw 'This is not a place for a virtual disk.' }
-    if ($Action -eq 'close') {
-        Close-DiskFile $File
-        [IO.File]::WriteAllText($Answer, 'ok')
-        return
-    }
     if (Test-Path -LiteralPath $File) { throw 'There is already a file with this name.' }
     New-DiskFile $File $Megabytes
     $new = $true
@@ -84,6 +86,12 @@ try {
     $letter = ($made | Get-Partition).DriveLetter
     if (-not $letter) { throw 'There is no free drive letter.' }
     [IO.File]::WriteAllText($Answer, "ok ${letter}:")
+    while (-not [IO.File]::Exists("$Answer.close") -and (Get-Process -Id $Owner -ErrorAction SilentlyContinue)) { Start-Sleep -Milliseconds 300 }
+    # Without a word from the program the package is not complete, so its file goes too.
+    if (-not [IO.File]::Exists("$Answer.close")) { throw 'The program that uses the disk is gone.' }
+    $new = $false
+    Close-DiskFile $File
+    [IO.File]::WriteAllText("$Answer.closed", 'ok')
 } catch {
     $why = $_
     if ($new) {

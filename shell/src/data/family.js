@@ -79,3 +79,15 @@ export function sitesIn(text) {
 const MOMENTS = [10, 5, 1];
 export const isTimeToWarn = (left, before) =>
   left !== null && left > 0 && MOMENTS.some((at) => left <= at && (before === null || before > at));
+
+/**
+ * The apps whose time has just ended, each once. `warned` is a set that is kept between the calls.
+ * On the next day, or with a higher limit, an app has time again and is told again.
+ */
+export function usedUp(apps, warned) {
+  const isOver = ({ limit, used }) => Boolean(limit) && used >= limit;
+  for (const id of warned) if (!apps[id] || !isOver(apps[id])) warned.delete(id);
+  const fresh = Object.keys(apps).filter((id) => isOver(apps[id]) && !warned.has(id));
+  fresh.forEach((id) => warned.add(id));
+  return fresh;
+}

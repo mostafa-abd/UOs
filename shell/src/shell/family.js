@@ -1,6 +1,6 @@
 /** Tells somebody with limits in time that the desktop or an app is going to close. */
 import { call, installed, onSystem } from '../core/system.js';
-import { isTimeToWarn } from '../data/family.js';
+import { isTimeToWarn, usedUp } from '../data/family.js';
 import { loadAccount } from './account.js';
 import { notify } from './notifications.js';
 
@@ -27,9 +27,7 @@ function warn({ left, why, apps = {} }) {
     );
   }
   before = left;
-  for (const [id, { limit, used }] of Object.entries(apps)) {
-    if (!limit || used < limit || warned.has(id)) continue;
-    warned.add(id);
+  for (let count = usedUp(apps, warned).length; count > 0; count--) {
     notify(
       'settings',
       'An app closes in a minute',

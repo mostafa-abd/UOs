@@ -108,6 +108,7 @@ mod reset;
 #[allow(dead_code)]
 #[path = "../../run.rs"]
 mod run;
+#[allow(dead_code)]
 #[path = "../../safe.rs"]
 mod safe;
 #[path = "../../sealed.rs"]

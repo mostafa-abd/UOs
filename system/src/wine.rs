@@ -791,6 +791,11 @@ impl Drive {
     /// Puts a copy of a file of the user into the space, in the place of an older one. A program that
     /// was here before could have left links on the way or in its place. None of them is followed.
     fn put_in(&self, from: &Path, path: &Path) -> std::io::Result<()> {
+        self.write_in(&mut File::open(from)?, path)
+    }
+
+    /// The same for something that is not in a file yet.
+    fn write_in(&self, from: &mut impl std::io::Read, path: &Path) -> std::io::Result<()> {
         let mut folder = PathBuf::new();
         for part in path.parent().unwrap_or(Path::new("")) {
             let above = self.at(&folder).ok_or_else(|| std::io::Error::other("The space of this program is damaged"))?;
@@ -799,7 +804,7 @@ impl Drive {
             folder.push(part);
         }
         self.delete(path);
-        std::io::copy(&mut File::open(from)?, &mut self.create(path)?).map(drop)
+        std::io::copy(from, &mut self.create(path)?).map(drop)
     }
 }
 
@@ -1073,7 +1078,7 @@ pub fn adopt(id: &str, name: &str, fill: impl FnOnce(&Path, &str) -> Answer<Brou
     if let Some(done) = first(&read_programs(&space)) {
         return Ok(done);
     }
-    let _one = Work::begin("wine-run").map_err(|_| "Another Windows program is being installed. Finish that one first")?;
+    let _one = Work::begin("wine-run").map_err(|_| "Another Windows program is being installed. First finish that one")?;
     let _space = Work::begin(&format!("win-{}", space.name))?;
     if !space.wine().join("drive_c/windows").is_dir() {
         if apps::room() < SPACE_SIZE {
@@ -1088,8 +1093,7 @@ pub fn adopt(id: &str, name: &str, fill: impl FnOnce(&Path, &str) -> Answer<Brou
     let brought = fill(&space.wine().join("drive_c"), &person(&drive).ok_or("Wine could not make a space for this program")?)?;
     if let Some(registry) = &brought.registry {
         let own = Path::new(APP).join("moved.reg");
-        let folder = space.wine().join("drive_c").join(APP);
-        fs::create_dir_all(&folder).and_then(|()| fs::write(folder.join("moved.reg"), registry)).map_err(|error| error.to_string())?;
+        drive.write_in(&mut registry.as_slice(), &own).map_err(|error| error.to_string())?;
         let mut child = space.start(None, &["regedit".into(), "/S".into(), windows_path(&own)])?;
         wait_quietly(&space, &mut child)?;
         drive.delete(&own);
@@ -1104,7 +1108,7 @@ pub fn adopt(id: &str, name: &str, fill: impl FnOnce(&Path, &str) -> Answer<Brou
     }
     let programs = save(&space, found)?;
     tell(json!({ "changed": true }));
-    first(&programs).ok_or_else(|| "The program itself was not found in what came along. Install it again".into())
+    first(&programs).ok_or_else(|| "The program itself was not found in the transferred files. Please install it again".into())
 }
 
 /// The name of the user on drive C of a space.

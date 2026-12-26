@@ -352,7 +352,7 @@ pub fn seen(mark: &str) -> Answer<Value> {
 /// Forgets a package after all of it is done.
 pub fn done() -> Answer<Value> {
     if BUSY.load(Ordering::Relaxed) {
-        return Err("The move is still in progress".into());
+        return Err("The transfer is still in progress".into());
     }
     change(|all| {
         all["running"] = false.into();
@@ -891,7 +891,7 @@ fn wait_for_room(package: Package, needed: u64, round: u64) {
 /// Works in the background. Says at once when it cannot begin.
 pub fn start(package: Package, again: &[String]) -> Answer<Value> {
     if BUSY.swap(true, Ordering::SeqCst) {
-        return Err("The move is still in progress".into());
+        return Err("The transfer is still in progress".into());
     }
     STOP.store(false, Ordering::Relaxed);
     let begun = kept::reopen().and_then(|()| begin_with(&package, true)).and_then(|_| {

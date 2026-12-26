@@ -1,4 +1,5 @@
 /** The calendars and what is in them. An event belongs to one by its id. */
+import { t } from '../core/language.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { freshUid } from '../core/series.js';
 import { system } from '../core/system.js';
@@ -18,7 +19,13 @@ export const calendarColors = [
   ...['#a2845e', '#00a6c4', '#ff2d78', '#5b626a'],
 ];
 
-export const localCalendars = () => (prefs.calendars?.length ? prefs.calendars : usualCalendars);
+/** One that still has its first name says it in the chosen language. */
+const inWords = (one) =>
+  usualCalendars.some(({ id, name }) => id === one.id && name === one.name)
+    ? { ...one, name: t(one.name) }
+    : one;
+export const localCalendars = () =>
+  (prefs.calendars?.length ? prefs.calendars : usualCalendars).map(inWords);
 export const allCalendars = () => [...localCalendars(), ...syncedCalendars()];
 /** Those that take new events. Some calendars on servers can only be read. */
 export const openCalendars = () => allCalendars().filter(({ readOnly }) => !readOnly);

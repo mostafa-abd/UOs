@@ -240,5 +240,8 @@ export function initSidebar({ redraw }) {
   addContextMenu('[data-of="files"] .sidebar [data-action="files:go"]', ({ dataset }) =>
     rowMenu(dataset.value, dataset.favourite),
   );
+  addContextMenu('.start-folders [data-action="files:go"]', ({ dataset }) =>
+    rowMenu(dataset.value),
+  );
   addContextMenu('[data-of="files"] .sidebar nav', () => change);
 }

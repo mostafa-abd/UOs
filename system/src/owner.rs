@@ -196,6 +196,10 @@ pub fn gate(name: &str) -> Gate {
         "clock.next" | "clock.ring" => Gate::Open,
         "sharing.stop" | "pointer.set" | "idle.set" | "buttons.set" | "display.tone" => Gate::Open,
         "paste" | "screen.picture" => Gate::Never,
+        // It only says which windows may have a picture, and none is made or given while locked.
+        "windows.pictured" => Gate::Open,
+        // What Show Desktop put away comes back after unlocking, also for a page that starts again.
+        "windows.desktop" => Gate::Later,
         _ if name.starts_with("windows.") || name.starts_with("drag.") => Gate::Never,
         _ => Gate::Later,
     }
@@ -363,13 +367,13 @@ mod tests {
 
     #[test]
     fn a_locked_screen_lets_only_harmless_requests_through() {
-        for name in ["status", "session.wallpaper", "session.words", "region.language", "account.recover", "power.sleep", "windows.front", "session.lock", "idle.set", "rest.windows", "notices.forget", "capture.stop"] {
+        for name in ["status", "session.wallpaper", "session.words", "region.language", "account.recover", "power.sleep", "windows.front", "session.lock", "idle.set", "rest.windows", "notices.forget", "capture.stop", "windows.pictured"] {
             assert_eq!(gate(name), Gate::Open, "{name}");
         }
-        for name in ["windows.act", "windows.back", "windows.press", "paste", "screen.picture", "capture.take", "capture.record", "cards.show"] {
+        for name in ["windows.act", "windows.back", "windows.press", "windows.pictures", "windows.renew", "paste", "screen.picture", "capture.take", "capture.record", "cards.show"] {
             assert_eq!(gate(name), Gate::Never, "{name}");
         }
-        for name in ["files.list", "files.text", "apps.launch", "account.password", "account.useKey", "updates.back", "new"] {
+        for name in ["files.list", "files.text", "apps.launch", "account.password", "account.useKey", "updates.back", "windows.desktop", "new"] {
             assert_eq!(gate(name), Gate::Later, "{name}");
         }
     }

@@ -710,11 +710,19 @@ A real app does not share its menus. The rows in the menu bar press the keys tha
 
 While a window of the shell itself is chosen, all real apps are behind the shell. The native shell removes this limit.
 
+Show Desktop uses the same way: the page comes to the front without a picture, so nothing happens to the windows behind it, and the second press raises them again in their order. Only windows that the page cannot cover are put away for that time, those of other displays and those that stay above everything. The bridge remembers them and which window had the keys (`windows.desktop`), so they also come back when the page starts again. From a full screen space the way leads to the desktop next to it, and back.
+
 The compositor knows nothing of the row of desktops, so the page keeps which window is on which desktop (`shell/real-spaces.js`), and only brings those of the one on the screen forward. A real app in full screen has a space of its own, whoever asked for it: the app, its green button, `⌃⌘F` or its menu. A new window of another app opens on the desktop then, and a dialog of the same app stays above it.
 
 An app in full screen covers the whole display and gets everything that the pointer does. So the overlay puts a line at the top and at the bottom that is one point high and cannot be seen (`windows.edges`). When the pointer stays there, the page comes to the front with the menu bar and a title bar, or with the dock (`shell/real-full.js`). The same line brings back a dock that hides. While the spaces slide, and in Mission Control, the last picture of the app stands in for it.
 
-`shell/window-pictures.js` makes the small pictures of windows for the app switcher and for the preview over the dock (`shell/dock-peek.js`), and only while one of them is open. A window of the shell is a small copy of its elements. labwc 0.8 has no protocol for the picture of a single window, only of whole displays, so real apps are cards with their icon, except for the last picture of one in full screen. An app that is locked shows no picture.
+`shell/window-pictures.js` makes the small pictures of windows for the app switcher and for the preview over the dock (`shell/dock-peek.js`), and only while one of them is open. A window of the shell is a small copy of its elements. Those of real apps come from the bridge (`system/src/window_pictures.rs`).
+
+labwc 0.8 only copies whole displays, and does not tell where a window is. So two nearly clear windows of the bridge fill the display for a moment, one right behind the window in front and one right above it. The display is copied twice, once while they add a trace of blue and of red, and once without. What got only the red lies between them and is the window. What lies above or behind it got none, or both, and is left out.
+
+- **When.** Shortly after a window came to the front, when nobody touched anything for two seconds, and when the switcher or the preview opens, or the window is minimized. Nothing runs in between. So a window that is behind others shows how it looked when it was in front the last time.
+- **How much.** At most 440 × 300 points each, 16 pictures and 3 MB, only in memory. A picture goes with its window.
+- **Which not.** The page tells the bridge which windows may have one (`windows.pictured`), and apps with a password are never among them. None is made while the screen is locked or recorded. Private windows of browsers have none. Brave only names them in the title of the first page, so a second window of a browser that opened with any other page has none either. A window that always stays on top has none, and one that is mostly covered by such a window keeps the picture from before.
 
 While a real app has the keys, the page does not hear that `⌥` is let go. The compositor tells every program which of these keys are held, so the bridge follows them and says when the app switcher has to switch.
 

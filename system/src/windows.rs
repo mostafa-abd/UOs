@@ -19,8 +19,8 @@ struct Window {
     minimized: bool,
     active: bool,
     full: bool,
-    /// It belongs to another window, as a question does.
-    is_part: bool,
+    /// The window that it belongs to, as a question does, or 0.
+    parent: u32,
     /// The displays it is on.
     outputs: Vec<u32>,
 }
@@ -31,6 +31,8 @@ struct Window {
 struct Outputs {
     waiting: Vec<u32>,
     last: u32,
+    /// Each of them by its number here, with the one that is the same for every program.
+    known: Vec<(u32, u32)>,
 }
 
 #[derive(Default)]
@@ -40,17 +42,39 @@ struct State {
     order: Vec<u32>,
 }
 
+/// The window of an app that has the keys.
+pub struct Front {
+    pub id: u32,
+    /// The window that it belongs to, or 0.
+    pub parent: u32,
+    pub title: String,
+    pub is_full: bool,
+    /// The global numbers of its displays.
+    pub outputs: Vec<u32>,
+}
+
+/// What Show Desktop took off the displays, see `clear`.
+#[derive(Default)]
+struct Cleared {
+    /// The windows that were put away, from the back to the front.
+    away: Vec<u32>,
+    /// The window that had the keys, if it was not the shell.
+    front: Option<u32>,
+}
+
 pub struct Windows {
     socket: Mutex<UnixStream>,
     state: Arc<Mutex<State>>,
     /// The name of the window that holds the shell.
     shell: Mutex<Option<u32>>,
     outputs: Mutex<Outputs>,
+    /// Kept here, so that nothing stays away when the page starts again.
+    cleared: Mutex<Option<Cleared>>,
 }
 
 impl Windows {
     pub fn connect() -> std::io::Result<Self> {
-        Ok(Windows { socket: Mutex::new(open()?), state: Arc::default(), shell: Mutex::new(None), outputs: Mutex::default() })
+        Ok(Windows { socket: Mutex::new(open()?), state: Arc::default(), shell: Mutex::new(None), outputs: Mutex::default(), cleared: Mutex::default() })
     }
 
     fn send(&self, object: u32, opcode: u16, args: &[u8]) {
@@ -98,7 +122,9 @@ impl Windows {
         while outputs.last >= MANAGER && !outputs.waiting.is_empty() {
             outputs.last += 1;
             let name = outputs.waiting.remove(0);
-            self.bind(name, "wl_output", 1, outputs.last);
+            let id = outputs.last;
+            outputs.known.push((id, name));
+            self.bind(name, "wl_output", 1, id);
         }
     }
 
@@ -133,7 +159,7 @@ impl Windows {
                 window.active = has(2);
                 window.full = has(3);
             }
-            7 => window.is_part = number(args, 0) != 0,
+            7 => window.parent = number(args, 0),
             5 => {
                 let (active, app) = (window.active, window.app.clone());
                 if active {
@@ -161,13 +187,12 @@ impl Windows {
         known
             .filter_map(|id| state.windows.get(id).map(|window| (id, window)))
             .filter(|(_, window)| !window.app.is_empty() || !window.title.is_empty())
-            // Not a window for the user, see bin/universal-os-overlay.
-            .filter(|(_, window)| window.app != "universal-os-backdrop")
+            .filter(|(_, window)| !is_helper(window))
             .map(|(id, window)| {
                 json!({
                     "id": id, "app": window.app, "title": window.title, "active": window.active,
                     "minimized": window.minimized, "maximized": window.maximized, "full": window.full,
-                    "part": window.is_part, "elsewhere": is_elsewhere(&window.outputs, &here), "top": crate::placing::is_on_top(*id),
+                    "part": window.parent != 0, "elsewhere": is_elsewhere(&window.outputs, &here), "top": crate::placing::is_on_top(*id),
                 })
             })
             .collect()
@@ -218,6 +243,9 @@ impl Windows {
             "terminal-new-window" => (&["ctrl", "shift"], "n"),
             _ => return Err("Unknown request".into()),
         };
+        if name == "new-private-window" {
+            crate::window_pictures::private_next();
+        }
         crate::keyboard::press(held, key)
     }
 
@@ -257,6 +285,47 @@ impl Windows {
             }
         }
         Err("This window does not answer".into())
+    }
+
+    pub fn has_shell(&self) -> bool {
+        self.shell.lock().unwrap().is_some()
+    }
+
+    pub fn in_front(&self) -> Option<Front> {
+        let shell = *self.shell.lock().unwrap();
+        let state = self.state.lock().unwrap();
+        let (id, window) = state.windows.iter().find(|(id, window)| window.active && Some(**id) != shell && !is_helper(window))?;
+        Some(Front { id: *id, parent: window.parent, title: window.title.clone(), is_full: window.full, outputs: self.globals(window) })
+    }
+
+    /// The global numbers of the displays that a window is on.
+    fn globals(&self, window: &Window) -> Vec<u32> {
+        let outputs = self.outputs.lock().unwrap();
+        outputs.known.iter().filter(|(id, _)| window.outputs.contains(id)).map(|(_, name)| *name).collect()
+    }
+
+    /// The global number of the display of the shell.
+    pub fn home(&self) -> Option<u32> {
+        let shell = (*self.shell.lock().unwrap())?;
+        self.state.lock().unwrap().windows.get(&shell).and_then(|window| self.globals(window).first().copied())
+    }
+
+    /// The windows of apps: number, app, title.
+    pub fn titles(&self) -> Vec<(u32, String, String)> {
+        let shell = *self.shell.lock().unwrap();
+        let state = self.state.lock().unwrap();
+        let of_apps = state.windows.iter().filter(|(id, _)| Some(**id) != shell);
+        of_apps.map(|(id, window)| (*id, window.app.clone(), window.title.clone())).collect()
+    }
+
+    /// Gives the keys to the window that had them last, or to the shell.
+    pub fn next(&self) {
+        let shell = *self.shell.lock().unwrap();
+        let state = self.state.lock().unwrap();
+        let is_open = |id: &&u32| state.windows.get(id).is_some_and(|window| !window.minimized && !is_helper(window));
+        if let Some(id) = state.order.iter().rev().find(is_open).copied().or(shell) {
+            self.activate(id);
+        }
     }
 
     /// The name by which its app calls itself.
@@ -302,6 +371,44 @@ impl Windows {
             }
         }
     }
+
+    /// Shows the desktop. The shell hides what is on its own display. Windows on another display, and
+    /// those that stay on top of everything, are put away.
+    pub fn clear(&self) {
+        let Some(shell) = *self.shell.lock().unwrap() else { return };
+        let last = self.in_front().map(|front| front.id);
+        // First, or the next window of an app would get the keys.
+        self.front();
+        let mut cleared = self.cleared.lock().unwrap();
+        let Cleared { away, front } = cleared.get_or_insert_with(Cleared::default);
+        *front = last.or(*front);
+        let state = self.state.lock().unwrap();
+        let here = state.windows.get(&shell).map(|window| window.outputs.clone()).unwrap_or_default();
+        for id in state.order.iter().filter(|id| **id != shell) {
+            let Some(window) = state.windows.get(id) else { continue };
+            if window.minimized || !(is_elsewhere(&window.outputs, &here) || crate::placing::is_on_top(*id)) {
+                continue;
+            }
+            away.retain(|other| other != id);
+            away.push(*id);
+            self.send(*id, 2, &[]);
+        }
+    }
+
+    /// Brings back what `clear` put away and is still there. Tells nothing if the desktop was not
+    /// shown, and otherwise which window had the keys.
+    pub fn uncover(&self) -> Value {
+        let Some(Cleared { away, front }) = self.cleared.lock().unwrap().take() else { return Value::Null };
+        let state = self.state.lock().unwrap();
+        let is_away = |id: &u32| state.windows.get(id).is_some_and(|window| window.minimized);
+        away.iter().filter(|id| is_away(id)).for_each(|id| self.send(*id, 3, &[]));
+        json!({ "front": front.filter(|id| state.windows.contains_key(id)) })
+    }
+}
+
+/// Not a window for the user, see bin/universal-os-overlay and window_pictures.rs.
+fn is_helper(window: &Window) -> bool {
+    window.app == "universal-os-backdrop" || window.app.starts_with(crate::window_pictures::NAME)
 }
 
 /// On another display than the shell, whose desktops do not change what is seen there.
@@ -318,7 +425,7 @@ mod tests {
     fn windows() -> (Windows, UnixStream) {
         let (ours, theirs) = UnixStream::pair().unwrap();
         theirs.set_nonblocking(true).unwrap();
-        (Windows { socket: Mutex::new(ours), state: Arc::default(), shell: Mutex::new(None), outputs: Mutex::default() }, theirs)
+        (Windows { socket: Mutex::new(ours), state: Arc::default(), shell: Mutex::new(None), outputs: Mutex::default(), cleared: Mutex::default() }, theirs)
     }
 
     fn asked(socket: &mut UnixStream) -> Vec<(u32, u16, Vec<u8>)> {
@@ -378,6 +485,32 @@ mod tests {
         // A question of the first window.
         windows.handle(102, 7, &101u32.to_ne_bytes());
         assert_eq!([&windows.list()[0]["part"], &windows.list()[1]["part"]], [false, true]);
+    }
+
+    #[test]
+    fn the_desktop_is_cleared_and_everything_comes_back() {
+        let (windows, mut socket) = windows();
+        let seat = SEAT.to_ne_bytes().to_vec();
+        let state = |id: u32, states: &[u32]| windows.handle(id, 4, &[&[states.len() as u32 * 4], states].concat().iter().flat_map(|part| part.to_ne_bytes()).collect::<Vec<_>>());
+        for (id, output) in [(100, 5), (101, 5), (102, 6), (103, 6), (104, 6), (105, 6)] {
+            open(&windows, id, "foot", output);
+        }
+        assert_eq!(windows.uncover(), Value::Null, "nothing was cleared");
+        state(103, &[1]);
+        state(104, &[2]);
+        windows.handle(104, 5, &[]);
+        windows.clear();
+        // The shell covers its own display. What was put away before stays as it is.
+        assert_eq!(asked(&mut socket), [(100, 4, seat.clone()), (102, 2, vec![]), (105, 2, vec![]), (104, 2, vec![])]);
+
+        // One closes, and a page that starts again may ask once more.
+        [102, 104, 105].iter().for_each(|id| { state(*id, &[1]); });
+        windows.handle(105, 6, &[]);
+        windows.clear();
+        assert_eq!(asked(&mut socket), [(105, 7, vec![]), (100, 4, seat)]);
+        assert_eq!(windows.uncover(), json!({ "front": 104 }));
+        assert_eq!(asked(&mut socket), [(102, 3, vec![]), (104, 3, vec![])]);
+        assert_eq!(windows.uncover(), Value::Null);
     }
 
     #[test]

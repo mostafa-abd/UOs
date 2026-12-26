@@ -71,6 +71,11 @@ fn hear(id: u32, news: Value) {
     }
 }
 
+/// Whether something can lie above the windows now.
+pub fn is_running() -> bool {
+    RUNNING.lock().unwrap().is_some()
+}
+
 /// It ends as soon as nobody can send it anything any more.
 fn stop(running: Option<Running>) {
     if let Some(Running { mut child, input, .. }) = running {

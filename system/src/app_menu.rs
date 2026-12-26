@@ -139,6 +139,9 @@ fn entry_of<'a>(entries: &'a [Entry], id: &str) -> Option<(&'a Entry, Vec<Action
 }
 
 pub fn act(id: &str, action: &str) -> Answer<Value> {
+    if action.contains("private") {
+        crate::window_pictures::private_next();
+    }
     match (id, action) {
         // These start in their own way here, see engine.rs and apps.rs.
         ("browser", "new-window") => start(engine::START, &["--new-window"])?,

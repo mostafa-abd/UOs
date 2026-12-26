@@ -112,6 +112,7 @@ mod pdf;
 mod people;
 mod phone;
 mod picker;
+mod picture;
 mod picture_work;
 mod pictures;
 mod placing;
@@ -176,6 +177,7 @@ mod warden;
 mod wayland;
 mod web;
 mod web_apps;
+mod window_pictures;
 mod windows;
 mod windows_store;
 mod wine;
@@ -724,6 +726,20 @@ impl System {
                 self.windows()?.front();
                 Ok(Value::Null)
             }
+            "windows.pictures" => Ok(window_pictures::list(args.first().unwrap_or(&Value::Null))),
+            "windows.renew" => {
+                window_pictures::renew();
+                Ok(Value::Null)
+            }
+            "windows.pictured" => {
+                window_pictures::allow(args.first().unwrap_or(&Value::Null));
+                Ok(Value::Null)
+            }
+            "windows.desktop" if flag(0) => {
+                self.windows()?.clear();
+                Ok(Value::Null)
+            }
+            "windows.desktop" => Ok(self.windows()?.uncover()),
             "windows.back" | "windows.beside" => {
                 let order: Vec<u32> = args.first().and_then(Value::as_array).into_iter().flatten()
                     .filter_map(|id| id.as_u64().map(|id| id as u32)).collect();
@@ -1013,15 +1029,17 @@ fn main() {
     match Windows::connect() {
         Ok(windows) => {
             let _ = system.windows.set(windows);
-            let system = Arc::clone(&system);
+            let (system, pictured) = (Arc::clone(&system), Arc::clone(&system));
             std::thread::spawn(move || {
                 let windows = system.windows.get().expect("it was set above");
                 windows.listen(|list| {
                     // Before the page, because the user is there already.
                     rest::seen(&list);
+                    window_pictures::seen(windows);
                     system.browser.event("windows", &list);
                 });
             });
+            std::thread::spawn(move || window_pictures::keep(pictured.windows.get().expect("it was set above")));
         }
         Err(error) => eprintln!("The windows of apps are not known: {error}"),
     }

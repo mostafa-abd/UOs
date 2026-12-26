@@ -16,6 +16,8 @@ import sys
 import time
 import traceback
 
+from PIL import Image
+
 here = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location('saver', f'{here}/test-saver.py')
 saver = importlib.util.module_from_spec(spec)
@@ -900,7 +902,141 @@ def arabic(machine):
         machine.page(f"act('window:close', '{name}')")
 
 
-PARTS = [every_page, every_app, files, tags, share, disk_image, notes, tabs, terminal, drawing, music, automations, words, spelling, sound_check, emoji, right_click, services, airplane, activity, reach, chats, files_of_apps, unknown_programs, arabic, locked, reports]
+COLORS = {'red': (200, 30, 40), 'blue': (30, 60, 200)}
+
+
+def open_window(machine, name):
+    """A terminal with nothing in it but its color, and its name as the title."""
+    color = '%02x%02x%02x' % COLORS[name]
+    # The background, no cursor, and the title, in the words that every terminal knows.
+    words = f"printf '\\033]11;#{color}\\007\\033[?25l\\033]2;{name}\\007'; exec sleep 900"
+    machine.python(saver.START, '/usr/libexec/universal-os/terminal', '--', 'sh', '-c', words)
+    for _ in range(30):
+        if any(win['title'] == name for win in machine.page("return call('windows.list')")):
+            return
+        time.sleep(1)
+    raise RuntimeError(f'The {name} window did not open')
+
+
+def is_near(dot, name):
+    return all(abs(part - wanted) < 14 for part, wanted in zip(dot, COLORS[name]))
+
+
+def places_of(machine, shot):
+    """Where each color is on the display, as (left, top, right, bottom)."""
+    machine.shot(shot)
+    time.sleep(1)
+    with Image.open(f'{machine.folder}/{shot}.png') as image:
+        image = image.convert('RGB')
+        found = {}
+        for name in COLORS:
+            dots = [(x, y) for y in range(0, image.height, 4) for x in range(0, image.width, 4) if is_near(image.getpixel((x, y)), name)]
+            if len(dots) > 50:
+                found[name] = (min(x for x, _ in dots), min(y for _, y in dots), max(x for x, _ in dots), max(y for _, y in dots))
+        return found
+
+
+def windows_of(machine):
+    wanted = ('title', 'active', 'minimized', 'maximized', 'full')
+    return [{name: win[name] for name in wanted} for win in machine.page("return call('windows.list')")]
+
+
+def close_terminals(machine):
+    machine.run("pkill -f '[s]leep 900' || true")
+    time.sleep(2)
+
+
+def show_desktop(machine):
+    for name in ('red', 'blue'):
+        open_window(machine, name)
+        time.sleep(2)
+    machine.page("act('window:open', 'files'); await wait(2500)")
+    machine.page("const win = (await call('windows.list')).find(({ title }) => title === 'blue'); await call('windows.act', win.id, 'show'); await wait(1500)")
+    before, seen = windows_of(machine), places_of(machine, 'show-desktop-1')
+    check('the windows are there', set(seen) == set(COLORS), seen)
+    toggle = "act('desktop:show'); await wait(2500); return document.body.classList.contains('desktop-shown')"
+    check('Show Desktop begins', machine.page(toggle))
+    gone = places_of(machine, 'show-desktop-2')
+    check('no window of an installed app is seen', not gone, gone)
+    machine.page(toggle)
+    after, back = windows_of(machine), places_of(machine, 'show-desktop-3')
+    check('every window is back where it was', back == seen, [seen, back])
+    check('the windows have the same order and state', after == before, [before, after])
+    # One that was put away before stays there.
+    machine.page("const win = (await call('windows.list')).find(({ title }) => title === 'red'); await call('windows.act', win.id, 'minimize'); await wait(1500)")
+    machine.page(toggle)
+    machine.page(toggle)
+    states = {win['title']: win['minimized'] for win in windows_of(machine)}
+    check('a minimized window stays minimized', states == {'red': True, 'blue': False}, states)
+    # The page starts again while the desktop is shown.
+    machine.page(toggle)
+    machine.run('pkill -9 -f type=[r]enderer')
+    time.sleep(8)
+    ready(machine)
+    time.sleep(4)
+    check('the windows come back when the page starts again', 'blue' in places_of(machine, 'show-desktop-4'))
+    # A new window ends it.
+    machine.page(toggle)
+    close_terminals(machine)
+    open_window(machine, 'red')
+    time.sleep(4)
+    check('a new window can be seen', 'red' in places_of(machine, 'show-desktop-5'))
+    close_terminals(machine)
+    machine.close_all()
+
+
+def small_pictures(machine):
+    # The second one covers the first, or most of it.
+    for name in ('red', 'blue'):
+        open_window(machine, name)
+        time.sleep(6)
+    found = machine.page('''
+      const list = await call('windows.list');
+      const pictures = await call('windows.pictures', list.map(({ id }) => id));
+      const result = {};
+      for (const { id, title } of list) {
+        if (!pictures[id]) continue;
+        const image = new Image();
+        image.src = pictures[id];
+        await image.decode();
+        const { naturalWidth: width, naturalHeight: height } = image;
+        const paper = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d');
+        paper.drawImage(image, 0, 0);
+        const dots = [];
+        for (let y = 0.3; y < 1; y += 0.15) for (let x = 0.1; x < 1; x += 0.2) dots.push([...paper.getImageData(width * x, height * y, 1, 1).data]);
+        result[title] = { width, height, dots, size: pictures[id].length };
+      }
+      return result;
+    ''')
+    print('  ' + ', '.join(f"{name}: {one['width']} x {one['height']}, {one['size']} letters" for name, one in found.items()))
+    for name in COLORS:
+        dots = found.get(name, {}).get('dots')
+        check(f'the {name} window has its own picture', bool(dots) and all(is_near(dot, name) for dot in dots), dots)
+    shown = machine.page('''
+      const icon = one('#dock [data-value="terminal"]');
+      icon.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+      await until(() => all('#dock-windows [data-extra="picture"]').length > 1, 4000);
+      return all('#dock-windows [data-extra="picture"]').length;
+    ''')
+    machine.shot('small-pictures-dock')
+    check('the preview over the dock shows both', shown == 2, shown)
+    machine.keys('esc')
+    time.sleep(1)
+    hold = lambda down, *names: machine.ask('input-send-event', events=[{'type': 'key', 'data': {'down': down, 'key': {'type': 'qcode', 'data': name}}} for name in names])
+    hold(True, 'alt')
+    hold(True, 'tab')
+    hold(False, 'tab')
+    time.sleep(2)
+    machine.shot('small-pictures-switcher')
+    shown = machine.page("return all('#switcher:not([hidden]) [data-extra]').length")
+    hold(False, 'alt')
+    check('the app switcher shows one of them', shown > 0, shown)
+    left = machine.page("const ids = (await call('windows.list')).map(({ id }) => id); await call('windows.pictured', []); return Object.keys(await call('windows.pictures', ids)).length")
+    check('a window that may have none loses its picture at once', left == 0, left)
+    close_terminals(machine)
+
+
+PARTS = [every_page, every_app, show_desktop, small_pictures, files, tags, share, disk_image, notes, tabs, terminal, drawing, music, automations, words, spelling, sound_check, emoji, right_click, services, airplane, activity, reach, chats, files_of_apps, unknown_programs, arabic, locked, reports]
 
 
 def main():

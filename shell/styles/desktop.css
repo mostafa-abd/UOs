@@ -468,7 +468,8 @@
   content: '+';
 }
 /* The windows of real apps step aside, so the desktop can be reached. */
-.carrying-app #apps-picture {
+.carrying-app #apps-picture,
+.desktop-shown :is(#apps-picture, #apps-behind) {
   display: none;
 }
 #dock-ghost.removing::after {

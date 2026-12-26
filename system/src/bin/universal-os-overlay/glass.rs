@@ -2,17 +2,10 @@
 //! corners, a thin edge of light and a shadow. The numbers follow shell/styles/overlays.css.
 
 use crate::paint::Canvas;
+use crate::picture::Picture;
 
 /// How large the pieces are that a blurred picture is made of, in dots.
 const PIECE: usize = 4;
-
-/// A picture without holes, as the compositor copied it.
-#[derive(Clone, Default)]
-pub struct Picture {
-    pub width: usize,
-    pub height: usize,
-    pub pixels: Vec<u32>,
-}
 
 /// What lies behind, soft. It is small, because nobody can see small things in it.
 pub struct Frost {

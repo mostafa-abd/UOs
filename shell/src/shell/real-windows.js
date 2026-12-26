@@ -26,7 +26,7 @@ import {
   watchEdges,
 } from './real-full.js';
 import { assignSpaces, isIn, ownerOf } from './real-spaces.js';
-import { returnWindows } from './show-desktop.js';
+import { desktopIsShown, returnWindows } from './show-desktop.js';
 import { currentSpace, isDesktop, spaces } from './spaces.js';
 import {
   desktopArea,
@@ -69,6 +69,10 @@ let wanted = null;
 let pair = null;
 /** True while those two are in front of everything else. */
 let leads = false;
+/** Ends when everything that Show Desktop put away is back. Nothing may be ordered before. */
+let returned = Promise.resolve();
+/** Until this time a window that has the keys only got them on its way back. */
+let quiet = 0;
 const listeners = [];
 
 /** A program that has nothing to ask is gone by then. */
@@ -111,9 +115,13 @@ function drawEdges() {
 export const openApps = () => [...new Set(list.toReversed().map((win) => win.key))];
 /** The real app in front of everything, or null while a window of the shell is in front. */
 export const frontApp = () =>
-  (!beside && (above || covered || arriving !== null) && visible().at(-1)?.key) || null;
+  (!beside &&
+    !desktopIsShown() &&
+    (above || covered || arriving !== null) &&
+    visible().at(-1)?.key) ||
+  null;
 /** Whether apps are seen on the screen, also while only a picture of them is there. */
-export const appsAreSeen = () => (above || covered) && visible().length > 0;
+export const appsAreSeen = () => (above || covered) && !desktopIsShown() && visible().length > 0;
 /** Whether a press reaches the shell everywhere, because no app is in front of it. */
 export const shellIsInFront = () => !above && (!covered || settled);
 
@@ -133,7 +141,9 @@ const about = ({ id, key, program, title, own, minimized }) => ({
  * display, unless it shares the place with them.
  */
 export const canBeSeen = (win) =>
-  isIn(win) && (Boolean(win.elsewhere) || above || covered || arriving !== null);
+  isIn(win) &&
+  !desktopIsShown() &&
+  (Boolean(win.elsewhere) || above || covered || arriving !== null);
 /** Whether an app has a window, or one of the programs of Office. */
 export const isOpen = (id) => windowsOf(id).length > 0;
 /** Also those of other desktops, and those that are put away, with all that is known. */
@@ -145,7 +155,8 @@ export const isMinimized = (key) => isOpen(key) && windowsOf(key).every((win) =>
 
 const fail = (key) => (error) =>
   error.running ? runAction('app:running', key) : notify(key, 'This did not work', error.message);
-const act = (win, what) => call('windows.act', win.id, what).catch(() => {});
+const inOrder = (name, ...args) => returned.then(() => call(name, ...args)).catch(() => {});
+const act = (win, what) => inOrder('windows.act', win.id, what);
 
 /** An app with a password asks first, and then does what it was asked for. See app-lock.js. */
 let mayOpen = () => true;
@@ -153,8 +164,8 @@ export const setGate = (gate) => (mayOpen = gate);
 
 function show(key) {
   if (!mayOpen(key, () => show(key))) return;
-  returnWindows();
   const own = windowsOf(key);
+  returnWindows(own.length ? key : null);
   if (!own.length) {
     if (starting.has(key)) return;
     starting.add(key);
@@ -196,6 +207,7 @@ export function closeRealWindow(id) {
 export function showRealWindow(id) {
   const win = list.find((win) => win.id === id);
   if (!win) return;
+  returnWindows(win.key);
   if (!win.minimized && !isIn(win)) {
     wanted = win.key;
     return switchSpace(win.space, null);
@@ -206,7 +218,7 @@ export function showRealWindow(id) {
     return leaveShell();
   }
   const others = visible().filter((win) => win.id !== id);
-  call('windows.back', [...others.map((win) => win.id), id]).catch(() => {});
+  inOrder('windows.back', [...others.map((win) => win.id), id]);
   leaveShell();
 }
 
@@ -227,6 +239,16 @@ export async function pictureBehind() {
   prepare();
   await prepared?.path;
 }
+
+/** Ends when the bridge has a new small picture of the window in front, see window-pictures.js. */
+let renewed = Promise.resolve();
+export function renewPicture() {
+  if (above && visible().length && !screenIsLocked())
+    renewed = call('windows.renew').catch(() => {});
+  return renewed;
+}
+/** Whoever makes a picture needs the window to stay in front, but nobody waits long for that. */
+const soonRenewed = () => Promise.race([renewed, pause(200)]);
 
 /** With what is behind the cards that are above everything, or they would stay on the picture. */
 function takePicture() {
@@ -305,7 +327,7 @@ function toBack() {
   wanted = null;
   const ids = order.map((win) => win.id);
   if (beside) putBeside(ids);
-  else call('windows.back', ids, isApart()).catch(() => {});
+  else inOrder('windows.back', ids, isApart());
   leaveShell();
 }
 
@@ -318,9 +340,45 @@ const isApart = () => leads || (above && !isAll());
 /** Puts these apps in front, and the keys stay with the window of the shell. */
 function putBeside(ids) {
   settling = Infinity;
-  call('windows.beside', ids, isApart())
-    .catch(() => {})
-    .finally(() => (settling = performance.now() + 250));
+  inOrder('windows.beside', ids, isApart()).then(() => (settling = performance.now() + 250));
+}
+
+/* ---------- Show Desktop ---------- */
+
+/** Hides every app. The shell covers its own display, and the bridge clears the others. */
+export function clearApps() {
+  covered = above || covered || arriving !== null;
+  stopArriving();
+  above = settled = false;
+  beside = prepared = null;
+  question++;
+  returned = inOrder('windows.desktop', true).then(() => {
+    settled = true;
+  });
+  announce();
+}
+
+/** The window with the keys can also be on another display, or above everything. */
+const giveKeys = (was) => was?.front && above && act({ id: was.front }, 'show');
+
+/**
+ * Everything comes back as it was. With the id of an app that one comes in front, and with null
+ * the shell stays there. Ends when the window with the keys has them again.
+ */
+export function returnApps(first) {
+  hidePicture();
+  const cleared = inOrder('windows.desktop', false);
+  returned = cleared;
+  if (covered && first !== null) {
+    wanted = first ?? null;
+    toBack();
+  } else if (!first) {
+    quiet = performance.now() + 400;
+    raiseShell();
+  }
+  if (first === undefined) cleared.then(giveKeys);
+  announce();
+  return cleared;
 }
 
 /** A window of the shell wants the keys. The apps make room for it, if they are in its way. */
@@ -426,7 +484,7 @@ const drawn = () =>
 const TO_SCREEN = 80;
 const pageDrawn = () => drawn().then(() => pause(TO_SCREEN));
 
-const raiseShell = () => call('windows.front').catch(() => {});
+const raiseShell = () => inOrder('windows.front');
 
 async function cover() {
   covered = true;
@@ -436,6 +494,7 @@ async function cover() {
   if (!isFresh) prepared = takePicture();
   const { behind } = prepared;
   const path = await prepared.path;
+  await soonRenewed();
   prepared = null;
   if (!covered) return;
   if (path) {
@@ -528,13 +587,18 @@ function onList(next) {
     beside = null;
     question++;
   }
-  if (active) {
+  if (active && (performance.now() > quiet || !known.has(active.id))) {
     const isNew = !known.has(active.id);
-    // Someone who looks at the desktop and opens an app wants to see it.
-    if (isNew) returnWindows();
+    const isLocked = document.body.classList.contains('locked');
+    const isChosen = settled && !before.find((win) => win.id === active.id)?.active;
+    // Someone who looks at the desktop and opens or chooses an app wants to see it.
+    if (desktopIsShown() && !isLocked && (isNew || isChosen)) {
+      returnWindows(active.key);
+      act(active, 'show');
+    }
     // An app that is ready while the screen is locked, or while a question or a menu is open,
     // waits behind it.
-    if (document.body.classList.contains('locked') || (needsShell() && (covered || isNew))) {
+    if (isLocked || (needsShell() && (covered || isNew))) {
       if (!covered || settled || isNew) raiseShell();
       above = false;
       covered = true;
@@ -599,6 +663,13 @@ export function initRealWindows() {
     endPeek();
     if (win) act(win, what);
   };
+  // Once it is away, no picture of it can be made.
+  async function putAway(key) {
+    const win = lastOf(key);
+    if (win && win === visible().at(-1)) renewPicture();
+    await soonRenewed();
+    change(win, 'minimize');
+  }
   setRealApps({
     // The page of Office is a window of the shell, and its documents are not.
     isReal: (id) => isReal(id) || (isOpen(id) && (!windows.has(id) || frontApp() === id)),
@@ -608,7 +679,7 @@ export function initRealWindows() {
       closeAll(key);
       dropWindow(key);
     },
-    minimize: (key) => change(lastOf(key), 'minimize'),
+    minimize: putAway,
     toggleFull: (key) => change(lastOf(key), isFull(key) ? 'window' : 'full'),
     prefer: (space) => shellFirst.add(space),
     loosen: (id) => beside && share(id),
@@ -666,7 +737,17 @@ export function initRealWindows() {
     if (key === 'installed') list = list.map(withApp);
   });
   sendMargins();
-  call('windows.list').then(onList, () => {});
+  const known = call('windows.list').then(onList, () => {});
+  // The desktop was shown when the page ended. Then its windows are still away.
+  call('windows.desktop', false).then(
+    async (was) => {
+      await known;
+      if (!was || desktopIsShown() || needsShell()) return;
+      toBack();
+      giveKeys(was);
+    },
+    () => {},
+  );
   // Only one of them is on top, so the shell starts in front.
   if (windows.size) call('windows.front').catch(() => {});
 }

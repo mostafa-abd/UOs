@@ -6,8 +6,8 @@ import { findApp } from '../data/catalog.js';
 import { systemApps } from '../data/system-apps.js';
 import { quitApp } from './office-window.js';
 import { closePopovers } from './overlays.js';
-import { frontApp, onKeyFromSystem, openApps } from './real-windows.js';
-import { fillPictures, pictureFrame, picturesOf } from './window-pictures.js';
+import { frontApp, onKeyFromSystem, openApps, renewPicture } from './real-windows.js';
+import { fillPictures, fillReal, pictureFrame, picturesOf } from './window-pictures.js';
 import { wakeApp } from './rest.js';
 import { openWindow, ownApps, windows, windowsOf } from './windows.js';
 
@@ -20,6 +20,8 @@ let order = [];
 let index = 0;
 let open = false;
 let timer;
+/** Ends when there is a new picture of the app that is left. */
+let renewed;
 
 /** The picture is that of the window that was used last. */
 const cell = (id) => {
@@ -57,6 +59,8 @@ function show() {
   closePopovers();
   // A quick press never comes here, so it makes no pictures.
   fillPictures(panel);
+  const mine = order;
+  renewed.then(() => open && order === mine && fillReal(panel));
 }
 
 function close() {
@@ -83,6 +87,7 @@ function start() {
   order = [...new Set(frontApp() ? [...real, ...own] : [...own, ...real])];
   index = 0;
   open = true;
+  renewed = renewPicture();
   render();
   timer = setTimeout(show, DELAY);
 }

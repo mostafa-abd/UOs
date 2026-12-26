@@ -78,6 +78,7 @@ import { initTroubleNews } from './shell/trouble-news.js';
 import { initUpdateNews } from './shell/update-news.js';
 import { initUsage } from './shell/usage.js';
 import { initWidgets } from './shell/widgets.js';
+import { initWindowPictures } from './shell/window-pictures.js';
 import {
   initWindows,
   onWindowsChange,
@@ -270,6 +271,7 @@ initShortcuts();
 initKeyCapture();
 initAppDrag({ addApp: (...args) => addApp(...args) });
 initOpeners();
+initWindowPictures();
 initRealWindows();
 initRest();
 initAppLock();

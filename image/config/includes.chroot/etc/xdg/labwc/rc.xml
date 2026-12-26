@@ -252,6 +252,8 @@
       <action name="SetDecorations" decorations="border" forceSSD="yes" />
       <action name="AutoPlace" policy="center" />
     </windowRule>
+    <!-- Two clear windows for the pictures of windows, see system/src/window_pictures.rs. -->
+    <windowRule identifier="universal-os-tint-*" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes" ignoreFocusRequest="yes" />
     <windowRule identifier="*" matchOnce="yes">
       <action name="Execute" command="/usr/libexec/universal-os/mark window" />
     </windowRule>

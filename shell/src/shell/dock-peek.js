@@ -14,7 +14,13 @@ import { appName } from '../data/apps.js';
 import { appOf } from '../data/system-apps.js';
 import { dockIsHeld } from './dock-drag.js';
 import { closePopovers, somethingIsOnTop, togglePopover } from './overlays.js';
-import { closeRealWindow, onRealWindows, pictureBehind, showRealWindow } from './real-windows.js';
+import {
+  closeRealWindow,
+  onRealWindows,
+  pictureBehind,
+  renewPicture,
+  showRealWindow,
+} from './real-windows.js';
 import { fillPictures, pictureFrame, picturesOf } from './window-pictures.js';
 import { onWindowsChange } from './windows.js';
 
@@ -66,8 +72,8 @@ function hide() {
 async function show(icon, keys = false) {
   const app = appOf(icon.dataset.value ?? icon.dataset.minimized);
   if (!picturesOf(app).length) return hide();
-  // The picture of the screen is taken before the panel is a part of it.
-  if (!peekIsOpen()) await pictureBehind();
+  // Pictures of the screen and of the app in front are taken before the panel is a part of them.
+  if (!peekIsOpen()) await Promise.all([pictureBehind(), renewPicture()]);
   if ((!keys && icon !== button) || !icon.isConnected) return;
   shown = app;
   button = icon;

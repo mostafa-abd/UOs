@@ -167,6 +167,9 @@ export function roomPart() {
     ) +
     (room ? roomNote(room) : '') +
     (room?.unread ? damaged : '') +
+    (room?.later
+      ? `<p class="setting-note">Programs on other drives (${sizeOf(room.later)}) are transferred when there is enough space. Their files remain on those drives.</p>`
+      : '') +
     (room?.away ?? [])
       .map(
         ({ name, drive: letter }) =>
@@ -183,7 +186,7 @@ function switchLarge(key) {
   const one = move.large.find((other) => idOf(other) === key);
   if (!one) return;
   const keep = !isItemKept(one);
-  if (one.kind === 'file') move.files = choose(move.files, one.from, keep);
+  if (one.kind === 'file') move.files = choose(move.files, one.from, keep, list());
   else setProgram(one.id, { keep });
   countRoom(false);
 }
@@ -412,7 +415,7 @@ export function initMove(change, chosen, again) {
     'move:back': goBack,
     'move:open': openFolder,
     'move:file': (path) => {
-      move.files = choose(move.files, path, !isKept(path, list(), move.files));
+      move.files = choose(move.files, path, !isKept(path, list(), move.files), list());
       draw();
     },
     'move:large': switchLarge,

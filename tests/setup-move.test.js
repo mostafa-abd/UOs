@@ -43,19 +43,45 @@ test('the list of the program in Windows comes first', () => {
 test('everything is kept until somebody says otherwise, and the longest path decides', () => {
   const videos = 'C:\\Users\\Mona\\Videos';
   assert.equal(isKept(videos, list, {}), true);
-  let choices = choose({}, videos, false);
+  let choices = choose({}, videos, false, list);
   assert.equal(isKept(`${videos}\\Trip`, list, choices), false);
   assert.equal(isKept(`${videos} old`, list, choices), true);
-  choices = choose(choices, `${videos}\\Trip`, true);
+  choices = choose(choices, `${videos}\\Trip`, true, list);
   assert.equal(isKept(`${videos}\\TRIP\\a.mp4`, list, choices), true);
   assert.equal(isKept(`${videos}\\Home`, list, choices), false);
   assert.ok(isMixed(videos, list, choices));
   // A new word about the folder counts for all of it.
-  choices = choose(choices, videos, true);
+  choices = choose(choices, videos, true, list);
   assert.deepEqual(choices, { [videos]: true });
   assert.ok(!isMixed(videos, list, choices));
   const left = { files: [{ from: videos, keep: false }], programs: [] };
   assert.equal(isKept(`${videos}\\a.mp4`, left, {}), false);
+});
+
+test('a folder that is turned off takes the entries of the list inside of it along', () => {
+  const data = 'C:\\Users\\Mona\\AppData';
+  const files = [
+    { from: data, keep: true },
+    { from: `${data}\\Roaming\\Notes`, keep: true },
+    { from: `${data}\\Roaming\\Notes\\Cache`, keep: false, temporary: true },
+    { from: `${data}\\Roaming\\vlc`, keep: false },
+  ];
+  const one = { from: { drive: 'C' }, files };
+  assert.ok(isMixed(data, one, {}));
+  const without = choose({}, data, false, one);
+  for (const { from } of files) assert.equal(isKept(from, one, without), false, from);
+  assert.ok(!isMixed(data, one, without));
+  // The installer hears about each of them, because there the longest path decides too.
+  assert.deepEqual(movingFor({ files: without, programs: {} }).files, [
+    { from: `${data}\\Roaming\\Notes`, keep: false },
+    { from: data, keep: false },
+  ]);
+  // Turned on again, everything is as it was decided in Windows.
+  const again = choose(without, data, true, one);
+  assert.deepEqual(
+    files.map(({ from }) => isKept(from, one, again)),
+    [true, true, false, false],
+  );
 });
 
 test('a list with thousands of entries inside of kept folders stays short on the page', () => {

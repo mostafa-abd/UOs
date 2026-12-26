@@ -151,7 +151,7 @@
 .window-picture.drawn > .icon {
   display: none;
 }
-.window-picture > canvas {
+.window-picture > :is(canvas, img)[data-extra] {
   max-width: 100%;
   max-height: 100%;
   border-radius: 6px;

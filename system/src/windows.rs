@@ -19,8 +19,8 @@ struct Window {
     minimized: bool,
     active: bool,
     full: bool,
-    /// It belongs to another window, as a question does.
-    is_part: bool,
+    /// The window that it belongs to, as a question does, or 0.
+    parent: u32,
     /// The displays it is on.
     outputs: Vec<u32>,
 }
@@ -31,6 +31,8 @@ struct Window {
 struct Outputs {
     waiting: Vec<u32>,
     last: u32,
+    /// Each of them by its number here, with the one that is the same for every program.
+    known: Vec<(u32, u32)>,
 }
 
 #[derive(Default)]
@@ -38,6 +40,17 @@ struct State {
     windows: BTreeMap<u32, Window>,
     /// From the back to the front, as far as the focus tells.
     order: Vec<u32>,
+}
+
+/// The window of an app that has the keys.
+pub struct Front {
+    pub id: u32,
+    /// The window that it belongs to, or 0.
+    pub parent: u32,
+    pub title: String,
+    pub is_full: bool,
+    /// The global numbers of its displays.
+    pub outputs: Vec<u32>,
 }
 
 /// What Show Desktop took off the displays, see `clear`.
@@ -109,7 +122,9 @@ impl Windows {
         while outputs.last >= MANAGER && !outputs.waiting.is_empty() {
             outputs.last += 1;
             let name = outputs.waiting.remove(0);
-            self.bind(name, "wl_output", 1, outputs.last);
+            let id = outputs.last;
+            outputs.known.push((id, name));
+            self.bind(name, "wl_output", 1, id);
         }
     }
 
@@ -144,7 +159,7 @@ impl Windows {
                 window.active = has(2);
                 window.full = has(3);
             }
-            7 => window.is_part = number(args, 0) != 0,
+            7 => window.parent = number(args, 0),
             5 => {
                 let (active, app) = (window.active, window.app.clone());
                 if active {
@@ -172,13 +187,12 @@ impl Windows {
         known
             .filter_map(|id| state.windows.get(id).map(|window| (id, window)))
             .filter(|(_, window)| !window.app.is_empty() || !window.title.is_empty())
-            // Not a window for the user, see bin/universal-os-overlay.
-            .filter(|(_, window)| window.app != "universal-os-backdrop")
+            .filter(|(_, window)| !is_helper(window))
             .map(|(id, window)| {
                 json!({
                     "id": id, "app": window.app, "title": window.title, "active": window.active,
                     "minimized": window.minimized, "maximized": window.maximized, "full": window.full,
-                    "part": window.is_part, "elsewhere": is_elsewhere(&window.outputs, &here), "top": crate::placing::is_on_top(*id),
+                    "part": window.parent != 0, "elsewhere": is_elsewhere(&window.outputs, &here), "top": crate::placing::is_on_top(*id),
                 })
             })
             .collect()
@@ -225,6 +239,9 @@ impl Windows {
             "terminal-new-window" => (&["ctrl", "shift"], "n"),
             _ => return Err("Unknown request".into()),
         };
+        if name == "new-private-window" {
+            crate::window_pictures::private_next();
+        }
         crate::keyboard::press(held, key)
     }
 
@@ -264,6 +281,47 @@ impl Windows {
             }
         }
         Err("This window does not answer".into())
+    }
+
+    pub fn has_shell(&self) -> bool {
+        self.shell.lock().unwrap().is_some()
+    }
+
+    pub fn in_front(&self) -> Option<Front> {
+        let shell = *self.shell.lock().unwrap();
+        let state = self.state.lock().unwrap();
+        let (id, window) = state.windows.iter().find(|(id, window)| window.active && Some(**id) != shell && !is_helper(window))?;
+        Some(Front { id: *id, parent: window.parent, title: window.title.clone(), is_full: window.full, outputs: self.globals(window) })
+    }
+
+    /// The global numbers of the displays that a window is on.
+    fn globals(&self, window: &Window) -> Vec<u32> {
+        let outputs = self.outputs.lock().unwrap();
+        outputs.known.iter().filter(|(id, _)| window.outputs.contains(id)).map(|(_, name)| *name).collect()
+    }
+
+    /// The global number of the display of the shell.
+    pub fn home(&self) -> Option<u32> {
+        let shell = (*self.shell.lock().unwrap())?;
+        self.state.lock().unwrap().windows.get(&shell).and_then(|window| self.globals(window).first().copied())
+    }
+
+    /// The windows of apps: number, app, title.
+    pub fn titles(&self) -> Vec<(u32, String, String)> {
+        let shell = *self.shell.lock().unwrap();
+        let state = self.state.lock().unwrap();
+        let of_apps = state.windows.iter().filter(|(id, _)| Some(**id) != shell);
+        of_apps.map(|(id, window)| (*id, window.app.clone(), window.title.clone())).collect()
+    }
+
+    /// Gives the keys to the window that had them last, or to the shell.
+    pub fn next(&self) {
+        let shell = *self.shell.lock().unwrap();
+        let state = self.state.lock().unwrap();
+        let is_open = |id: &&u32| state.windows.get(id).is_some_and(|window| !window.minimized && !is_helper(window));
+        if let Some(id) = state.order.iter().rev().find(is_open).copied().or(shell) {
+            self.activate(id);
+        }
     }
 
     /// The name by which its app calls itself.
@@ -314,8 +372,7 @@ impl Windows {
     /// those that stay on top of everything, are put away.
     pub fn clear(&self) {
         let Some(shell) = *self.shell.lock().unwrap() else { return };
-        let is_last = |(id, window): &(&u32, &Window)| window.active && **id != shell;
-        let last = self.state.lock().unwrap().windows.iter().find(is_last).map(|(id, _)| *id);
+        let last = self.in_front().map(|front| front.id);
         // First, or the next window of an app would get the keys.
         self.front();
         let mut cleared = self.cleared.lock().unwrap();
@@ -343,6 +400,11 @@ impl Windows {
         away.iter().filter(|id| is_away(id)).for_each(|id| self.send(*id, 3, &[]));
         json!({ "front": front.filter(|id| state.windows.contains_key(id)) })
     }
+}
+
+/// Not a window for the user, see bin/universal-os-overlay and window_pictures.rs.
+fn is_helper(window: &Window) -> bool {
+    window.app == "universal-os-backdrop" || window.app.starts_with(crate::window_pictures::NAME)
 }
 
 /// On another display than the shell, whose desktops do not change what is seen there.

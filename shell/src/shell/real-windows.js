@@ -231,6 +231,16 @@ export async function pictureBehind() {
   await prepared?.path;
 }
 
+/** Ends when the bridge has a new small picture of the window in front, see window-pictures.js. */
+let renewed = Promise.resolve();
+export function renewPicture() {
+  if (above && visible().length && !screenIsLocked())
+    renewed = call('windows.renew').catch(() => {});
+  return renewed;
+}
+/** Whoever makes a picture needs the window to stay in front, but nobody waits long for that. */
+const soonRenewed = () => Promise.race([renewed, pause(200)]);
+
 /** With what is behind the cards that are above everything, or they would stay on the picture. */
 function takePicture() {
   const path = call('screen.picture').catch(() => null);
@@ -455,6 +465,7 @@ async function cover() {
   if (!isFresh) prepared = takePicture();
   const { behind } = prepared;
   const path = await prepared.path;
+  await soonRenewed();
   prepared = null;
   if (!covered) return;
   if (path) {
@@ -622,6 +633,13 @@ export function initRealWindows() {
     endPeek();
     if (win) act(win, what);
   };
+  // Once it is away, no picture of it can be made.
+  async function putAway(key) {
+    const win = lastOf(key);
+    if (win && win === visible().at(-1)) renewPicture();
+    await soonRenewed();
+    change(win, 'minimize');
+  }
   setRealApps({
     // The page of Office is a window of the shell, and its documents are not.
     isReal: (id) => isReal(id) || (isOpen(id) && (!windows.has(id) || frontApp() === id)),
@@ -631,7 +649,7 @@ export function initRealWindows() {
       closeAll(key);
       dropWindow(key);
     },
-    minimize: (key) => change(lastOf(key), 'minimize'),
+    minimize: putAway,
     toggleFull: (key) => change(lastOf(key), isFull(key) ? 'window' : 'full'),
     prefer: (space) => shellFirst.add(space),
     loosen: (id) => beside && share(id),

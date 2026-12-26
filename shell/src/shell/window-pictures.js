@@ -1,15 +1,16 @@
 /**
  * Small pictures of open windows, for the preview over the dock and for the app switcher. A window
- * of the shell is copied and drawn small. Of a real app there is only the last picture from full
- * screen, as the compositor gives none of single windows. The others are a card with their icon.
+ * of the shell is copied and drawn small. Those of real apps are made by the bridge while they are
+ * in front, see system/src/window_pictures.rs. Without one there is a card with the icon.
  */
 import { $, $$, esc } from '../core/dom.js';
 import { copyOf } from '../core/snapshot.js';
+import { call, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { appName, iconFor } from '../data/apps.js';
-import { isAppLocked } from '../data/app-locks.js';
+import { hasAppLock, isAppLocked, locksAreKnown, onAppLocksChange } from '../data/app-locks.js';
 import { pictureOf } from './real-full.js';
-import { allRealWindows } from './real-windows.js';
+import { allRealWindows, onRealWindows } from './real-windows.js';
 import { windows, windowsOf } from './windows.js';
 
 /** The windows of an app: { id, key, title, real }. `id` is a number for those of real apps. */
@@ -52,15 +53,66 @@ function copyOfWindow(id, frame) {
   return stage;
 }
 
+function put(picture, frame) {
+  $('[data-extra="picture"]', frame)?.remove();
+  frame.classList.toggle('drawn', Boolean(picture));
+  if (!picture) return;
+  picture.dataset.extra = 'picture';
+  frame.prepend(picture);
+}
+
 /** Makes the pictures in this part of the page. They are gone with it. */
 export function fillPictures(root) {
-  for (const frame of $$('.window-picture:not([data-locked])', root)) {
-    const { picture: id } = frame.dataset;
-    const picture = 'real' in frame.dataset ? pictureOf(Number(id)) : copyOfWindow(id, frame);
-    $('.window-copy, canvas', frame)?.remove();
-    frame.classList.toggle('drawn', Boolean(picture));
-    if (!picture) continue;
-    picture.dataset.extra = 'picture';
-    frame.prepend(picture);
-  }
+  for (const frame of $$('.window-picture:not([data-locked], [data-real])', root))
+    put(copyOfWindow(frame.dataset.picture, frame), frame);
+  return fillReal(root);
+}
+
+/** Only those of real apps, which can be asked for again as soon as there is a newer one. */
+export async function fillReal(root) {
+  const frames = $$('.window-picture[data-real]:not([data-locked])', root);
+  if (!frames.length || !system) return;
+  const idOf = (frame) => Number(frame.dataset.picture);
+  const found = await call('windows.pictures', frames.map(idOf)).catch(() => ({}));
+  const drawn = frames.map(async (frame) => {
+    const address = found[idOf(frame)];
+    if (!address) return put(pictureOf(idOf(frame)), frame);
+    const image = new Image();
+    image.alt = '';
+    image.src = address;
+    // The one before stays until this one can be drawn.
+    await image.decode().then(
+      () => mayShow(idOf(frame)) && put(image, frame),
+      () => {},
+    );
+  });
+  await Promise.all(drawn);
+}
+
+/* ---------- Which windows may have one ---------- */
+
+const hasLock = ({ key, program }) => hasAppLock(key) || hasAppLock(program);
+const allowed = () => (locksAreKnown() ? allRealWindows().filter((win) => !hasLock(win)) : []);
+const mayShow = (id) => allowed().some((win) => win.id === id);
+let told = null;
+/** One after the other, or an older list could be the last to arrive. */
+let telling = Promise.resolve();
+
+function tell() {
+  // In a fixed order, so that nothing is sent when only another window comes to the front.
+  const ids = allowed()
+    .map(({ id }) => id)
+    .sort((a, b) => a - b);
+  if (ids.join() === told) return;
+  told = ids.join();
+  telling = telling.then(() => call('windows.pictured', ids)).catch(() => (told = null));
+  for (const frame of $$('.window-picture[data-real]'))
+    if (!ids.includes(Number(frame.dataset.picture))) put(null, frame);
+}
+
+/** An app with a password never has a picture, also while it is open. */
+export function initWindowPictures() {
+  if (!system) return;
+  onRealWindows(tell);
+  onAppLocksChange(tell);
 }

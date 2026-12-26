@@ -6,6 +6,7 @@
 
 use crate::run::Answer;
 use crate::virtual_keyboard;
+use crate::window_pictures;
 use crate::windows::Windows;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -50,6 +51,12 @@ const EVERYWHERE: u32 = 254;
 /// Gives the shell the keys while the apps stay above it.
 const SHELL: u32 = 253;
 const IS_SHELL: &str = r#"<query identifier="*title_universal_os_*" />"#;
+
+/// The two helpers of window_pictures.rs, right behind and right above the window in front, and
+/// back again behind everything. These are keys of a keyboard that only that module has.
+const TINTS: [(u32, u32); 2] = [(TINTS_IN, 252), (TINTS_OUT, 251)];
+pub const TINTS_IN: u32 = 246;
+pub const TINTS_OUT: u32 = 247;
 
 /// Sides where labwc puts a window that was dragged to the edge.
 const EDGES: [(&str, &str); 4] = [("left", "left"), ("right", "right"), ("up", "top"), ("down", "bottom")];
@@ -96,8 +103,29 @@ fn everywhere_actions() -> String {
     let mut actions: String = ZONES.iter().map(|(name, _)| each(format!(r#"tiled_region="{name}""#), name)).collect();
     actions.extend(EDGES.iter().map(|(edge, zone)| each(format!(r#"tiled="{edge}""#), zone)));
     let edges: String = EDGES.iter().map(|(edge, _)| format!(r#"<query tiled="{edge}" />"#)).collect();
-    let known = format!(r#"{IS_SHELL}<query iconified="yes" /><query tiled_region="*" />{edges}"#);
+    let known = format!(r#"{IS_SHELL}<query identifier="{}-*" /><query iconified="yes" /><query tiled_region="*" />{edges}"#, window_pictures::NAME);
     actions + &format!(r#"<action name="ForEach">{known}<else>{}</else></action>"#, tell("none"))
+}
+
+fn tint_actions(key: u32) -> String {
+    let each = |word: &str, act: &str| {
+        let name = window_pictures::NAME;
+        format!(r#"<action name="ForEach"><query identifier="{name}-{word}" /><then><action name="{act}" /></then></action>"#)
+    };
+    match key {
+        TINTS_IN => each("below", "Raise") + r#"<action name="Raise" />"# + &each("above", "Raise"),
+        _ => each("above", "Lower") + &each("below", "Lower"),
+    }
+}
+
+/// The keymap of the keyboard with these two keys. In a keymap, 8 more is the same key.
+pub fn keymap() -> String {
+    let codes: String = TINTS.iter().map(|(key, _)| format!("<K{key}> = {}; ", key + 8)).collect();
+    let signs: String = TINTS.iter().map(|(key, number)| format!("key <K{key}> {{ [ {} ] }}; ", sign(*number))).collect();
+    format!(
+        "xkb_keymap {{\nxkb_keycodes \"own\" {{ minimum = 8; maximum = 255; {codes}}};\nxkb_types \"own\" {{ include \"complete\" }};\n\
+         xkb_compatibility \"own\" {{ include \"complete\" }};\nxkb_symbols \"own\" {{ {signs}}};\n}};\n\0"
+    )
 }
 
 pub fn keybinds() -> String {
@@ -109,6 +137,7 @@ pub fn keybinds() -> String {
         lines += &keybind(number_of(name).unwrap_or(0), action);
     }
     lines += &keybind(EVERYWHERE, &everywhere_actions());
+    TINTS.iter().for_each(|(key, number)| lines += &keybind(*number, &tint_actions(*key)));
     lines += &keybind(SHELL, &format!(r#"<action name="ForEach">{IS_SHELL}<then><action name="Focus" /></then></action>"#));
     lines
 }
@@ -129,6 +158,10 @@ static ONE_BY_ONE: Mutex<()> = Mutex::new(());
 
 pub fn is_on_top(window: u32) -> bool {
     ON_TOP.lock().unwrap().contains(&window)
+}
+
+pub fn is_any_on_top() -> bool {
+    !ON_TOP.lock().unwrap().is_empty()
 }
 
 pub fn forget(window: u32) {
@@ -221,8 +254,8 @@ mod tests {
     fn every_key_is_there_once() {
         let text = keybinds();
         let keys: Vec<_> = text.lines().filter_map(|line| line.split('"').nth(1)).collect();
-        assert_eq!(keys.len(), 3 + ZONES.len() + ACTS.len());
-        assert!(number_of(ACTS[ACTS.len() - 1].0).unwrap() < SHELL);
+        assert_eq!(keys.len(), 3 + TINTS.len() + ZONES.len() + ACTS.len());
+        assert!(number_of(ACTS[ACTS.len() - 1].0).unwrap() < TINTS[1].1);
         assert_eq!(keys.iter().collect::<BTreeSet<_>>().len(), keys.len());
         assert_eq!((sign(1).as_str(), sign(6).as_str(), sign(255).as_str()), ("braille_dots_1", "braille_dots_23", "braille_dots_12345678"));
         assert_eq!(number_of("where"), Some(1));

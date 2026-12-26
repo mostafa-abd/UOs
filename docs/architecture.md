@@ -649,7 +649,13 @@ The compositor knows nothing of the row of desktops, so the page keeps which win
 
 An app in full screen covers the whole display and gets everything that the pointer does. So the overlay puts a line at the top and at the bottom that is one point high and cannot be seen (`windows.edges`). When the pointer stays there, the page comes to the front with the menu bar and a title bar, or with the dock (`shell/real-full.js`). The same line brings back a dock that hides. While the spaces slide, and in Mission Control, the last picture of the app stands in for it.
 
-`shell/window-pictures.js` makes the small pictures of windows for the app switcher and for the preview over the dock (`shell/dock-peek.js`), and only while one of them is open. A window of the shell is a small copy of its elements. labwc 0.8 has no protocol for the picture of a single window, only of whole displays, so real apps are cards with their icon, except for the last picture of one in full screen. An app that is locked shows no picture.
+`shell/window-pictures.js` makes the small pictures of windows for the app switcher and for the preview over the dock (`shell/dock-peek.js`), and only while one of them is open. A window of the shell is a small copy of its elements. Those of real apps come from the bridge (`system/src/window_pictures.rs`).
+
+labwc 0.8 only copies whole displays, and does not tell where a window is. So two nearly clear windows of the bridge fill the display for a moment, one right behind the window in front and one right above it. The display is copied twice, once while they add a trace of blue and of red, and once without. What got only the red lies between them and is the window. What lies above or behind it got none, or both, and is left out.
+
+- **When.** Shortly after a window came to the front, when nobody touched anything for two seconds, and when the switcher or the preview opens, or the window is minimized. Nothing runs in between. So a window that is behind others shows how it looked when it was in front the last time.
+- **How much.** At most 440 × 300 points each, 16 pictures and 3 MB, only in memory. A picture goes with its window.
+- **Which not.** The page tells the bridge which windows may have one (`windows.pictured`), and apps with a password are never among them. None is made while the screen is locked or recorded. Private windows of browsers have none. Brave only names them in the title of the first page, so a second window of a browser that opened with any other page has none either. A window that always stays on top has none, and one that is mostly covered by such a window keeps the picture from before.
 
 While a real app has the keys, the page does not hear that `⌥` is let go. The compositor tells every program which of these keys are held, so the bridge follows them and says when the app switcher has to switch.
 

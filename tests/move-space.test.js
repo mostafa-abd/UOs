@@ -12,7 +12,10 @@ test('the space for the replacement is counted as the installer counts it', opti
   assert.equal(run.stderr, '');
   const seen = JSON.parse(run.stdout);
   assert.equal(seen.Files, '5 False', 'kept files on the drive of Windows, decided or not');
-  assert.equal(seen.InKept, '13 False', 'a part in a kept folder is copied to both places');
+  assert.equal(seen.InKept, '10 False', 'a part in a kept folder shares its space');
+  assert.equal(seen.OutKept, '10 False', 'also when it is not in the package');
+  assert.equal(seen.Nearest, '13 False', 'the nearest folder decides');
+  assert.equal(seen.OtherDrive, '2 False', 'a kept folder on another drive changes nothing');
   assert.equal(seen.InLeft, '3 False');
   assert.equal(seen.Away, '5 False', 'a part on another drive is copied too');
   assert.equal(seen.AwayOut, '2 False', 'a part on another drive is taken as a whole');

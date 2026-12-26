@@ -21,7 +21,7 @@ Nothing is written until you select "Create the package". Windows is not changed
 
 The installer makes the Windows partition smaller and places Universal OS behind it. Until you confirm the move, everything that you transfer therefore exists twice. The summary and the last page show the calculation of the installer, in units of 1,000,000,000 bytes:
 
-- **Required:** 12 GB for the system, all files that you keep on the Windows drive, all parts of the programs that you transfer, and 2 percent. At least 16 GB are required. A part of a program that lies in a kept folder counts twice, because it is copied to both places. Parts on another drive count as well.
+- **Required:** 12 GB for the system, all files that you keep on the Windows drive, all parts of the programs that you transfer, and 2 percent. At least 16 GB are required. A part of a program that lies in a kept folder on the Windows drive does not count again, because both copies share their space. Every other part counts in full, also a part on another drive.
 - **Can be made available:** the free space and the page and sleep files of Windows, without 2 GB that Windows needs. A package on the Windows drive requires space there too.
 
 If space is missing, the window states how much. It opens the storage page of Windows, where you can delete temporary files, and lists the largest folders, so that you can leave them behind or move them to another drive. Universal OS deletes nothing itself. The space is calculated again when you return to the window. You can create the package before there is enough space, but the replacement cannot start.

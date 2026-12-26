@@ -19,13 +19,23 @@ function Get-ProgramNode($Rows, $Choice, [string] $System) {
     }
 }
 
+# Whether a path on the drive of Windows is in a kept folder. $Kept: path -> decision. The nearest counts.
+function Test-InKept([string] $Path, $Kept, [string] $System) {
+    if (-not (Test-Inside $Path "$System\")) { return $false }
+    for ($one = $Path.TrimEnd('\'); $one; $one = Split-Path $one) { if ($Kept.ContainsKey($one)) { return $Kept[$one] } }
+    return $false
+}
+
 # What the new system takes over: every kept file on the drive of Windows once, and every part of a
-# kept program in full. A part inside a kept folder is copied to both places, so it counts twice, and
-# a part on another drive counts too. $WithLocked: there is a password, so locked files come along.
+# kept program. A part inside a kept folder does not count again, because the new system shares the
+# space of both copies. Every other part counts in full, also one on another drive. $WithLocked: there is a password, so locked files come along.
 # $Extra: files with sign-ins and passwords, by path.
 # Gives the bytes, and whether something is not counted yet.
 function Get-ComingBytes($Choice, $Temporary, $Nodes, $Programs, [string] $System, [bool] $WithLocked, [string[]] $Extra) {
     $sum = 0L; $open = $false
+    $kept = @{}
+    foreach ($node in $Choice) { $kept[$node.Path.TrimEnd('\')] = (Get-Decision $node) -ne $false }
+    foreach ($node in $Nodes) { $kept[$node.Path.TrimEnd('\')] = $true }
     foreach ($node in $Choice) {
         if ((Get-Decision $node) -eq $false -or -not (Test-Inside $node.Path "$System\")) { continue }
         if ($node.Bytes -lt 0) { $open = $true } else { $sum += $node.Bytes }
@@ -43,6 +53,7 @@ function Get-ComingBytes($Choice, $Temporary, $Nodes, $Programs, [string] $Syste
         foreach ($size in $item.Sizes) {
             if ($size.Kind -eq 'data' -and -not $item.Data) { continue }
             if ($size.Locked) { if ($WithLocked) { $sum += $size.Bytes }; continue }
+            if (Test-InKept $size.Path $kept $System) { continue }
             # A piece can be left out of the package. What stays on its drive is taken from there as a whole.
             if ($size.Stays -or $item.Out -notcontains $size.Path) { $sum += $size.Bytes }
         }

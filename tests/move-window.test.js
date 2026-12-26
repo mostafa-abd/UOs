@@ -48,6 +48,8 @@ test('an Arabic text has the same places for names and sizes', () => {
   // Windows PowerShell does not tell "Left" from "left" here.
   const names = Object.keys(arabic).map((text) => text.toLowerCase());
   assert.equal(new Set(names).size, names.length);
+  // One word for a password everywhere: the one that Universal OS uses.
+  assert.doesNotMatch(JSON.stringify(arabic) + read('extension/ar.js'), /مرور/);
   const places = (text) => find(text, /(\{\d\})/g).toSorted();
   for (const [text, words] of Object.entries(arabic)) {
     assert.deepEqual(places(words), places(text), text);

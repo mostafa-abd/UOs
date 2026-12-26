@@ -58,8 +58,8 @@ test('the file holds what the design says, and opens with the password', async (
   );
   assert.deepEqual(data.history, [{ url: 'https://a.test/', visitCount: 3 }]);
   assert.deepEqual(data.extensions, [{ id: 'one', name: 'One', enabled: false }]);
-  const file = Buffer.from(await lock(data, 'كلمة مرور طويلة'));
-  assert.deepEqual(open(file, 'كلمة مرور طويلة'), data);
+  const file = Buffer.from(await lock(data, 'كلمة سر طويلة'));
+  assert.deepEqual(open(file, 'كلمة سر طويلة'), data);
   for (const word of ['c0-value', 'site.example', 'a.test']) assert.ok(!file.includes(word), word);
 });
 

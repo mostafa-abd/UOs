@@ -3,7 +3,7 @@ export default {
   'Move to Universal OS': 'الانتقال إلى Universal OS',
   'Transfer your sign-ins': 'نقل تسجيلات الدخول',
   'This page saves your sign-ins in one file, so that you do not have to sign in to every website again. You choose the password that opens the file.':
-    'تحفظ هذه الصفحة تسجيلات الدخول في ملف واحد، حتى لا تضطر إلى تسجيل الدخول إلى كل موقع من جديد. وأنت من يختار كلمة المرور التي تفتح الملف.',
+    'تحفظ هذه الصفحة تسجيلات الدخول في ملف واحد، حتى لا تضطر إلى تسجيل الدخول إلى كل موقع من جديد. وأنت من يختار كلمة السر التي تفتح الملف.',
   'The file contains': 'يحتوي الملف على',
   'The cookies that keep you signed in to websites':
     'ملفات تعريف الارتباط التي تُبقيك مسجّل الدخول إلى المواقع',
@@ -11,7 +11,7 @@ export default {
   'The names of your extensions': 'أسماء الإضافات',
   'The file does not contain': 'لا يحتوي الملف على',
   'Your saved passwords. The window "Move to Universal OS" explains how to transfer them.':
-    'كلمات المرور المحفوظة. تشرح نافذة «الانتقال إلى Universal OS» طريقة نقلها.',
+    'كلمات السر المحفوظة. تشرح نافذة «الانتقال إلى Universal OS» طريقة نقلها.',
   'The data of private windows': 'بيانات النوافذ الخاصة',
   'The other profiles of this browser. Repeat this step in every profile that you use.':
     'الملفات الشخصية الأخرى في هذا المتصفح. كرّر هذه الخطوة في كل ملف شخصي تستخدمه.',
@@ -20,16 +20,15 @@ export default {
   'Name of this profile': 'اسم هذا الملف الشخصي',
   'Copy the name from the window "Move to Universal OS". You can leave this field empty if this browser has only one profile.':
     'انسخ الاسم من نافذة «الانتقال إلى Universal OS». يمكنك ترك هذا الحقل فارغًا إذا كان في هذا المتصفح ملف شخصي واحد فقط.',
-  'Password for the file': 'كلمة مرور الملف',
+  'Password for the file': 'كلمة سر الملف',
   'Enter the password that you chose in the window "Move to Universal OS". It has at least 10 characters.':
-    'أدخل كلمة المرور التي اخترتها في نافذة «الانتقال إلى Universal OS». وهي تتكون من 10 أحرف على الأقل.',
-  'Repeat the password': 'تأكيد كلمة المرور',
+    'أدخل كلمة السر التي اخترتها في نافذة «الانتقال إلى Universal OS». وهي تتكون من 10 أحرف على الأقل.',
+  'Repeat the password': 'تأكيد كلمة السر',
   'Remember this password. You need it once on Universal OS, and nobody can open the file without it.':
-    'تذكّر كلمة المرور هذه. ستحتاج إليها مرة واحدة على Universal OS، ولا يمكن لأي شخص فتح الملف دونها.',
+    'تذكّر كلمة السر هذه. ستحتاج إليها مرة واحدة على Universal OS، ولا يمكن لأي شخص فتح الملف دونها.',
   'Save the file': 'حفظ الملف',
-  'The password must have at least 10 characters.':
-    'يجب أن تتكون كلمة المرور من 10 أحرف على الأقل.',
-  'The two passwords do not match.': 'كلمتا المرور غير متطابقتين.',
+  'The password must have at least 10 characters.': 'يجب أن تتكون كلمة السر من 10 أحرف على الأقل.',
+  'The two passwords do not match.': 'كلمتا السر غير متطابقتين.',
   'The file is being created. This takes a moment.': 'يجري إنشاء الملف. يستغرق ذلك لحظات.',
   'The file could not be created. Close other programs and try again.':
     'تعذّر إنشاء الملف. أغلق البرامج الأخرى ثم أعد المحاولة.',

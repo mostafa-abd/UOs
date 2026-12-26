@@ -63,7 +63,7 @@ The numbers come from [a test that really opens the apps](docs/app-tests.md) eve
 - **Backup and earlier versions:** to a USB disk by the hour or the day, a page that goes back in time for one file or a folder, and updates that can be taken back
 - **Clean removal:** an app leaves with its data, its settings and the parts that only it needed. You see the sizes first, and choose what stays
 - **Cleaner:** one button for temporary files, with real numbers, and a list of the apps that use the most memory
-- **Resource Saver:** apps that you do not see sleep and give back memory, and wake up when you need them
+- **Resource Saver:** apps that you do not see sleep, give back a part of their memory, and wake up when you need them
 - **Dock and menu bar:** keep any app, file or folder in the dock, full menus for the built-in apps, Control Center, widgets, messages where you want them, and a monitor for processor, memory and temperature
 - **Your look:** light and dark, any theme color, glass from clear to tinted, icon styles, 3D emoji, and your own picture as the wallpaper
 - **Arabic everywhere,** from right to left, also while installing and on the locked screen, with a correction for words while you write

@@ -89,7 +89,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Dock and menu bar.** Icons without room are behind an arrow. Rest the pointer on an app to see its windows, and right-click it for its last files and its own actions. The clock shows the month with today's events. Network, battery and sound open as small lists. Notifications of one app are one pile.
 - **Airplane mode** turns off Wi-Fi, Bluetooth and mobile internet, and brings back what was on before. The light of the keyboard has a slider and its keys work. Not tried on a real computer yet.
 - Night Light at your own times, a picture of its own for the locked screen, and eight more wallpapers for day and night.
-- **Resource Saver.** Apps that you do not see sleep and give back memory, and wake up when you need them. System Settings has the levels and exceptions.
+- **Resource Saver.** Apps that you do not see sleep, give back a part of their memory, and wake up when you need them. System Settings has the levels and exceptions.
 - **Activity** shows the disk, the network and the graphics card for each app, and every core of the processor.
 - **Passwords.** All saved passwords are on one page of System Settings, behind your password or PIN. Brave keeps passwords and sign-ins closed with a key of your account.
 - **Files and photos of apps.** Choose which folders each app may reach. The page says for which kinds of apps this works.

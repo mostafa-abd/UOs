@@ -771,7 +771,8 @@ pub fn prepare(news: impl Fn(Value) + Send + Sync + 'static) {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::files::{copy, duplicate, empty_trash, make_folder, put_back, read_text, rename, set_tag, throw_away};
+    use crate::files::{copy, duplicate, empty_trash, make_folder, put_back, read_text, rename, throw_away};
+    use crate::tags;
     use crate::text;
 
     /// Everything that the page and Files do with a locked folder. The test in files.rs calls it,
@@ -811,7 +812,7 @@ pub mod tests {
         rename("Documents/Secret", "Private 1%").unwrap();
         assert_eq!((mode("Documents/Private 1%"), known("Documents/Secret")), (0o500, None));
         assert_eq!(known("Documents/Private 1%").unwrap()["state"], "locked");
-        set_tag("Documents/Private 1%", "red").unwrap();
+        tags::set("Documents/Private 1%", &json!(["red"])).unwrap();
         assert_eq!(copy("Documents/Private 1%", "").unwrap(), "Private 1%");
         throw_away("Documents/Private 1%").unwrap();
         assert_eq!(known("Documents/Private 1%"), None);
@@ -823,7 +824,7 @@ pub mod tests {
         assert_eq!(ask("open", path, json!({ "password": "wrong one" })), Err(WRONG_PASSWORD.into()));
         assert_eq!(mode(path), 0o500);
         ask("open", path, json!({ "password": PASSWORD, "stay": "lock" })).unwrap();
-        assert_eq!((look("Documents", "Private 1%")["lock"].clone(), look("Documents", "Private 1%")["tag"].clone()), ("open".into(), "red".into()));
+        assert_eq!((look("Documents", "Private 1%")["lock"].clone(), look("Documents", "Private 1%")["tags"].clone()), ("open".into(), json!(["red"])));
         assert_eq!(read_text("Documents/Private 1%/plan.txt").unwrap(), "the plan");
         assert_eq!(leaving(), [home.join(path)]);
         looked_at_while_open(home, path);
@@ -845,9 +846,9 @@ pub mod tests {
         assert!(text::kept().unwrap().as_array().unwrap().iter().any(|text| text["id"] == 77));
 
         // A tag that is put on the open folder is there when it is closed.
-        set_tag(path, "blue").unwrap();
+        tags::set(path, &json!(["blue", "red"])).unwrap();
         assert_eq!(ask("close", path, Value::Null).unwrap(), Value::Null);
-        assert_eq!((look("Documents", "Private 1%")["tag"].clone(), mode(path)), ("blue".into(), 0o500));
+        assert_eq!((look("Documents", "Private 1%")["tags"].clone(), mode(path)), (json!(["blue", "red"]), 0o500));
         assert!(!home.join(path).join("plan.txt").exists());
         nothing_is_left(home, path);
 
@@ -870,7 +871,7 @@ pub mod tests {
         assert_eq!(ask("free", path, json!({ "key": key })), Err(WRONG_KEY.into()));
         ask("free", path, json!({ "key": new })).unwrap();
         assert_eq!(read_text("Documents/Private 1%/plan.txt").unwrap(), "the plan");
-        assert_eq!((look("Documents", "Private 1%")["lock"].clone(), look("Documents", "Private 1%")["tag"].clone()), (Value::Null, "blue".into()));
+        assert_eq!((look("Documents", "Private 1%")["lock"].clone(), look("Documents", "Private 1%")["tags"].clone()), (Value::Null, json!(["blue", "red"])));
 
         for name in ["Private 1%", "Private 1% copy"] {
             throw_away(name).unwrap();

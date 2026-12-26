@@ -44,9 +44,9 @@ function take(path) {
   return node;
 }
 const kinds = { jpg: 'picture', txt: 'text' };
-const show = ([name, { items, bytes, tag, look }]) => ({
+const show = ([name, { items, bytes, tags = [], look }]) => ({
   ...{ name, kind: items ? 'folder' : (kinds[name.split('.')[1]] ?? 'file'), bytes },
-  ...{ tag, look, modified: 1, created: 1 },
+  ...{ tags, look, modified: 1, created: 1 },
 });
 
 export const calls = [];
@@ -61,7 +61,10 @@ export const answers = {
   'files.rename': (path, name) => put(split(path)[0], name, take(path)),
   'files.move': (path, to, name) => put(need(to), name || parts(path).at(-1), take(path)),
   'files.copy': (path, to) => put(need(to), parts(path).at(-1), structuredClone(need(path))),
-  'files.tag': (path, tag) => void (need(path).tag = tag || null),
+  'files.tags': (path, tags) => {
+    need(path).tags = tags;
+    return { apart: false };
+  },
   'files.turn': (path, way) =>
     void (need(path).turns = [need(path).turns, way].filter(Boolean).join(' ')),
   'files.look': (path, look) => void (need(path).look = look || null),

@@ -152,6 +152,7 @@ mod storage;
 mod songs;
 mod speech;
 mod store;
+mod tags;
 mod takes;
 mod text;
 mod thumbs;
@@ -529,7 +530,10 @@ impl System {
             "files.readOnly" => properties::set_read_only(text(0), text(1) == "on"),
             "files.rights" => properties::set_rights(text(0), text(1)),
             "files.spreadRights" => properties::spread_rights(text(0)),
-            "files.tag" => files::set_tag(text(0), text(1)),
+            "files.tags" => tags::set(text(0), args.get(1).unwrap_or(&Value::Null)),
+            "tags.list" => Ok(tags::list()),
+            "tags.save" => tags::save(text(0), text(1), text(2)),
+            "tags.remove" => tags::remove(text(0)),
             "files.look" => looks::set(text(0), text(1)),
             "looks.keep" => looks::keep(text(0)),
             "files.trash" => files::throw_away(text(0)),

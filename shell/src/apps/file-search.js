@@ -9,8 +9,9 @@ import { numberText } from '../core/region.js';
 import { symbol } from '../art/icons.js';
 import { families } from '../data/file-families.js';
 import { findFiles } from '../data/find-files.js';
-import { addPlace, dropPlace, fillPlace, folderPath, folders, tags } from '../data/folders.js';
+import { addPlace, dropPlace, fillPlace, folderPath, folders } from '../data/folders.js';
 import { dateFilters, emptyQuery, isBlank, sizeFilters, specOf } from '../data/searches.js';
+import { allTags } from '../data/tags.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { segmented, toolGroup } from './ui.js';
 
@@ -147,7 +148,7 @@ export function searchBar(place) {
   )}${pick(
     'tag',
     'Any Tag',
-    Object.entries(tags).map(([id, [name]]) => [id, name]),
+    allTags().map(({ id, name }) => [id, esc(name)]),
     tag,
   )}<span class="grow"></span><button class="text-button" ${on('searches:save', place)} ${isBlank(queryOf(place)) || (saved && !folders[place].isChanged) ? 'disabled' : ''}>Save</button></div>`;
 }
@@ -199,6 +200,26 @@ function leave() {
   const place = hooks.current();
   if (place.startsWith('search-')) hooks.leave(folders[place].base);
   else hooks.redraw();
+}
+
+/* ---------- Tags ---------- */
+
+/** Every tag is a place, with the name that it has now. */
+export function showTagPlaces() {
+  const all = allTags();
+  const isGone = (place) =>
+    place.startsWith('tag-') && !all.some(({ id }) => place === `tag-${id}`);
+  for (const place of Object.keys(folders).filter(isGone)) {
+    if (hooks.current() === place) hooks.go('home');
+    stops.get(place)?.();
+    stops.delete(place);
+    dropPlace(place);
+  }
+  for (const { id, name } of all) {
+    const query = { ...emptyQuery, where: 'home', tag: id };
+    addPlace(`tag-${id}`, { name, mark: 'tag', look: 'tag', query });
+    folders[`tag-${id}`].name = name;
+  }
 }
 
 /* ---------- Saved searches ---------- */
@@ -258,13 +279,7 @@ function remove(place) {
 /** `current()`, `window()`, `go(place)`, `leave(place)` and `redraw()` belong to Files. */
 export function initSearch(more) {
   hooks = more;
-  for (const [id, [name]] of Object.entries(tags))
-    addPlace(`tag-${id}`, {
-      name,
-      mark: 'tag',
-      look: 'tag',
-      query: { ...emptyQuery, where: 'home', tag: id },
-    });
+  showTagPlaces();
   prefs.savedSearches.forEach(addSaved);
   registerActions({
     'files:find': openField,

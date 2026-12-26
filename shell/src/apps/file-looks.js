@@ -1,10 +1,11 @@
 /** Which look each folder has: its view, order, groups, columns and sizes. */
 import { prefs, setPref } from '../core/prefs.js';
-import { diskOf, folderPath, folders, tags } from '../data/folders.js';
+import { diskOf, folderPath, folders } from '../data/folders.js';
 import { carryLooks, lookOf, sortFiles, withLook } from '../data/file-order.js';
 import { familyOf, families } from '../data/file-families.js';
 import { openedAt } from '../data/file-history.js';
 import { sizeOfFolder } from '../data/folder-sizes.js';
+import { firstTag, tagPlace } from '../data/tags.js';
 import { vaultAround } from '../data/vaults.js';
 import { kindOf } from './previews.js';
 
@@ -61,7 +62,8 @@ export const about = {
   kindOf,
   openedOf: (item) => openedAt(item),
   sizeOf: (item) => (item.kind === 'folder' ? sizeOfFolder(item) : (item.bytes ?? null)),
-  tagOf: ({ tag }) => tags[tag]?.[0] ?? '',
+  tagOf: (item) => firstTag(item)?.name ?? '',
+  tagPlace,
   familyOf: (item) => families[familyOf(item)],
 };
 

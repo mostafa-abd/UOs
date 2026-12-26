@@ -2,9 +2,9 @@
 
 use super::fold::Fold;
 use super::words;
-use crate::attributes;
 use crate::files;
 use crate::run::Answer;
+use crate::tags;
 use serde_json::Value;
 use std::fs::Metadata;
 use std::path::Path;
@@ -20,7 +20,8 @@ pub struct Query {
     not: Vec<String>,
     ends: Vec<String>,
     kind: String,
-    tag: String,
+    /// All of them have to be at the file, by their ids.
+    tags: Vec<String>,
     since: Option<f64>,
     until: Option<f64>,
     from: Option<f64>,
@@ -60,7 +61,7 @@ impl Query {
             not: list(&spec["not"], fold),
             ends: list(&spec["ends"], fold),
             kind: word("kind"),
-            tag: word("tag"),
+            tags: spec["tags"].as_array().into_iter().flatten().filter_map(Value::as_str).take(MOST_WORDS).map(str::to_owned).collect(),
             since: spec["since"].as_f64(),
             until: spec["until"].as_f64(),
             from: spec["from"].as_f64(),
@@ -69,7 +70,7 @@ impl Query {
             names: spec["by"] != "content",
             content: spec["by"] != "name",
         };
-        let has_filter = !query.kind.is_empty() || !query.tag.is_empty() || query.asks_facts();
+        let has_filter = !query.kind.is_empty() || !query.tags.is_empty() || query.asks_facts();
         if query.words.is_empty() && query.not.is_empty() && query.ends.is_empty() && !has_filter {
             return Err("Type what you are looking for".into());
         }
@@ -102,7 +103,7 @@ impl Query {
 
     /// Whether the facts of a file have to be read at all.
     pub fn needs_facts(&self) -> bool {
-        self.asks_facts() || !self.tag.is_empty()
+        self.asks_facts() || !self.tags.is_empty()
     }
 
     pub fn fits(&self, path: &Path, about: &Metadata) -> bool {
@@ -115,7 +116,7 @@ impl Query {
             && self.until.is_none_or(|until| time < until)
             && self.from.is_none_or(|from| size >= from)
             && self.to.is_none_or(|to| size < to)
-            && (self.tag.is_empty() || attributes::read(path, files::TAG).is_some_and(|tag| tag == self.tag))
+            && (self.tags.is_empty() || tags::has_all(path, &self.tags))
     }
 
     /// Whether the words are in the text of a file, or some of them in its name.

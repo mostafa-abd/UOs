@@ -17,6 +17,7 @@ import {
   finishBatch,
   folders,
   forgetBelow,
+  giveTag,
   holderOf,
   isProtected,
   isTaken,
@@ -35,8 +36,6 @@ import {
   refreshFolders,
   renameItem,
   reverse,
-  setTag,
-  tags,
   titleOf,
   trashItem,
 } from '../data/folders.js';
@@ -84,6 +83,7 @@ import {
   searchBar,
   searchField,
   searchStatus,
+  showTagPlaces,
   sweepSearches,
 } from './file-search.js';
 import { lookFor } from './file-looks.js';
@@ -113,13 +113,14 @@ import {
   nameApp,
   renameAll,
 } from './file-rename.js';
+import { initTags, tagMenu, tagRows } from './file-tags.js';
 import { initStart, START, startRefs } from './file-start.js';
 import { openFile, openWithMenu } from './open-with.js';
 import { initOutsideFiles } from './outside-files.js';
 import { enterNetwork, initServers } from './servers.js';
 import { letterRow, shareMenu } from './share.js';
 import { playlistMenu } from './music.js';
-import { markOf, smallPicture, tagDot } from './previews.js';
+import { markOf, smallPicture, tagDots } from './previews.js';
 import {
   closeQuickLook,
   onQuickLookMove,
@@ -232,7 +233,7 @@ export function fileButton(place, item, extra = '', start = '') {
   const isRenaming = state.renaming === ref && !pane?.isBehind;
   const name = isRenaming
     ? `<input class="rename" value="${esc(titleOf(item))}" aria-label="New name" autocomplete="off" spellcheck="false">`
-    : `<span>${tagDot(item)}${esc(titleOf(item))}</span>`;
+    : `<span>${tagDots(item)}${esc(titleOf(item))}</span>`;
   // A field inside a button cannot take a space, so a file that is being renamed is a plain box.
   const tag = isRenaming ? 'div' : 'button';
   const first = `${start}${smallPicture(item)}${name}`;
@@ -904,17 +905,35 @@ function erase() {
 }
 
 /** The first click gives all items the tag, and the next one takes it away again. */
-function tagAll(refs, tag) {
-  const have = (ref) => findItem(ref)?.tag === tag;
+async function tagAll(refs, tag) {
+  const have = (ref) => Boolean(findItem(ref)?.tags?.includes(tag));
   const all = refs.every(have);
   const mine = state;
   const { chosen } = mine;
-  return changeAll(
+  await changeAll(
     refs.filter((ref) => have(ref) === all),
-    (ref, batch) => setTag(ref, tag, batch),
+    (ref, batch) => giveTag(ref, tag, !all, batch),
     '',
-    'Tag',
-  ).then(() => changed(chosen, mine));
+    'Tags',
+  );
+  changed(chosen, mine);
+  // What has lost the tag is not in its place any more.
+  if (mine.current.startsWith('tag-')) enterSearch(mine.current);
+  if (windows.has('info')) renderWindow('info');
+}
+/** The refs and the tag in the value of a button. A tag can have a "=" itself. */
+const readTag = (value) => {
+  const at = value.indexOf('=');
+  return [value.slice(0, at), value.slice(at + 1)];
+};
+
+/** The tags have other names, or there are others. Deleted ones are off all files now. */
+async function tagsChanged() {
+  showTagPlaces();
+  drawAll();
+  for (const app of ['info', 'settings']) if (windows.has(app)) renderWindow(app);
+  await refreshFolders(...Object.keys(folders).filter((id) => folders[id].loaded));
+  if (!state.renaming) changed(state.chosen);
 }
 
 /** On the real system something from another app can wait, which only the computer knows. */
@@ -1099,7 +1118,7 @@ function fileMenu(ref) {
       icon: 'trash',
       disabled: fixed,
     }) +
-    (item.kind === 'app' ? '' : line + tagRow(ref))
+    (item.kind === 'app' ? '' : line + tagRows(ref, refs))
   );
 }
 
@@ -1114,14 +1133,6 @@ function renameRow(ref, refs, keys = renameKeys()) {
   const label = one ? 'Rename' : `Rename ${refs.length} Items…`;
   return menuItem(label, 'files:rename', ref, { keys, icon: 'pen', disabled: !can });
 }
-
-const tagRow = (ref) =>
-  `<div class="tags">${Object.entries(tags)
-    .map(
-      ([id, [name, color]]) =>
-        `<button ${on('files:tag', `${ref}=${id}`)} aria-label="${name}" aria-pressed="${targets(ref).every((one) => findItem(one)?.tag === id)}" style="--color:${color}"></button>`,
-    )
-    .join('')}</div>`;
 
 const placeMenu = () =>
   menuItem('New Folder', 'files:new', '', { disabled: isClosed(state.current) }) +
@@ -1224,6 +1235,11 @@ function menus() {
         keys: '⌘R',
         disabled: none || many || !(item.original || item.kind === 'launcher'),
       }) +
+      tagMenu(
+        ref ?? '',
+        none ? [] : targets(ref),
+        none || item.kind === 'app' || placeOf(ref) === 'trash',
+      ) +
       line +
       menuItem('Move to Trash', 'files:trash', ref ?? '', {
         keys: '⌘⌫',
@@ -1456,9 +1472,14 @@ export const files = {
       },
       'files:put-back': (ref) =>
         changeAll(targets(ref), putBack, '', 'Put Back').then(() => changed(nothing)),
-      'files:tag': (pair) => {
-        const [ref, tag] = pair.split('=');
+      'files:tag': (value) => {
+        const [ref, tag] = readTag(value);
         tagAll(targets(ref), tag);
+      },
+      /** Exactly these files, whatever is chosen. */
+      'files:tag-only': (value) => {
+        const [refs, tag] = readTag(value);
+        tagAll(refs.split(' '), tag);
       },
       'files:empty-ask': askEmpty,
       'files:empty': () => (closeLayer(), change(() => emptyTrash(), 'Trash')),
@@ -1494,6 +1515,7 @@ export const files = {
       redraw: drawAll,
     });
     initSidebar({ redraw: drawAll });
+    initTags({ targets, give: tagAll, changed: tagsChanged });
     initPlaces({ redraw: drawAll });
     onWindowsChange(() => sweepSearches(allTabs().flatMap(shownIn)));
     initServers({ changed: drawAll });

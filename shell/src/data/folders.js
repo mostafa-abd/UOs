@@ -8,6 +8,7 @@ import { prefs } from '../core/prefs.js';
 import { system } from '../core/system.js';
 import { diskAt } from './disks.js';
 import { homeFiles } from './home-files.js';
+import { keptApart } from './tags.js';
 
 const real = system && homeFiles();
 
@@ -31,6 +32,7 @@ const plan = doc('System plan.odt', 'ODT', '#1c7fd6', '48 KB', {
 });
 const expenses = doc('Expenses.ods', 'ODS', '#23803c', '22 KB', {
   days: 12,
+  tags: ['green', 'purple'],
   table: [
     ['Item', 'Month', 'Cost'],
     ['Test computer', 'October', '120'],
@@ -86,15 +88,6 @@ const samples = {
 
 export const folders = real ? real.folders : samples;
 const builtIn = new Set([...Object.keys(folders), 'applications']);
-
-export const tags = {
-  red: ['Red', '#ff4b42'],
-  orange: ['Orange', '#ff9a0a'],
-  yellow: ['Yellow', '#ffcc02'],
-  green: ['Green', '#33c759'],
-  blue: ['Blue', '#0a84ff'],
-  purple: ['Purple', '#af52de'],
-};
 
 let nextId = 1;
 const factors = { KB: 1e3, MB: 1e6 };
@@ -406,7 +399,7 @@ export function makeAlias(ref, to, batch) {
   const isThere = folders[to].items.some(({ name }) => name === item.name);
   const name = isThere ? freeName(to, `${base} alias${end ?? ''}`) : item.name;
   const original = item.original ?? pathOf(ref);
-  return collect(batch, add(to, withId({ ...item, name, alias: true, original, tag: null })));
+  return collect(batch, add(to, withId({ ...item, name, alias: true, original, tags: [] })));
 }
 
 /** Puts an app into a folder, where a double click starts it. */
@@ -486,9 +479,12 @@ export function putBack(ref, batch) {
 
 export const emptyTrash = () => (real ? real.emptyTrash() : void (folders.trash.items = []));
 
-export function setTag(ref, tag, batch) {
+/** Gives an item a tag, see tags.js, or takes it away. The other ones stay. */
+export function giveTag(ref, id, isOn, batch) {
   const item = findItem(ref);
-  if (item) return setMark(ref, 'tag', item.tag === tag ? null : tag, batch);
+  if (!item) return;
+  const rest = (item.tags ?? []).filter((one) => one !== id);
+  return setMark(ref, 'tags', isOn ? [...rest, id] : rest, batch);
 }
 
 /** Gives an item another icon, see looks.js. Null brings its first one back. */
@@ -498,12 +494,13 @@ export const setLook = (ref, look, batch) => setMark(ref, 'look', look || null, 
 export const giveMark = (ref, what, value, batch, before) =>
   setMark(ref, what, value, batch, before);
 
-/** Gives an item a tag, or what else `what` is. Null takes it away. */
+/** Gives an item its tags, or what else `what` is. Null takes it away. */
 async function setMark(ref, what, value, batch, before = findItem(ref)[what] ?? null) {
   const item = findItem(ref);
   const step = { kind: 'set', what, path: pathOf(ref), before, after: value };
-  if (real) await real.setMark(holderOf(ref), item, what, value, batch);
-  else item[what] = value;
+  const done = real && (await real.setMark(holderOf(ref), item, what, value, batch));
+  if (!real) item[what] = value;
+  if (done?.apart && value.length) keptApart(item.path);
   note(batch, step);
 }
 

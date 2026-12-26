@@ -1,5 +1,6 @@
 /** Pictures of files, small as an icon and large as a preview. */
 import { esc } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { fileIcon, folderIcon } from '../art/icons.js';
 import { appLook, fileLook, folderLook } from '../art/look-icons.js';
 import { symbols } from '../art/symbols.js';
@@ -7,11 +8,12 @@ import { thumbnail } from '../art/wallpapers.js';
 import { appName, firstIcon, iconFor } from '../data/apps.js';
 import { findApp } from '../data/catalog.js';
 import { familyOf } from '../data/file-families.js';
-import { diskOf, folders, isLoaded, tags, textOf, titleOf } from '../data/folders.js';
+import { diskOf, folders, isLoaded, textOf, titleOf } from '../data/folders.js';
 import { endOf, fileUrl } from '../data/home-files.js';
 import { thumbOf, waitForThumb } from '../data/thumbs.js';
 import { drawable, readLook } from '../data/looks.js';
 import { markOfPath } from '../data/places.js';
+import { colorOf, isGivenName, tagsOf } from '../data/tags.js';
 
 /** What people call these files. */
 const words = {
@@ -148,8 +150,25 @@ export function firstPicture(item) {
   );
 }
 
-export const tagDot = (item) =>
-  tags[item.tag] ? `<i class="tag" style="--color:${tags[item.tag][1]}"></i>` : '';
+/** The color of a tag. One without a color is a ring. */
+export const tagDot = (tag) =>
+  `<i class="tag ${colorOf(tag) ? '' : 'no-color'}" style="--color:${colorOf(tag) || 'transparent'}"></i>`;
+/** More of them would leave no room for the name. */
+const MOST_DOTS = 3;
+/** The dots of a file, beside its name. */
+export function tagDots(item) {
+  const all = tagsOf(item);
+  if (!all.length) return '';
+  const names = all.map((tag) => (isGivenName(tag) ? t(tag.name) : tag.name)).join(', ');
+  return `<i class="tag-dots" role="img" aria-label="${esc(names)}" title="${esc(names)}" translate="no">${all.slice(0, MOST_DOTS).map(tagDot).join('')}</i>`;
+}
+/** The name of a tag. What people wrote themselves is not translated. */
+export const tagName = (tag) =>
+  isGivenName(tag) ? tag.name : `<span dir="auto" translate="no">${esc(tag.name)}</span>`;
+export const tagWords = (item) =>
+  tagsOf(item)
+    .map((tag) => `<span class="tag-word">${tagName(tag)}</span>`)
+    .join(', ');
 
 /** How much is in a folder. Nobody knows it of a locked one. */
 export const countItems = ({ target: place, lock }) => {

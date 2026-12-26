@@ -6,11 +6,11 @@ import { esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
 import { symbol } from '../art/icons.js';
 import { sayDate } from '../data/file-order.js';
-import { folders, parentOf, tags, titleOf } from '../data/folders.js';
+import { folders, parentOf, titleOf } from '../data/folders.js';
 import { freeOn } from '../data/free-space.js';
 import { drawView } from './file-views.js';
 import { about } from './file-looks.js';
-import { kindOf, largePreview, markOf, smallPicture } from './previews.js';
+import { kindOf, largePreview, markOf, smallPicture, tagWords } from './previews.js';
 
 /* ---------- Panes ---------- */
 
@@ -40,7 +40,7 @@ function preview(items) {
     ? '<p class="empty">Choose a file to see it here</p>'
     : items.length > 1
       ? `<b>${items.length} items</b>`
-      : `<div class="preview-stage">${largePreview(item)}</div><h3>${esc(titleOf(item))}</h3><small>${[kindOf(item), item.size].filter((one) => one && one !== '--').join(' · ')}</small><dl>${fact('Created', sayDate(item.created, now))}${fact('Modified', sayDate(item.modified, now))}${fact('Opened', sayDate(about.openedOf(item), now))}${fact('Tag', tags[item.tag]?.[0])}</dl>`;
+      : `<div class="preview-stage">${largePreview(item)}</div><h3>${esc(titleOf(item))}</h3><small>${[kindOf(item), item.size].filter((one) => one && one !== '--').join(' · ')}</small><dl>${fact('Created', sayDate(item.created, now))}${fact('Modified', sayDate(item.modified, now))}${fact('Opened', sayDate(about.openedOf(item), now))}${fact('Tags', tagWords(item))}</dl>`;
   return `<aside class="file-preview" data-key="preview" aria-label="Preview">${inside}</aside>`;
 }
 

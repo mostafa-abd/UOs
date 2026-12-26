@@ -67,7 +67,7 @@ fn starts(folder: &Value) -> Answer<Vec<Start>> {
 }
 
 /// This thread and what it starts only get what nobody else needs.
-fn give_way() {
+pub fn give_way() {
     unsafe {
         libc::setpriority(0, 0, 10);
         // The lowest of the usual classes for the disk: IOPRIO_WHO_PROCESS, best effort, 7.

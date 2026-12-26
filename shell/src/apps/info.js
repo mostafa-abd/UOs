@@ -9,7 +9,6 @@ import {
   onFoldersChange,
   placeOf,
   refreshFolders,
-  tags,
   titleOf,
   wayTo,
 } from '../data/folders.js';
@@ -23,6 +22,7 @@ import {
   sizeText,
 } from './file-facts.js';
 import { turnButtons } from './file-quick.js';
+import { tagPart } from './file-tags.js';
 import { foldout, initFoldouts } from './foldout.js';
 import { infoPart, initOpenWith } from './open-with.js';
 import { countItems, kindOf, largePreview, smallPicture } from './previews.js';
@@ -56,14 +56,19 @@ export const info = {
         body: '<p class="empty">This item is not here any more.</p>',
       };
     if (refs.length > 1)
-      return { className: 'info', title: `${refs.length} Items Info`, body: manyBody(refs) };
+      return {
+        className: 'info',
+        title: `${refs.length} Items Info`,
+        body: manyBody(refs) + tagPart(refs),
+      };
     const size = item.kind === 'folder' ? countItems(item) : (item.size ?? '--');
     const time = (date) => `${dateText(date, { dateStyle: 'long' })} at ${timeText(date)}`;
     return {
       className: 'info',
       title: `${esc(titleOf(item))} Info`,
       body: `<header>${iconButton(ref, item)}<div><b>${esc(titleOf(item))}</b><small>${size}</small></div></header>
-        ${foldout('General', `<dl>${line('Kind', kindOf(item))}${line('Size', sizeText(refs) ?? size)}${line('Where', esc(wayTo(holderOf(ref) ?? 'home')))}${line('Created', time(item.created))}${item.modified ? line('Modified', time(item.modified)) : ''}${originalLine(item)}${line('Tag', tags[item.tag]?.[0] ?? 'None')}${generalRows(ref)}</dl>`)}
+        ${foldout('General', `<dl>${line('Kind', kindOf(item))}${line('Size', sizeText(refs) ?? size)}${line('Where', esc(wayTo(holderOf(ref) ?? 'home')))}${line('Created', time(item.created))}${item.modified ? line('Modified', time(item.modified)) : ''}${originalLine(item)}${generalRows(ref)}</dl>`)}
+        ${item.kind === 'app' || placeOf(ref) === 'trash' ? '' : tagPart(refs)}
         ${factParts(ref)}
         ${infoPart(ref, () => renderWindow('info'))}
         ${foldout('Preview', `<div class="preview">${largePreview(item)}</div>${turnButtons(ref)}`)}`,

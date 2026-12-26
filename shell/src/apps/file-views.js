@@ -7,21 +7,12 @@ import { esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
 import { symbol } from '../art/icons.js';
 import { columns, columnTracks, groupFiles, sayDate } from '../data/file-order.js';
-import {
-  folders,
-  isLoaded,
-  parentOf,
-  placeOf,
-  refOf,
-  tags,
-  titleOf,
-  wayOf,
-} from '../data/folders.js';
+import { folders, isLoaded, parentOf, placeOf, refOf, titleOf, wayOf } from '../data/folders.js';
 import { formatBytes } from '../data/home-files.js';
 import { drawsThumbsAt } from '../data/thumbs.js';
 import { CLOSED } from '../data/vaults.js';
 import { about, shownItems } from './file-looks.js';
-import { kindOf, largePreview, tagDot } from './previews.js';
+import { kindOf, largePreview, tagDots, tagWords } from './previews.js';
 import { closedView } from './vault.js';
 
 let fileButton = () => '';
@@ -99,7 +90,7 @@ const cells = {
   opened: (item) => sayDate(about.openedOf(item), new Date(), prefs.filesRelativeDates),
   size: sizeText,
   kind: kindOf,
-  tag: (item) => (tags[item.tag] ? `${tagDot(item)}${tags[item.tag][0]}` : ''),
+  tag: (item) => tagDots(item) + tagWords(item),
   where: (item, place) => esc(wayOf(place, item)),
 };
 

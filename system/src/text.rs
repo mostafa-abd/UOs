@@ -264,7 +264,7 @@ mod tests {
         let (file, path) = (folder.join("خطة.txt"), format!("{top}/خطة.txt"));
         fs::write(&file, "\u{feff}one\r\n").unwrap();
         fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).unwrap();
-        crate::files::set_tag(&path, "red").unwrap();
+        crate::tags::set(&path, &json!(["red"])).unwrap();
         let first = open(&path).unwrap();
         assert_eq!(first["text"], "\u{feff}one\r\n", "nothing is changed on the way to the page");
         assert_eq!(first["readOnly"], false);
@@ -273,7 +273,7 @@ mod tests {
         assert_eq!(fs::read_to_string(&file).unwrap(), "two مرحبا\r\n");
         assert_eq!(saved["mark"], mark_of(&path).as_str(), "the answer is the mark of the new version");
         assert_eq!(file.metadata().unwrap().mode() & 0o7777, 0o640);
-        assert!(crate::files::list(&top, false).unwrap()[0]["tag"] == "red", "the tag stays");
+        assert!(crate::files::list(&top, false).unwrap()[0]["tags"] == json!(["red"]), "the tag stays");
         assert_eq!(names(&folder), ["خطة.txt"], "nothing is left over");
         fs::remove_dir_all(folder).unwrap();
     }

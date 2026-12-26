@@ -5,6 +5,7 @@
 
 use crate::files::why;
 use crate::run::Answer;
+use crate::tags::apart;
 use std::ffi::CString;
 use std::fs::{self, File, FileTimes};
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
@@ -36,6 +37,10 @@ fn c_path(path: &Path) -> CString {
 
 /// Gives an item a new name or folder on the same disk, without ever replacing what is there.
 pub fn move_new(from: &Path, to: &Path) -> io::Result<()> {
+    give_name(from, to).inspect(|()| apart::moved(from, to))
+}
+
+fn give_name(from: &Path, to: &Path) -> io::Result<()> {
     let (old, new) = (c_path(from), c_path(to));
     let done = unsafe { libc::renameat2(libc::AT_FDCWD, old.as_ptr(), libc::AT_FDCWD, new.as_ptr(), libc::RENAME_NOREPLACE) };
     if done == 0 {
@@ -222,7 +227,7 @@ fn fill(from: &Path, to: &Path, old: &fs::Metadata, depth: usize, fat: bool, way
     Ok(())
 }
 
-/// Dates, rights and notes such as the tag, as far as the disk knows them. The content does not
+/// Dates, rights and notes such as the tags, as far as the disk knows them. The content does not
 /// depend on them.
 fn dress(from: &Path, to: &File, old: &fs::Metadata, way: &Way) {
     // Files on a disk can belong to somebody else. The copy belongs to the user.
@@ -242,6 +247,7 @@ fn dress(from: &Path, to: &File, old: &fs::Metadata, way: &Way) {
 
 /// Waits until everything has arrived on the disk itself.
 pub fn settle(path: &Path) -> Answer<()> {
+    apart::flush();
     let folder = File::open(path.parent().unwrap_or(path)).map_err(why)?;
     if unsafe { libc::syncfs(folder.as_raw_fd()) } != 0 {
         return Err(why(io::Error::last_os_error()));
@@ -252,6 +258,10 @@ pub fn settle(path: &Path) -> Answer<()> {
 
 /// Deletes an original for which there is a copy. What came into it in the meantime stays.
 pub fn remove_copied(from: &Path, copy: &Path) -> io::Result<()> {
+    remove_same(from, copy).inspect(|()| apart::gone(from))
+}
+
+fn remove_same(from: &Path, copy: &Path) -> io::Result<()> {
     let (old, new) = (from.symlink_metadata()?, copy.symlink_metadata()?);
     if old.is_dir() && new.is_dir() {
         // A closed folder with a password may not be written, see vault/.
@@ -260,7 +270,7 @@ pub fn remove_copied(from: &Path, copy: &Path) -> io::Result<()> {
         }
         for entry in fs::read_dir(from)? {
             let name = entry?.file_name();
-            remove_copied(&from.join(&name), &copy.join(&name))?;
+            remove_same(&from.join(&name), &copy.join(&name))?;
         }
         return fs::remove_dir(from);
     }

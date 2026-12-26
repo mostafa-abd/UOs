@@ -114,6 +114,12 @@ A folder is listed once by `files.list`, and the shell sorts, groups and draws i
 
 Small pictures are where all desktops keep them, in `~/.cache/thumbnails`, so the ones of other programs count too. `thumbs.rs` makes at most two at a time, and only for what is on the screen: ffmpeg for photos, films and covers of music, poppler for PDF files, and libheif for photos of iPhones. Documents of LibreOffice bring their own picture. A large picture for Quick Look is made when it is asked for. The programs work in the closed room of the [archives](#archives), because the files come from anybody.
 
+### Tags
+
+`system/src/tags` keeps the names of the tags at the file, in `user.xdg.tags`, and the book `tags.json` knows the name and color of each tag, and which names it had before. A new name is therefore right at once for every file, also on a disk that is not plugged in or in a backup. Afterwards a walk with low priority writes the new names at the files, for other programs, and goes on after a restart. Names that the book does not know come from another desktop: they are shown without a color and stay as they are.
+
+`tags/apart.rs` is the list for disks without extended attributes, by the UUID of the disk and the path. `carry.rs`, `files.rs` and `transfer.rs` tell it when an item gets another place or is deleted. The page has the tags in `data/tags.js`, and all that is shown of them in `apps/file-tags.js`.
+
 ### Searching
 
 There is no index and no program in the background. `system/src/search/` walks the folders when somebody asks, with the lowest priority for the processor and the disk. It looks at all names first and then opens the files that can have words, the newest first. It reads text, web pages, RTF, Word, Excel, PowerPoint, LibreOffice and e-books itself, and PDF files with `pdftotext` in the closed room. Capital letters, accents and the forms of Arabic letters make no difference.

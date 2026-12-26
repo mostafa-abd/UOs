@@ -157,6 +157,14 @@ fn lasting_id(disk: &str, place: &Path) -> Option<String> {
     }
 }
 
+/// A name for the disk or the server that is open at a place. It is the same the next time.
+pub fn disk_name(place: &Path) -> Option<String> {
+    id_of(place).or_else(|| {
+        let (kind, source) = mounted_now(place)?;
+        (!source.starts_with("/dev")).then(|| format!("{kind} {}", source.display()))
+    })
+}
+
 /// The number that the file system of a disk keeps for ever, wherever it is plugged in.
 fn id_of(place: &Path) -> Option<String> {
     let device = mounted_now(place)?.1.canonicalize().ok()?;

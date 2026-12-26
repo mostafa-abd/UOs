@@ -2,12 +2,12 @@
 //! plugged in: "/disk:3/Pictures" is a folder on the disk with the number 3, see disks.rs.
 
 use crate::alias;
-use crate::attributes;
 use crate::carry::{self, move_new};
 use crate::disks;
 use crate::looks;
 use crate::properties::{is_read_only, refuse_read_only};
 use crate::run::{run, Answer};
+use crate::tags;
 use crate::traces;
 use crate::vault;
 use serde_json::{json, Value};
@@ -17,8 +17,6 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
-
-pub const TAG: &str = "user.universal-os.tag";
 
 pub fn home() -> PathBuf {
     std::env::var_os("HOME").map_or_else(|| "/".into(), PathBuf::from)
@@ -220,14 +218,6 @@ pub fn kind_of(path: &Path, is_folder: bool) -> &'static str {
     }
 }
 
-pub fn set_tag(path: &str, tag: &str) -> Answer<Value> {
-    let full = existing(path)?;
-    if tag.len() > 15 || !tag.bytes().all(|letter| letter.is_ascii_lowercase()) {
-        return Err("Unknown tag".into());
-    }
-    vault::dress(&full, || attributes::write(&full, TAG, tag).map(|()| Value::Null))
-}
-
 pub fn describe(path: &Path) -> Option<Value> {
     let name = path.file_name()?.to_str()?;
     let own = path.symlink_metadata().ok()?;
@@ -240,7 +230,7 @@ pub fn describe(path: &Path) -> Option<Value> {
     let mut item = json!({
         "name": name, "kind": kind_of(&original, about.is_dir()), "bytes": about.len(),
         "modified": time(about.modified()), "created": time(about.created()).or(time(about.modified())),
-        "tag": attributes::read(path, TAG).filter(|tag| tag.len() < 16), "look": looks::of(path, &own),
+        "tags": tags::of(path), "look": looks::of(path, &own),
     });
     if is_read_only(path) {
         item["readOnly"] = true.into();
@@ -260,7 +250,7 @@ pub fn describe(path: &Path) -> Option<Value> {
 /// A link on a disk. It is shown, so that it can be deleted, but nothing behind it is looked at.
 fn describe_link(entry: &fs::DirEntry) -> Option<Value> {
     let time = entry.metadata().ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64;
-    Some(json!({ "name": entry.file_name().to_str()?, "kind": "file", "bytes": 0, "modified": time, "created": time, "tag": null }))
+    Some(json!({ "name": entry.file_name().to_str()?, "kind": "file", "bytes": 0, "modified": time, "created": time, "tags": [] }))
 }
 
 fn describe_all(folder: &Path, on_disk: bool, hidden: bool) -> std::io::Result<Vec<Value>> {
@@ -697,6 +687,10 @@ pub fn erase_trashed(name: &str, disk: Option<u64>) -> Answer<Value> {
 
 /// Links are deleted themselves, never what they point to.
 pub fn remove(path: &Path) -> std::io::Result<()> {
+    remove_all(path).inspect(|()| tags::apart::gone(path))
+}
+
+fn remove_all(path: &Path) -> std::io::Result<()> {
     if !path.symlink_metadata()?.is_dir() {
         return fs::remove_file(path);
     }

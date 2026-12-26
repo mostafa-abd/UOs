@@ -12,7 +12,7 @@ import {
   putBack,
   refOf,
   renameItem,
-  setTag,
+  giveTag,
   trashItem,
 } from '../shell/src/data/folders.js';
 
@@ -47,10 +47,11 @@ test('the main folders cannot be renamed or thrown away', () => {
 
 test('tags switch on and off, and the Trash empties', () => {
   const ref = refOf('pictures', folders.pictures.items[0]);
-  setTag(ref, 'red');
-  assert.equal(findItem(ref).tag, 'red');
-  setTag(ref, 'red');
-  assert.equal(findItem(ref).tag, null);
+  giveTag(ref, 'red', true);
+  giveTag(ref, 'blue', true);
+  assert.deepEqual(findItem(ref).tags, ['red', 'blue']);
+  giveTag(ref, 'red', false);
+  assert.deepEqual(findItem(ref).tags, ['blue']);
   trashItem(ref);
   emptyTrash();
   assert.equal(folders.trash.items.length, 0);

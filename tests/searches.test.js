@@ -36,7 +36,7 @@ test('typed words, sentences and filters are told apart', () => {
 
 test('a query becomes plain data for the computer', () => {
   const wanted = spec({ text: 'tag:red bill', in: 'Documents', size: 'small', date: 'today' });
-  assert.deepEqual([wanted.in, wanted.words, wanted.tag], ['Documents', ['bill'], 'red']);
+  assert.deepEqual([wanted.in, wanted.words, wanted.tags], ['Documents', ['bill'], ['red']]);
   assert.deepEqual([wanted.from, wanted.to], [0, 1e6]);
   assert.equal(wanted.since, new Date('2026-12-25T00:00:00').getTime());
   assert.equal(spec({ where: 'home', in: 'Documents', text: 'a' }).in, null);
@@ -64,13 +64,20 @@ test('the best names come first', () => {
 });
 
 test('samples are filtered as the computer does it', () => {
-  const item = { name: 'Bill.pdf', kind: 'file', bytes: 5000, tag: 'red', modified: now };
+  const item = {
+    name: 'Bill.pdf',
+    kind: 'file',
+    bytes: 5000,
+    tags: ['blue', 'red'],
+    modified: now,
+  };
   const about = { family: 'pdf', text: 'Rent for October' };
   const ok = (query) => fits(item, spec(query), about);
   assert.ok(ok({ text: 'october' }));
   assert.ok(!ok({ text: 'october', by: 'name' }));
   assert.ok(!ok({ text: 'bill -rent' }));
   assert.ok(ok({ text: 'ext:pdf', date: 'today', size: 'small', kind: 'pdf', tag: 'red' }));
+  assert.ok(ok({ text: 'tag:red tag:blue' }) && !ok({ text: 'tag:red', tag: 'green' }));
   assert.ok(!ok({ text: 'bill', kind: 'picture' }));
   assert.ok(!ok({ text: 'bill', date: 'before' }));
 });

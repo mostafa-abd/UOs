@@ -1149,7 +1149,7 @@ pub mod tests {
         assert!(!old.exists() && files::read_text(&at("Work/Work/ملفات/a b.txt")).unwrap() == "hello");
         println!("LAB move back: {:?}", files::move_into(&at("Work/Work"), "Documents", ""));
         assert!(fs::read(old.join("big.bin")).unwrap().len() == 400 << 10 && files::list(&at("Work/Work"), false).is_err());
-        println!("LAB tag: {:?}", files::set_tag(&at("Work"), "red"));
+        println!("LAB tag: {:?}", crate::tags::set(&at("Work"), &json!(["red"])));
         println!("LAB full: {:?}", { fs::write(old.join("huge.bin"), vec![1u8; 60 << 20]).unwrap(); files::copy("Documents/Work", &top) });
         fs::remove_file(old.join("huge.bin")).unwrap();
         println!("LAB move of what is too large: {:?}", { fs::write(home.join("huge"), vec![1u8; 60 << 20]).unwrap(); files::move_into("huge", &top, "") });

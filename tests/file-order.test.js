@@ -31,6 +31,7 @@ const about = {
   openedOf: ({ name }) => (name === 'Work' ? 5 : null),
   sizeOf: ({ bytes }) => bytes ?? null,
   tagOf: ({ tag }) => tag ?? '',
+  tagPlace: ({ tag }) => (tag ? ['red', 'green'].indexOf(tag) : null),
 };
 const names = (items) => items.map(({ name }) => name);
 const sorted = (look) => names(sortFiles(list, look, about));
@@ -78,7 +79,7 @@ test('groups follow their own order, and the files in them the order of the view
     titles('name').map(({ title }) => title),
     ['A', 'B', 'W'],
   );
-  assert.equal(titles('tag').at(-1).title, 'No Tag');
+  assert.equal(titles('tag').at(-1).title, 'No Tags');
   assert.equal(groupFiles(list, 'none', about).length, 1);
 });
 

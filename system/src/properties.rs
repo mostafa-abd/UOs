@@ -107,7 +107,7 @@ fn give(path: &Path, mode: u32) -> Answer<()> {
 }
 
 /// Notes need the right to write, which an item that is read only does not give.
-fn with_leave<T>(path: &Path, work: impl FnOnce() -> Answer<T>) -> Answer<T> {
+pub fn with_leave<T>(path: &Path, work: impl FnOnce() -> Answer<T>) -> Answer<T> {
     let mode = mode_of(path)?;
     if mode & 0o200 != 0 {
         return work();

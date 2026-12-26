@@ -4,6 +4,7 @@
  */
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { isFresh } from '../core/fresh.js';
 import { call, onSystem, system } from '../core/system.js';
 import { earlierButton, hasEarlier, stillReadable } from '../apps/earlier.js';
 import { afterForm, formIsOpen, openForm, refuse, secret, send } from '../apps/password-dialog.js';
@@ -177,7 +178,7 @@ function watchTime() {
   const front = frontApp() ?? activeApp();
   for (const id of list) {
     if (id === front || !lastFront.has(id)) lastFront.set(id, Date.now());
-    else if (Date.now() - lastFront.get(id) > minutes * 60_000) lockNow(id);
+    else if (!isFresh(lastFront.get(id), minutes * 60_000)) lockNow(id);
   }
 }
 

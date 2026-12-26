@@ -1,6 +1,7 @@
 /** Widgets that show something of the user: a note, a picture, and what is playing. */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { isFresh } from '../core/fresh.js';
 import { t } from '../core/language.js';
 import { onPrefChange, prefs } from '../core/prefs.js';
 import { call, system } from '../core/system.js';
@@ -39,7 +40,7 @@ const photo = { path: '', time: 0 };
 
 /** Another picture every hour. The folder is read only while the widget is on the desktop. */
 async function nextPhoto(redraw) {
-  if (!system || !isShown('photos') || Date.now() - photo.time < HOUR) return;
+  if (!system || !isShown('photos') || isFresh(photo.time, HOUR)) return;
   photo.time = Date.now();
   const [found] = await Promise.all([call('files.collect', 'Pictures', 'picture'), findHome()]);
   photo.path = found[Math.floor(Math.random() * found.length)]?.path ?? '';

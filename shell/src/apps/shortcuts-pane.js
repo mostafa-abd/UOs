@@ -1,4 +1,5 @@
 /** Keyboard › Shortcuts: every shortcut with its keys, and the ones that the user made. */
+import { joined, t } from '../core/language.js';
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
@@ -56,7 +57,7 @@ let question = null;
 
 function askToTake(id, keys, list, owners) {
   question = { id, list };
-  const names = (list) => list.map(({ name }) => `“${esc(name)}”`).join(' and ');
+  const names = (list) => joined(list.map(({ name }) => `“${esc(t(name))}”`));
   const ours = owners.filter((owner) => owner.id);
   const text = [
     ours.length ? `They belong to ${names(ours)}, which will lose them if you use them here.` : '',
@@ -93,7 +94,7 @@ export function shortcutRow({ id, name, above, app }, detail = '') {
   const about = [
     detail,
     above || app ? '' : 'In the apps of Universal OS',
-    inside.length ? `Also ${inside.join(' and ')} while the desktop is in front` : '',
+    inside.length ? `Also ${joined(inside)} while the desktop is in front` : '',
   ];
   const note =
     recorded != null

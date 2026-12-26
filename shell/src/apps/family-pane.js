@@ -1,4 +1,5 @@
 /** System Settings › Screen Time: the own use of the computer, and limits for children. */
+import { joined } from '../core/language.js';
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
@@ -165,7 +166,7 @@ function weekendText() {
   const names = weekendOf(country()).map((day) =>
     dateText(new Date(2026, 1, 1 + day), { weekday: 'long' }),
   );
-  return new Intl.ListFormat('en').format(names);
+  return joined(names);
 }
 
 function restRows({ rest }) {

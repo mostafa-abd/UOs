@@ -75,6 +75,7 @@
     "A change counts from the next start of the app. An app that misses something may no longer work properly, and “All files” restores the access.": "يسري التغيير من التشغيل التالي للتطبيق. قد لا يعمل التطبيق جيدًا إذا نقصه شيء، و«كل الملفات» يعيد ذلك.",
     "A change counts from the next start of the app. With a limit, the app gets a hidden place of its own and does not see the settings of other apps. Save your files in the folders that are on, because what it saves elsewhere stays in that hidden place. The limit also counts when you type its name in the Terminal, but not when you type the whole path of the program.": "يسري التغيير من التشغيل التالي للتطبيق. مع الحد يحصل التطبيق على مكان مخفي خاص به ولا يرى إعدادات التطبيقات الأخرى. احفظ ملفاتك في المجلدات المفعّلة، لأن ما يحفظه في غيرها يبقى في ذلك المكان المخفي. يسري الحد أيضًا عندما تكتب اسمه في الطرفية، لكن ليس عندما تكتب المسار الكامل للبرنامج.",
     "A checksum to compare": "بصمة تحقق للمقارنة",
+    "Added: {t}": "أُضيف: {}",
     "Click to change to the next one": "النقرة تنتقل إلى التالية",
     "A click copies it": "النقر ينسخه",
     "A click copies it again": "النقر ينسخه مجددًا",
@@ -170,6 +171,7 @@
     "A recovery key has {} groups of {} letters. This one has {} letters": "في مفتاح الاسترداد {} مجموعات من {} أحرف. في هذا {} حرفًا",
     "A red line under misspelled English words in Notes, Mail and Messages": "خط أحمر تحت الكلمات الإنجليزية الخاطئة في الملاحظات والبريد والرسائل",
     "A red line under misspelled words in Text Editor, Notes, Mail and all other places where you write in our apps. Right-click a word for suggestions": "خط أحمر تحت الكلمات الخاطئة في محرر النصوص والملاحظات والبريد وحيثما تكتب في تطبيقاتنا. انقر بالزر الأيمن على الكلمة للمساعدة",
+    "Updated: {t}": "حُدِّث: {}",
     "You can also right-click a folder in Files": "النقر بالزر الأيمن على مجلد في «الملفات» يفعل الشيء نفسه",
     "This is a sample. On Universal OS, this player opens your films and music.": "عينة. على Universal OS يفتح هذا المشغل أفلامك وموسيقاك.",
     "A server in Files": "خادم في «الملفات»",
@@ -5876,7 +5878,7 @@
     "The app was not changed": "لم يتغير التطبيق",
     "The app was removed, and its data was kept": "أُزيل التطبيق واحتُفظ ببياناته",
     "The apps open again. Each app decides whether it shows the same file again": "تعود التطبيقات. ويقرر كل تطبيق بنفسه هل يعرض الملف نفسه مجددًا",
-    "The apps of Universal OS only open files in your home folder and on your disks": "لا تفتح تطبيقات Universal OS إلا الملفات التي في مجلدك المنزلي وعلى أقراصك",
+    "The apps of Universal OS only open files in your home folder and on your disks": "لا تفتح تطبيقات Universal OS إلا الملفات التي في مجلد منزلك وعلى أقراصك",
     "The archive could not be made": "تعذّر إنشاء الأرشيف",
     "The archive could not be made. {t}": "تعذّر إنشاء الأرشيف. {}",
     "The automation stopped": "توقفت الأتمتة",
@@ -6723,6 +6725,55 @@
     "There are too many stores of passwords": "مخازن كلمات السر كثيرة جدًا",
     "There are too many tags": "الوسوم أكثر من اللازم",
     "There are now two folders named “{}”": "يوجد الآن مجلدان باسم «{}»",
+    "a newer kernel": "نواة أحدث",
+    "calendars": "التقاويم",
+    "contacts": "جهات الاتصال",
+    "firmware ({})": "البرامج الثابتة ({})",
+    "support for printers": "دعم الطابعات",
+    "support for this camera": "دعم هذه الكاميرا",
+    "the driver of Broadcom": "برنامج تشغيل Broadcom",
+    "the driver of NVIDIA": "برنامج تشغيل NVIDIA",
+    "the firmware of Broadcom": "البرنامج الثابت من Broadcom",
+    "{} day": {
+      "one": "يوم واحد",
+      "other": "{} يوم"
+    },
+    "{} days": {
+      "two": "يومان",
+      "few": "{} أيام",
+      "many": "{} يومًا",
+      "other": "{} يوم"
+    },
+    "{} month": {
+      "one": "شهر واحد",
+      "other": "{} شهر"
+    },
+    "{} months": {
+      "two": "شهران",
+      "few": "{} أشهر",
+      "many": "{} شهرًا",
+      "other": "{} شهر"
+    },
+    "{} week": {
+      "one": "أسبوع واحد",
+      "other": "{} أسبوع"
+    },
+    "{} weeks": {
+      "two": "أسبوعان",
+      "few": "{} أسابيع",
+      "many": "{} أسبوعًا",
+      "other": "{} أسبوع"
+    },
+    "{} year": {
+      "one": "سنة واحدة",
+      "other": "{} سنة"
+    },
+    "{} years": {
+      "two": "سنتان",
+      "few": "{} سنوات",
+      "many": "{} سنة",
+      "other": "{} سنة"
+    },
     "“{}” already contains a backup": "توجد نسخة احتياطية على «{}» بالفعل",
     "There is a driver, but the part does not respond. Shut down, wait ten seconds and start again.": "يوجد برنامج تشغيل، لكن القطعة لا تستجيب. أوقف التشغيل، وانتظر عشر ثوانٍ، ثم شغّل مجددًا.",
     "There is already a folder with this account name. Choose another one": "يوجد مجلد باسم الحساب هذا بالفعل. اختر اسمًا آخر",
@@ -9413,7 +9464,7 @@
       "other": "{} عنصرًا آخر يتبع اختيار المجلد"
     },
     "Files That You Keep": "الملفات التي تحتفظ بها",
-    "Everything is kept unless you turn it off. After the first start, these files are moved to your home folder.": "يُحتفظ بكل شيء ما لم توقفه. وتُنقل هذه الملفات إلى مجلدك الرئيسي بعد أول بدء تشغيل.",
+    "Everything is kept unless you turn it off. After the first start, these files are moved to your home folder.": "يُحتفظ بكل شيء ما لم توقفه. وتُنقل هذه الملفات إلى مجلد منزلك بعد أول بدء تشغيل.",
     "Kept in total": "إجمالي ما يُحتفظ به",
     "Some files are stored only on the internet, for example in OneDrive, or in a form that only Windows can open. Start Windows, download them there, and then start this installer again. Otherwise they are not moved.": "بعض الملفات محفوظة على الإنترنت فقط، مثل OneDrive، أو بصيغة لا يفتحها إلا Windows. شغّل Windows ونزّلها هناك، ثم ابدأ برنامج التثبيت هذا مجددًا. وإلا فلن تُنقل.",
     "What you turn off remains in Windows for now, and is deleted when you remove Windows at the end.": "ما توقفه يبقى في Windows مؤقتًا، ويُحذف عندما تزيل Windows في النهاية.",

@@ -1,4 +1,5 @@
 /** The converter of Calculator: units, money with the rates of the day, and dates. */
+import { inRow } from '../core/language.js';
 import { registerActions } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
 import { FormulaError, grouped, solve, written } from '../core/formula.js';
@@ -147,7 +148,7 @@ function dateBody() {
   const count = (name, label) =>
     `<label>${label}<input type="number" data-convert="${name}" value="${state[name]}" min="-9999" max="9999" step="1"></label>`;
   const end = state.start && addToDate(state.start, state);
-  return `<section class="calc-dates"><h3>Between two dates</h3>${field('first', 'From')}${field('last', 'To')}<output>${dates ? `<b>${many(dates.days, 'day')}</b>${parts.length > 1 || dates.days > 30 ? `<small>${parts.join(', ')}</small>` : ''}${weeks ? `<small>${many(weeks, 'week')}${dates.days % 7 ? ` and ${many(dates.days % 7, 'day')}` : ''}</small>` : ''}` : '<small>Choose two dates.</small>'}</output></section>
+  return `<section class="calc-dates"><h3>Between two dates</h3>${field('first', 'From')}${field('last', 'To')}<output>${dates ? `<b>${many(dates.days, 'day')}</b>${parts.length > 1 || dates.days > 30 ? `<small>${inRow(parts)}</small>` : ''}${weeks ? `<small>${many(weeks, 'week')}${dates.days % 7 ? ` and ${many(dates.days % 7, 'day')}` : ''}</small>` : ''}` : '<small>Choose two dates.</small>'}</output></section>
     <section class="calc-dates"><h3>Before or after a date</h3>${field('start', 'Date')}<div>${count('years', 'Years')}${count('months', 'Months')}${count('days', 'Days')}</div><output>${end ? `<b>${dayText(end)}</b><small>${dateText(new Date(`${end}T12:00`), { weekday: 'long' })}</small>` : '<small>This date does not exist here.</small>'}</output></section>`;
 }
 

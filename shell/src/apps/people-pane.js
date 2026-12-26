@@ -1,4 +1,5 @@
 /** The accounts of this computer in System Settings › Users & Password, and signing out. */
+import { joined, t } from '../core/language.js';
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
@@ -97,9 +98,9 @@ function startRows(account, first) {
       ? value(
           'Open the disk',
           esc(
-            new Intl.ListFormat('en').format([
+            joined([
               ...house.people.filter(({ disk }) => disk).map((person) => person.name),
-              'the recovery key',
+              t('the recovery key'),
             ]),
           ),
         )

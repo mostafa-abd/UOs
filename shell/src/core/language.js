@@ -30,7 +30,7 @@ const IS_OURS = /^[\d.,]+ [A-Za-z]+$|^\S+ \S+ .*[.?]$/;
 function guard(text) {
   const own = text.replaceAll(/\{t?\}/g, '').match(/[\p{L}\p{N}]+/gu) ?? [];
   if (own.length > 1) return {};
-  const first = text.startsWith('{') ? /\d|^[^a-z]*$/i : /^(?![a-z]+ )/;
+  const first = text.startsWith('{') ? /^\d|^[^a-z]*$/i : /^(?![a-z]+ )/;
   // "8, 4 and 2 move. 5 clicks" is not a list.
   return { fits: (found) => first.test(found[0]) && !found.some((part) => part.includes('. ')) };
 }
@@ -135,6 +135,16 @@ export const isTurned = () => dir === 'rtl';
 
 /** For what is not on the page, such as drawings and lists that are searched. */
 export const t = (text) => look?.(text) ?? text;
+
+/** "One, two, and three", as the language of the system writes it. */
+export const joined = (names) =>
+  new Intl.ListFormat(look ? prefs.language : 'en').format(names.map(String));
+
+/** The same for words of ours. The dictionary only knows whole texts, so each is turned by itself. */
+export const listed = (words) => joined(words.map(t));
+
+/** Words of ours that only stand next to each other: "Mon, Wed". */
+export const inRow = (words) => words.map(t).join(isTurned() ? '، ' : ', ');
 
 /** What stood there in English, and what stands there now. */
 const texts = new WeakMap();

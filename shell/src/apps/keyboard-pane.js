@@ -1,4 +1,5 @@
 /** Keyboard: how keys repeat, and the ways to shortcuts, input sources and single keys. */
+import { inRow } from '../core/language.js';
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
@@ -41,8 +42,8 @@ function keyboardPane() {
   return (
     intro('keyboard', 'Shortcuts, languages, and what each key does.') +
     group(
-      way('shortcuts', 'Shortcuts', shortcuts.join(', ')),
-      way('input-sources', 'Input Sources', esc(chosenLayouts().map(layoutName).join(', '))),
+      way('shortcuts', 'Shortcuts', inRow(shortcuts)),
+      way('input-sources', 'Input Sources', esc(inRow(chosenLayouts().map(layoutName)))),
       way('keys', 'Keys', keys ? `${style}, ${keys} changed` : style),
       way('text', 'Text Replacements and Correction', words),
     ) +

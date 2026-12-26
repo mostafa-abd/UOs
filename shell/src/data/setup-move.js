@@ -2,6 +2,7 @@
  * Universal OS in the place of Windows: which partition does what, and what the person keeps. The
  * installer looks at the disk and gives a list. Without a word of the person, everything in it stays.
  */
+import { t } from '../core/language.js';
 
 const lower = (path) => path.toLowerCase();
 const isInside = (path, folder) => lower(path).startsWith(`${lower(folder)}\\`);
@@ -117,7 +118,8 @@ const ways = {
     target ? `${target} for Linux is installed` : 'The version for Linux is installed',
   wine: () => 'The version for Windows is used',
   web: () => 'It opens as a page in the browser',
-  alternative: ({ target, offer }) => `${offer || target || 'A similar program'} takes its place`,
+  alternative: ({ target, offer }) =>
+    `${offer || target || t('A similar program')} takes its place`,
 };
 const signIns = {
   ready: 'You should remain signed in',
@@ -128,6 +130,7 @@ export function describeProgram(program) {
   const way = (ways[program.way] ?? (() => 'The version for Windows is tried'))(program);
   return [way, program.signin || program.expect === 'ask' ? signIns[program.expect] : '']
     .filter(Boolean)
+    .map(t)
     .join('. ');
 }
 

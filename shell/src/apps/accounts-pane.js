@@ -1,4 +1,5 @@
 /** System Settings › Internet Accounts: every account once, and what it is used for. */
+import { listed } from '../core/language.js';
 import { registerActions } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
 import { timeText } from '../core/region.js';
@@ -79,7 +80,7 @@ function accountPart(account) {
   );
   const note =
     ['google', 'microsoft'].includes(kind) && missing.length
-      ? `<p class="setting-note">${missing.map((what) => uses[what]).join(' and ')} of ${providerName(kind)} cannot be used with this account.</p>`
+      ? `<p class="setting-note">${listed(missing.map((what) => uses[what]))} of ${providerName(kind)} cannot be used with this account.</p>`
       : '';
   return `${heading(`<span dir="auto">${esc(address || id)}</span>`)}${problem(account.problem)}${group(
     ...switches,

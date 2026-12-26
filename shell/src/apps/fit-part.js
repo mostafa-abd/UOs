@@ -1,4 +1,5 @@
 /** "Does this computer fit?" for the installer and for System Settings. */
+import { inRow } from '../core/language.js';
 import { registerActions } from '../core/actions.js';
 import { esc } from '../core/dom.js';
 import { call, system } from '../core/system.js';
@@ -25,7 +26,7 @@ export async function loadFit() {
 /** What the part is called, or how large it is. */
 function nameOf(id, { names, facts }) {
   const sizes = { memory: facts.memory * 1024 ** 2, disk: facts.disk };
-  return [names[id], sizes[id] ? formatBytes(sizes[id]) : ''].filter(Boolean).join(', ');
+  return inRow([names[id], sizes[id] ? formatBytes(sizes[id]) : ''].filter(Boolean));
 }
 
 function partRow({ id, name, state, text }) {

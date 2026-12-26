@@ -1,4 +1,5 @@
 /** Focus: the modes, who gets through, their times, and what turns them on by itself. */
+import { inRow } from '../core/language.js';
 import { registerActions } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
 import { onPrefChange, prefs, setPref } from '../core/prefs.js';
@@ -26,7 +27,7 @@ const field = (name, key, value, more = '') =>
 const about = ({ timed, from, to, days, apps, people }) =>
   [
     timed && days.length
-      ? `${from} to ${to}, ${days.length === 7 ? 'every day' : days.map((day) => DAYS[day]).join(', ')}`
+      ? `${from} to ${to}, ${days.length === 7 ? 'every day' : inRow(days.map((day) => DAYS[day]))}`
       : 'Turned on manually',
     apps.length || people.length ? `${apps.length + people.length} are allowed` : '',
   ]

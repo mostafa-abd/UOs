@@ -1,4 +1,5 @@
 /** Contacts: the people that the user knows. Mail and Phone find their names here. */
+import { inRow } from '../core/language.js';
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { dateText } from '../core/region.js';
@@ -417,13 +418,13 @@ async function takeIn(more, nothing) {
   openWindow('contacts');
   draw();
   const parts = [
-    added && `${countText(added)} added`,
-    changed && `${countText(changed)} updated`,
+    added && `Added: ${countText(added)}`,
+    changed && `Updated: ${countText(changed)}`,
   ].filter(Boolean);
   notify(
     'contacts',
     'The contacts have been imported',
-    `${parts.join(', ') || 'All of them were already here'}.`,
+    `${inRow(parts) || 'All of them were already here'}.`,
   );
 }
 

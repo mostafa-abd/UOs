@@ -1,4 +1,6 @@
 /** The words for the parts of the computer. The bridge judges them (system/src/drivers.rs). */
+import { listed } from '../core/language.js';
+
 const KINDS = {
   graphics: ['Graphics', 'screen', '#0a84ff'],
   wifi: ['Wi-Fi', 'wifi', '#0a84ff'],
@@ -150,9 +152,7 @@ export const remedyName = (remedy) =>
 
 /** The question before something that is not free, or large, is installed. */
 export function question(remedies) {
-  const list = new Intl.ListFormat('en').format([
-    ...new Set(remedies.map(({ remedy }) => remedyName(remedy))),
-  ]);
+  const list = listed([...new Set(remedies.map(({ remedy }) => remedyName(remedy)))]);
   const size = remedies.reduce((sum, { megabytes }) => sum + (megabytes ?? 0), 0);
   const closed = remedies.some(({ remedy }) =>
     ['broadcom', 'b43', 'b43legacy', 'nvidia'].includes(remedy),

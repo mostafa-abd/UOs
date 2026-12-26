@@ -1,4 +1,5 @@
 /** One connection with all that belongs to it, and the list of all networks this computer knows. */
+import { inRow } from '../core/language.js';
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { call, system } from '../core/system.js';
@@ -66,7 +67,7 @@ function airRows({ air }) {
   return [
     ...fact('Signal', `${air.signal}%`),
     ...fact('Speed of the radio', esc(air.rate)),
-    ...fact('Channel', esc([air.channel, bandOf(air.frequency)].filter(Boolean).join(', '))),
+    ...fact('Channel', esc(inRow([air.channel, bandOf(air.frequency)].filter(Boolean)))),
     ...fact('Protection', esc(safetyOf(air.security))),
   ];
 }

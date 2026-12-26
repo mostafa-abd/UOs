@@ -1,4 +1,5 @@
 /** The questions of the installer and what follows from the answers. Nothing here changes a disk. */
+import { listed, t } from '../core/language.js';
 
 const allSteps = [
   'language',
@@ -81,18 +82,17 @@ export function problemWithPassword(password, again) {
   return '';
 }
 
-const listOf = (names) => new Intl.ListFormat('en').format(names);
 export const isEmpty = ({ contents }) => contents.length === 1 && contents[0] === 'Empty';
 
 /** What is on a disk, in a few words. */
 export const describeDisk = (disk) =>
   isEmpty(disk)
     ? 'Empty'
-    : `Contains ${listOf(disk.contents).replace(/^An? /, (word) => word.toLowerCase())}`;
+    : `Contains ${listed(disk.contents).replace(/^An? /, (word) => word.toLowerCase())}`;
 
 /** What happens to the disk, in clear words, before anything happens. */
 export function warningFor(disk, mode) {
-  const name = `${disk.model}, ${sizeOf(disk.size)}`;
+  const name = `${disk.model}, ${t(sizeOf(disk.size))}`;
   if (mode === 'replace')
     return {
       title: 'Universal OS will take the place of Windows',
@@ -103,7 +103,7 @@ export function warningFor(disk, mode) {
   if (mode === 'beside')
     return {
       title: 'The free space of this disk will be used',
-      text: `Universal OS is installed into ${sizeOf(disk.beside.free)} of free space on ${name}. The existing contents remain: ${listOf(disk.contents)}. Nevertheless, make a copy of important files first.`,
+      text: `Universal OS is installed into ${t(sizeOf(disk.beside.free))} of free space on ${name}. The existing contents remain: ${listed(disk.contents)}. Nevertheless, make a copy of important files first.`,
       confirm: 'I have a copy of my important files',
       button: 'Install',
     };
@@ -111,7 +111,7 @@ export function warningFor(disk, mode) {
     title: 'Everything on this disk will be erased',
     text: isEmpty(disk)
       ? `${name}. It appears to be empty, but it may contain data that this system does not recognize.`
-      : `${name}. You will lose: ${listOf(disk.contents)}, with all files and programs. They cannot be recovered.`,
+      : `${name}. You will lose: ${listed(disk.contents)}, with all files and programs. They cannot be recovered.`,
     confirm: 'I understand that everything on this disk will be erased',
     button: 'Erase and Install',
   };

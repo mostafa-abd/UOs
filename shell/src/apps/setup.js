@@ -131,7 +131,7 @@ const pages = {
           switchRow(esc(layoutName(id)), chosenLayouts().includes(id), on('setup:layout', id)),
         ),
       ) +
-      `<p class="setting-note">The password at the start of the computer is typed with the keyboard for ${esc(layoutName(keyboards()[0]))}. Press Alt and Shift together to change between keyboards.</p>`,
+      `<p class="setting-note">The password at the start of the computer is typed with the keyboard for ${esc(t(layoutName(keyboards()[0])))}. Press Alt and Shift together to change between keyboards.</p>`,
     next: 'Continue',
   }),
 

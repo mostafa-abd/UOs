@@ -2,6 +2,7 @@
  * Adding, changing and removing the accounts that Mail, Calendar and Contacts use. A password goes to
  * the program behind the shell at once, and never comes back.
  */
+import { listed } from '../core/language.js';
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
@@ -220,11 +221,7 @@ function finished({ id, works, problems }) {
   tellAccounts(works.includes('mail') ? address : null);
   const names = works.map((what) => uses[what]);
   const missing = Object.entries(problems).map(([what, reason]) => `${uses[what]}: ${reason}.`);
-  notify(
-    'settings',
-    'The account is ready',
-    [`It has ${new Intl.ListFormat('en').format(names)}.`, ...missing].join(' '),
-  );
+  notify('settings', 'The account is ready', [`It has ${listed(names)}.`, ...missing].join(' '));
 }
 
 async function add(form, account) {
@@ -370,7 +367,7 @@ async function askRemove(id) {
   const parts = ['calendar', 'contacts'].filter((what) => account.uses.includes(what));
   const mail = account.can.includes('mail') ? ' The mail stays on the server.' : '';
   const names = { calendar: 'calendars', contacts: 'contacts' };
-  const what = parts.map((part) => names[part]).join(' and ');
+  const what = listed(parts.map((part) => names[part]));
   const text = `Its password and settings will be deleted here.${mail}`;
   const buttons = parts.length
     ? `<button ${on('accounts:remove', account.id)}>Delete</button><button class="primary" ${on('accounts:remove-keep', account.id)}>Keep a Copy</button>`

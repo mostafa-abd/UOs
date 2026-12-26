@@ -1,4 +1,5 @@
 /** Drivers: every part of the computer, whether it works, and one button that helps. */
+import { listed } from '../core/language.js';
 import { registerActions } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
@@ -132,7 +133,7 @@ function workPart(work) {
     problem(work.error) +
     (failed.length
       ? problem(
-          `The desktop did not start with ${failed.map(remedyName).join(' and ')}, so the previous system is in use again.`,
+          `The desktop did not start with ${listed(failed.map(remedyName))}, so the previous system is in use again.`,
         )
       : '') +
     (needsKey ? keyPart(work) : '') +

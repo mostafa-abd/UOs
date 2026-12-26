@@ -53,6 +53,14 @@ const MAKERS: [Maker; 2] = [
     },
 ];
 
+/// Tools for the terminal that some people had in Windows. They are in Debian, with its keys.
+const TOOLS: [(&str, &str, &[&str]); 3] = [("git", "Git", &["git"]), ("github-cli", "GitHub CLI", &["gh"]), ("nodejs", "Node.js", &["nodejs", "npm"])];
+
+/// Something that people can ask for, by its name in the list.
+fn known(id: &str) -> Answer<&'static str> {
+    TOOLS.iter().find(|(own, ..)| *own == id).map(|(own, ..)| *own).map_or_else(|| maker(id).map(|maker| maker.id), Ok)
+}
+
 fn maker(id: &str) -> Answer<&'static Maker> {
     MAKERS.iter().find(|maker| maker.id == id).ok_or_else(|| "Unknown request".into())
 }
@@ -78,14 +86,14 @@ pub fn state() -> Value {
 }
 
 pub fn add(id: &str) -> Answer<()> {
-    let maker = maker(id)?;
+    let id = known(id)?;
     if update::is_unit_running(UNIT) {
-        return Err("Another browser is being added. Please try again when this is complete".into());
+        return Err("Another program is being added. Please try again when this is complete".into());
     }
     if update::on_old_version() {
         return Err("An older version of the system is running. Please restart the computer, or make this version permanent".into());
     }
-    note(json!({ "browser": maker.id, "error": null, "step": "wait" }));
+    note(json!({ "browser": id, "error": null, "step": "wait" }));
     run("systemctl", &["start", "--no-block", UNIT], 20).map(drop)
 }
 
@@ -206,13 +214,21 @@ fn install(maker: &Maker) -> Answer<()> {
     if !update::look(maker.server) {
         return Err(format!("The server of {} did not answer, or it could not be trusted", maker.name));
     }
-    install_package(maker.name, maker.package, maker.settings, &update::options(&[Server::Debian, maker.server])?)
+    fs::write(maker.settings, "# Universal OS brings the updates.\nrepo_add_once=\"false\"\nrepo_reenable_on_distupgrade=\"false\"\n").map_err(|error| error.to_string())?;
+    install_packages(maker.name, &[maker.package], &update::options(&[Server::Debian, maker.server])?)
 }
 
-fn install_package(name: &str, package: &str, settings: &str, options: &[String]) -> Answer<()> {
+fn install_tool(name: &str, packages: &[&str]) -> Answer<()> {
+    note(json!({ "step": "check" }));
+    if !update::look(Server::Debian) {
+        return Err("The server of Debian did not answer, or it could not be trusted".into());
+    }
+    install_packages(name, packages, &update::options(&[Server::Debian])?)
+}
+
+fn install_packages(name: &str, packages: &[&str], options: &[String]) -> Answer<()> {
     update::has_space().map_err(|()| format!("There is not enough free space for {name}"))?;
-    fs::write(settings, "# Universal OS brings the updates.\nrepo_add_once=\"false\"\nrepo_reenable_on_distupgrade=\"false\"\n").map_err(|error| error.to_string())?;
-    let args = |more: &[&'static str]| -> Vec<&str> { [&["--no-install-recommends", "--no-remove"], more, &["install", "--", package]].concat() };
+    let args = |more: &[&'static str]| -> Vec<&str> { [&["--no-install-recommends", "--no-remove"], more, &["install", "--"], packages].concat() };
     note(json!({ "step": "download" }));
     update::apt(options, &args(&["--download-only"]), 6 * HOUR).map_err(|reason| format!("{name} could not be downloaded ({reason})"))?;
     // From here on, turning off the computer waits until this is done.
@@ -222,7 +238,7 @@ fn install_package(name: &str, package: &str, settings: &str, options: &[String]
     tidy();
     if let Err(reason) = result {
         // A package that is half installed would stop all later updates.
-        let _ = update::apt(options, &["--purge", "remove", "--", package], HOUR);
+        let _ = update::apt(options, &[&["--purge", "remove", "--"], packages].concat(), HOUR);
         let _ = run("dpkg", &["--configure", "-a"], HOUR);
         return Err(format!("{name} could not be installed ({reason})"));
     }
@@ -233,11 +249,13 @@ fn install_package(name: &str, package: &str, settings: &str, options: &[String]
 /// The whole work of the service.
 pub fn run_browser() -> bool {
     let state = update::read_state_in(Path::new(STATE));
-    let result = maker(state["browser"].as_str().unwrap_or_default()).and_then(|maker| {
-        // The updates and the drivers change the same system.
-        let _one = update::alone();
-        install(maker)
-    });
+    let id = state["browser"].as_str().unwrap_or_default();
+    // The updates and the drivers change the same system.
+    let _one = update::alone();
+    let result = match TOOLS.iter().find(|(own, ..)| *own == id) {
+        Some((_, name, packages)) => install_tool(name, packages),
+        None => maker(id).and_then(install),
+    };
     note(json!({ "step": null, "error": result.as_ref().err() }));
     if let Err(reason) = &result {
         eprintln!("{reason}");
@@ -336,7 +354,7 @@ mod tests {
         println!("with the right key: {}", bring(&own("UOS_NUMBER")));
         let options = update::options(&[chrome.server]).unwrap();
         println!("{}", update::apt(&options, &["--simulate", "--with-new-pkgs", "upgrade"], 60).unwrap());
-        println!("installed: {:?}", install_package(chrome.name, chrome.package, chrome.settings, &options));
+        println!("installed: {:?}", install_packages(chrome.name, &[chrome.package], &options));
         println!("is here: {}", is_here(chrome.server));
     }
 }

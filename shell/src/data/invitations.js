@@ -178,6 +178,24 @@ export function stateOf(events, known) {
   const isSame = (one) => known.some((other) => whenOf(other) === whenOf(one));
   return now === was && events.every(isSame) ? 'same' : 'changed';
 }
+
+/**
+ * What of the events in a letter of `sender` may come into the calendar, and what is `left` out.
+ * An event of ours with the same uid is only replaced by its own organizer, with a newer version.
+ */
+export function fromLetter(events, ours, sender) {
+  const families = Object.values(
+    Object.groupBy(events, ({ uid }, at) => (uid ? `uid ${uid}` : `at ${at}`)),
+  );
+  const isWelcome = (family) => {
+    const [{ uid }] = family;
+    const state = stateOf(family, uid ? ours.filter((event) => event.uid === uid) : []);
+    if (state === 'new') return true;
+    return state === 'changed' && isFrom(sender, mainOf(family).organizer);
+  };
+  const welcome = families.filter(isWelcome).flat();
+  return { welcome, left: events.length - welcome.length };
+}
 const whenOf = ({ date, start, end, last = date, title, place = '', was = '', repeat }) =>
   JSON.stringify([date, start, end, last, title, place, was, repeat]);
 

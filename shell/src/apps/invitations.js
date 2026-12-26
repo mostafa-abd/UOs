@@ -18,6 +18,7 @@ import {
   afterAnswer,
   afterCancel,
   answerLetter,
+  fromLetter,
   isFrom,
   isGuest,
   isMine,
@@ -178,8 +179,8 @@ async function sendAgain(id) {
 
 /* ---------- Answering ---------- */
 
-const known = (uid) =>
-  ownEvents().filter((event) => uid && event.uid === uid && !isReadOnly(event));
+const changeable = () => ownEvents().filter((event) => !isReadOnly(event));
+const known = (uid) => changeable().filter((event) => uid && event.uid === uid);
 const openCalendar = () =>
   (openCalendars().find(({ id }) => !isHidden(id)) ?? openCalendars()[0]).id;
 
@@ -252,6 +253,12 @@ export function inviteCard({ method, events, sender, busy }) {
   const button = (action, value, label, more = '') =>
     `<button class="text-button" ${on(action, value)} ${busy ? 'disabled' : ''} ${more}>${label}</button>`;
 
+  const cardOfEvents = () => {
+    const { welcome, left } = fromLetter(events, changeable(), sender);
+    const note = left ? 'Events that are in your calendar already stay as they are.' : '';
+    return card(note, welcome.length ? button('mail:invite-add', '', 'Add to Calendar') : '');
+  };
+
   if (method === 'REPLY') {
     const one = event.people?.[0];
     if (!one) return card('');
@@ -270,8 +277,7 @@ export function inviteCard({ method, events, sender, busy }) {
       button('mail:invite-remove', '', 'Remove from Calendar'),
     );
   }
-  if (method !== 'REQUEST' || !event.organizer?.address)
-    return card('', had.length ? '' : button('mail:invite-add', '', 'Add to Calendar'));
+  if (method !== 'REQUEST' || !event.organizer?.address) return cardOfEvents();
   if (isOwn) return card('You invited to this event.');
   if (state === 'stranger')
     return card('An event of somebody else has the same number. This one cannot be answered.');
@@ -307,7 +313,11 @@ export function initInviteCard(current, draw) {
         const from = list.find(({ id }) => id === account);
         if (from) await reply(events, answer, from);
       }),
-    'mail:invite-add': () => work(({ text }) => takeIn(eventsFrom(text), openCalendar())),
+    'mail:invite-add': () =>
+      work(({ text, sender }) => {
+        const { welcome } = fromLetter(eventsFrom(text), changeable(), sender);
+        if (welcome.length) takeIn(welcome, openCalendar());
+      }),
     'mail:invite-remove': () =>
       work(({ events }) => {
         const had = known(events[0].uid);

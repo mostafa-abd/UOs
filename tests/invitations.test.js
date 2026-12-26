@@ -8,6 +8,7 @@ import {
   afterAnswer,
   afterCancel,
   answerLetter,
+  fromLetter,
   letterFor,
   messagesAfter,
   stateOf,
@@ -122,4 +123,36 @@ test('people are read as they are typed', () => {
   ]);
   assert.deepEqual(addressList(''), []);
   assert.equal(addressList('Mona'), null);
+});
+
+test('a letter changes no event but those of its sender', () => {
+  const mine = { ...event, organizer: undefined, people: [] };
+  const other = { id: 2, uid: 'two', title: 'Lunch', date: '2026-01-06', organizer: noor };
+  const ours = [mine, other];
+  const news = { uid: 'three', title: 'Party', date: '2026-02-01' };
+  const taken = { ...news, uid: 'one', title: 'Not a lesson' };
+  const take = (events, sender = noor.address) => {
+    const { welcome, left } = fromLetter(events, ours, sender);
+    return [welcome.map(({ title }) => title), left];
+  };
+  assert.deepEqual(take([news]), [['Party'], 0]);
+  // The first one is new, and the second one has the number of an event of our own.
+  assert.deepEqual(take([news, taken]), [['Party'], 1]);
+  assert.deepEqual(take([{ ...taken, organizer: noor }]), [[], 1]);
+  const later = { ...other, title: 'Late lunch', sequence: 1 };
+  assert.deepEqual(take([later]), [['Late lunch'], 0]);
+  assert.deepEqual(
+    take([later], omar.address),
+    [[], 1],
+    'somebody else writes in the name of Noor',
+  );
+  assert.deepEqual(take([{ ...later, organizer: omar }], omar.address), [[], 1]);
+  assert.deepEqual(take([other]), [[], 1], 'it is there already');
+  assert.deepEqual(
+    take([
+      { ...news, uid: undefined },
+      { ...news, uid: '' },
+    ]),
+    [['Party', 'Party'], 0],
+  );
 });

@@ -11,9 +11,9 @@ Windows programs are harder than files, because they are tied to the registry, s
 Double-click `migration/windows/Move to Universal OS.cmd` in Windows 10 or 11. Nothing is installed and nothing is downloaded. The window is available in English and Arabic.
 
 1. **Files.** It shows the files on every drive with their sizes, also those outside the personal folders, such as a video directly on the Windows drive. You choose for each folder or file whether it is kept or left behind. Everything you do not decide about is kept and listed as undecided.
-2. **Programs.** For each program you choose whether it is transferred, and whether its data is included. The window shows which version you receive and whether the program is expected to be ready, requires one step from you, or cannot be transferred, with the reason.
-3. **Sign-ins.** The sign-ins of Edge, Chrome and Brave are saved by a small extension that you add to the browser yourself.
-4. **Summary.** It shows every choice, the required and the available space, and the location of the package.
+2. **Programs.** For each program you choose whether it is transferred, and whether its data is included. The window shows which version you receive and whether the program is expected to be ready, requires one step from you, or cannot be transferred, with the reason. A program without a Linux version is tried with its Windows version, and a possible replacement is named next to it.
+3. **Sign-ins.** You choose one password for the move. It locks everything that gives access to an account. The sign-ins of Edge, Chrome and Brave are saved by a small extension that you add to the browser yourself, for each profile.
+4. **Summary.** It shows every choice, the required and the available space, and the location of the package. It also names the largest folders of your programs, and you can leave them out. What a program can download again is left out at first.
 
 Nothing is written until you select "Create the package". Windows is not changed, and nothing is sent anywhere. Programs whose data is copied must be closed first, and the window names them. Every copy is read again and compared with its original. If you stop the process, the incomplete package is removed.
 
@@ -27,23 +27,34 @@ The package is one folder with the name `Universal OS Move`:
 | `files.sha256` | A checksum for every file                                                |
 | `data/`        | The data of the programs, and the programs whose Windows version is used |
 | `signin/`      | The encrypted files of the browser extension                             |
+| `locked/`      | Files that give access to an account, encrypted with your password       |
 | `files/`       | Only in a trial: copies of the files that you chose to keep              |
 
 In the actual move your files remain in place and are transferred from there. For a trial, the window can create a virtual disk (`.vhdx`) for a virtual machine. Windows asks for your permission, because only an administrator can create a virtual disk.
 
 ### Sign-ins of the browsers
 
-The window shows these steps for each browser:
+Choose a password in the window first. It then shows these steps for each browser. Repeat them in each profile that you use:
 
 1. Open `edge://extensions`, `chrome://extensions` or `brave://extensions` in the address bar.
 2. Turn on **Developer mode**.
 3. Select **Load unpacked** and choose the folder `migration/extension`.
-4. A page opens automatically. Choose a password and select **Save the file**. The file is in the Downloads folder.
-5. Return to the window and choose the file. Then remove the extension.
+4. A page opens automatically. Enter the name of the profile, which the window shows, and the password of the window, and select **Save the file**. The file is in the Downloads folder.
+5. Return to the window and choose the file. The window checks that your password opens it. Then remove the extension.
 
-The file contains the cookies, bookmarks, history and the names of the extensions of the first profile. It is encrypted with your password (AES-256-GCM, with a key from PBKDF2-HMAC-SHA256 and 600,000 rounds). The extension has no access to the network, and nothing is stored without encryption. Passwords are not included, because a browser does not give them to an extension. Turn on synchronisation to transfer them.
+The file contains the cookies, bookmarks, history and the names of the extensions of one profile. It is encrypted with your password (AES-256-GCM, with a key from PBKDF2-HMAC-SHA256 and 600,000 rounds). The extension has no access to the network, and nothing is stored without encryption. Passwords are not included, because a browser does not give them to an extension.
 
 Some websites bind a sign-in to one computer. They ask you to sign in again. Do not sign out of a website in Windows before the move is complete, because signing out also ends the sign-in in the file.
+
+### Saved passwords
+
+A browser hands over its passwords only through its own export. The window shows the steps for Edge, Chrome and Brave, and you choose the exported file for each profile. It is stored only in a locked form. **Anyone who opens the exported file can read your passwords**, so the window offers to delete it at the end, and deletes it only when you select the button.
+
+### Files that give access to an account
+
+Some programs keep their sign-in in files that lie open for you, for example Telegram, Firefox, Claude Code, FileZilla and your SSH keys. These files are only in the folder `locked/`, encrypted with your password (AES-256-CBC with HMAC-SHA256, and a key from PBKDF2-HMAC-SHA256 with 600,000 rounds). A list of their names is encrypted as well. GitHub CLI is asked for its sign-in with its own command, and only if you agree.
+
+What Windows has locked for one computer is not copied, and the window says so. If you do not choose a password, you decide in the summary to continue without these files, and you sign in again.
 
 ## The journey
 
@@ -106,12 +117,12 @@ What is already there is moved aside, never overwritten.
 
 ### What comes back signed in
 
-| Program                                 | What comes along                                                                           |
-| --------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Firefox, Thunderbird                    | The whole profile, with saved passwords                                                    |
-| Telegram                                | The account. Do not use the old and the new copy at the same time                          |
-| Chrome, Edge, Brave                     | Bookmarks and history, and the sign-ins with the extension. Turn on sync for the passwords |
-| Discord, Slack, Spotify, Zoom, WhatsApp | You sign in again, and what is kept on their servers comes back                            |
+| Program                                 | What comes along                                                                          |
+| --------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Firefox, Thunderbird                    | The whole profile, with saved passwords                                                   |
+| Telegram                                | The account. Do not use the old and the new copy at the same time                         |
+| Chrome, Edge, Brave                     | Bookmarks and history, the sign-ins with the extension, and the passwords with the export |
+| Discord, Slack, Spotify, Zoom, WhatsApp | You sign in again, and what is kept on their servers comes back                           |
 
 These claims come from the makers' pages and source code, and some from forums. `app-map.json` names the source of each.
 

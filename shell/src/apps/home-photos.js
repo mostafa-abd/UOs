@@ -22,6 +22,15 @@ import { addContextMenu, showContextMenu } from '../shell/context-menu.js';
 import { item, line, submenu } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { somethingIsOnTop } from '../shell/overlays.js';
+import {
+  closeTab,
+  newTab,
+  onMiddleClick,
+  pickTab,
+  tabStates,
+  thisTab,
+  useTabs,
+} from '../shell/tabs.js';
 import { closeWindow, getActive, guardClose, openWindow, renderWindow } from '../shell/windows.js';
 import { ask } from './archive-dialogs.js';
 import { askText } from './ask-text.js';
@@ -33,6 +42,7 @@ import {
   initEditor,
   isEditing,
   mayLeave,
+  settle,
   turnPicture,
   unsaved,
 } from './photo-editor.js';
@@ -61,10 +71,15 @@ export function byDay(photos) {
 
 export function homePhotos() {
   const draw = () => renderWindow(APP);
-  const state = {
-    ...{ open: null, section: 'library', query: '', sides: '', busy: '' },
+  /** What a tab shows. `editing` says that the picture is being changed in it. */
+  const fresh = (values) => ({
+    ...{ open: null, section: 'library', query: '', sides: '', editing: false },
     ...{ chosen: new Set(), last: null, most: PAGE },
-  };
+    ...values,
+  });
+  const state = fresh();
+  /** How far the import from a card is. */
+  let busy = '';
   const pictures = library('Pictures', 'picture', draw);
   /** What is on the card that was chosen: { id, items } */
   let card = null;
@@ -72,10 +87,12 @@ export function homePhotos() {
   const favorites = () => prefs.favoritePhotos ?? [];
   const fail = ({ message }) => notify(APP, 'This did not work', message);
   // A section is "library", "favorites", "album:3", "folder:Holiday" or "card:2".
-  const kindNow = () => state.section.split(':')[0];
-  const valueNow = () => state.section.slice(state.section.indexOf(':') + 1);
-  const albumNow = () =>
-    kindNow() === 'album' ? prefs.photoAlbums.find(({ id }) => id === Number(valueNow())) : null;
+  const kindNow = ({ section } = state) => section.split(':')[0];
+  const valueNow = ({ section } = state) => section.slice(section.indexOf(':') + 1);
+  const albumNow = (tab = state) =>
+    kindNow(tab) === 'album'
+      ? prefs.photoAlbums.find(({ id }) => id === Number(valueNow(tab)))
+      : null;
 
   function inSection() {
     const { items } = pictures.state;
@@ -83,7 +100,7 @@ export function homePhotos() {
       return items.filter(({ path }) => favorites().includes(path));
     if (kindNow() === 'folder')
       return items.filter(({ path }) => path.startsWith(`Pictures/${valueNow()}/`));
-    if (kindNow() === 'card') return card?.items ?? [];
+    if (kindNow() === 'card') return card?.id === valueNow() ? (card.items ?? []) : [];
     const album = albumNow();
     if (!album) return items;
     const known = new Map(items.map((photo) => [photo.path, photo]));
@@ -179,11 +196,11 @@ export function homePhotos() {
     );
   }
 
-  function titleNow() {
-    if (state.section === 'library') return 'Library';
-    if (state.section === 'favorites') return 'Favorites';
-    if (isCard()) return esc(findDisk(valueNow())?.name ?? 'Camera');
-    return esc(albumNow()?.name ?? valueNow());
+  function titleOf(tab) {
+    if (tab.section === 'library') return 'Library';
+    if (tab.section === 'favorites') return 'Favorites';
+    if (kindNow(tab) === 'card') return findDisk(valueNow(tab))?.name ?? 'Camera';
+    return albumNow(tab)?.name ?? valueNow(tab);
   }
 
   function listView() {
@@ -204,15 +221,15 @@ export function homePhotos() {
     const importing = isCard()
       ? button(
           'photos:import',
-          state.busy || (chosen ? `Import ${chosen}` : 'Import All'),
+          busy || (chosen ? `Import ${chosen}` : 'Import All'),
           '',
-          Boolean(state.busy) || !count,
+          Boolean(busy) || !count,
         )
       : '';
     return {
       className: 'photos',
       sidebar: sidebar(),
-      title: chosen ? `${chosen} Selected` : titleNow(),
+      title: chosen ? `${chosen} Selected` : esc(titleOf(state)),
       page: state.section,
       subtitle: pictures.state.loaded ? (isCard() ? `${count} new` : many(count)) : '',
       tools: chosen
@@ -293,6 +310,8 @@ export function homePhotos() {
     (prefs.photoAlbums.length ? line : '') +
     item('New Album…', 'photos:album-new', JSON.stringify(paths), { icon: 'plus' });
 
+  const tabRow = (action, value) => item('Open in New Tab', action, value);
+
   function photoMenu(path) {
     const paths = targets(path);
     const one = paths.length === 1;
@@ -300,6 +319,7 @@ export function homePhotos() {
     const isFavorite = paths.every((each) => favorites().includes(each));
     return (
       (one && !state.open ? item('Open', 'photos:show', path) : '') +
+      (one ? tabRow('photos:show-tab', path) : '') +
       item('Edit', 'photos:edit', path, { keys: '⌘E', icon: 'pen', disabled: !one }) +
       item('Open in Drawing', 'photos:draw', path, { icon: 'brush', disabled: !one }) +
       item('Rotate Right', 'photos:rotate', JSON.stringify(['right', path]), {
@@ -339,6 +359,7 @@ export function homePhotos() {
           : [...(one ? ['copy'] : []), 'selectAll'],
       File:
         item('New Album…', 'photos:album-new') +
+        item('New Tab', 'tabs:new', APP, { keys: '⌘T' }) +
         line +
         item('Save As…', 'photos:export', '', { keys: '⇧⌘S', disabled: none }) +
         item('Show in Files', 'photos:reveal', '', { disabled: !one }) +
@@ -418,6 +439,7 @@ export function homePhotos() {
   async function trash(path) {
     const paths = targets(path);
     if (!paths.length || isCard() || isEditing()) return;
+    const mine = thisTab(APP);
     const list = shown().map((photo) => photo.path);
     let gone = 0;
     for (const each of paths)
@@ -425,12 +447,17 @@ export function homePhotos() {
         () => gone++,
         (error) => fail(error),
       );
-    if (state.open && gone) {
+    const tab = mine();
+    if (tab) {
       const left = list.filter((each) => !paths.includes(each));
-      state.open = left[Math.min(list.indexOf(state.open), left.length - 1)] ?? null;
-      state.sides = '';
+      if (gone && paths.includes(tab.open))
+        tab.open = left[Math.min(list.indexOf(tab.open), left.length - 1)] ?? null;
+      Object.assign(tab, { sides: '', chosen: new Set() });
     }
-    state.chosen = new Set();
+    // Other tabs cannot show it any more.
+    if (gone)
+      for (const { state: other } of tabStates(APP))
+        if (paths.includes(other.open)) other.open = null;
     await pictures.refresh();
     if (gone)
       notify(
@@ -468,16 +495,39 @@ export function homePhotos() {
     }
   }
 
+  /** The tab in which a picture is being changed. There is one editor for all of them. */
+  const editingTab = () => tabStates(APP).find((tab) => tab.state.editing);
+
   function startEdit(path) {
     const [one] = targets(path);
-    if (!one || isCard() || isEditing()) return;
-    state.open = one;
+    if (!one || isCard()) return;
+    const busyTab = editingTab();
+    if (busyTab) {
+      if (busyTab.state === state) return;
+      pickTab(APP, busyTab.id);
+      return notify(APP, 'One picture at a time', 'Finish the changes on this one first.');
+    }
+    Object.assign(state, { open: one, editing: true });
     openWindow(APP);
+    const mine = thisTab(APP);
     return edit(one, (saved) => {
+      const tab = mine() ?? state;
+      tab.editing = false;
       if (!saved) return;
-      Object.assign(state, { open: saved, sides: '' });
+      Object.assign(tab, { open: saved, sides: '' });
       pictures.refresh();
     });
+  }
+
+  /** Asks before changes are lost, and runs `then` when the picture was left. */
+  function leaveEditor(id, then) {
+    pickTab(APP, id);
+    mayLeave().then((may) => {
+      if (!may) return;
+      close();
+      then();
+    });
+    return true;
   }
 
   async function newAlbum(value) {
@@ -512,8 +562,14 @@ export function homePhotos() {
       'photoAlbums',
       prefs.photoAlbums.filter((one) => one !== album),
     );
-    if (state.section === `album:${id}`) state.section = 'library';
+    for (const { state: tab } of tabStates(APP))
+      if (tab.section === `album:${id}`) tab.section = 'library';
     draw();
+  }
+
+  /** A tab came to the front. Another card can have been looked at meanwhile. */
+  function wake() {
+    if (isCard() && card?.id !== valueNow()) openCard(valueNow());
   }
 
   async function openCard(id) {
@@ -536,17 +592,19 @@ export function homePhotos() {
   }
 
   async function importNow(path) {
-    if (state.busy) return;
+    if (busy) return;
+    const mine = thisTab(APP);
+    const from = valueNow();
     const chosen = path || state.chosen.size ? new Set(targets(path)) : null;
     const items = shown().filter((one) => !chosen || chosen.has(one.path));
     const tell = (done, all) => {
-      state.busy = `${done} of ${all}`;
+      busy = `${done} of ${all}`;
       draw();
     };
     tell(0, items.length);
     const { copied, problem, last } = await importItems(items, tell);
-    state.busy = '';
-    state.chosen = new Set();
+    busy = '';
+    if (mine()) mine().chosen = new Set();
     if (copied)
       notify(
         APP,
@@ -559,40 +617,61 @@ export function homePhotos() {
       );
     if (problem) notify(APP, 'Not everything was copied', problem);
     pictures.refresh();
-    openCard(valueNow());
+    if (isCard() && valueNow() === from) openCard(from);
+    else if (card?.id === from) card = null;
   }
 
   function openSection(id) {
     if (isEditing()) return;
-    Object.assign(state, { section: id, open: null, query: '', chosen: new Set(), last: null });
-    state.most = PAGE;
+    Object.assign(state, fresh({ section: id }));
     if (isCard()) openCard(valueNow());
     draw();
   }
 
   pictures.follow();
-  initEditor();
+  initEditor(() => state.editing);
   initExport();
   guardClose(APP, () => {
-    if (!isEditing()) return false;
-    if (!unsaved()) {
+    const tab = editingTab();
+    if (!tab) return false;
+    if (unsaved()) return leaveEditor(tab.id, () => closeWindow(APP));
+    close();
+    return false;
+  });
+  useTabs(APP, {
+    state,
+    fresh,
+    title: (tab) => (tab.open ? nameOf(tab.open) : titleOf(tab)),
+    ready: wake,
+    leaves: settle,
+    holds(tab, id) {
+      if (!tab.editing) return false;
+      if (unsaved()) return leaveEditor(id, () => closeTab(APP, id));
       close();
       return false;
-    }
-    mayLeave().then((may) => {
-      if (!may) return;
-      close();
-      closeWindow(APP);
-    });
-    return true;
+    },
+    keeps: ({ open, section }) => (section.startsWith('card:') ? null : { open, section }),
+    takes: ({ open, section }) => ({
+      open: typeof open === 'string' ? open : null,
+      section: typeof section === 'string' ? section : 'library',
+    }),
   });
 
   addContextMenu('.photos [data-photo]', ({ dataset }) =>
     isEditing() ? null : photoMenu(dataset.photo),
   );
+  addContextMenu('.photos .sidebar [data-action="photos:section"]', ({ dataset }) =>
+    dataset.value.startsWith('album:') ? null : tabRow('photos:section-tab', dataset.value),
+  );
+  onMiddleClick('.photos .photo', ({ dataset }) => runAction('photos:show-tab', dataset.photo));
+  onMiddleClick('.photos .sidebar [data-action="photos:section"]', ({ dataset }) =>
+    runAction('photos:section-tab', dataset.value),
+  );
   addContextMenu('.photos .sidebar [data-value^="album:"]', ({ dataset }) => {
     const id = dataset.value.slice(6);
     return (
+      tabRow('photos:section-tab', dataset.value) +
+      line +
       item('Rename…', 'photos:album-name', id) +
       item('Slideshow', 'photos:album-play', id) +
       line +
@@ -651,6 +730,9 @@ export function homePhotos() {
     actions: {
       'photos:refresh': pictures.refresh,
       'photos:show': show,
+      'photos:show-tab': (path) =>
+        !isCard() && newTab(APP, fresh({ section: state.section, query: state.query, open: path })),
+      'photos:section-tab': (id) => newTab(APP, fresh({ section: id })),
       'photos:pick': (path) => (state.chosen.size || isCard() ? pick(path) : show(path)),
       'photos:choose': (path) => pick(path),
       'photos:none': letGo,
@@ -734,9 +816,11 @@ export function homePhotos() {
       'photos:open': (path) => findHome().then(() => show(path)),
       /** The disk with this path is leaving. */
       'photos:leave': (path) => {
-        if (isCard() && path.endsWith(`:${valueNow()}`)) openSection('library');
-        if (!state.open?.startsWith(`${path}/`)) return;
-        state.open = null;
+        for (const { state: tab } of tabStates(APP)) {
+          if (kindNow(tab) === 'card' && path.endsWith(`:${valueNow(tab)}`))
+            Object.assign(tab, fresh());
+          if (tab.open?.startsWith(`${path}/`)) tab.open = null;
+        }
         draw();
       },
     },

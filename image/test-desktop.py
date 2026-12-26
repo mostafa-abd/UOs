@@ -329,6 +329,35 @@ def notes(machine):
     machine.close_all()
 
 
+def tabs(machine):
+    found = machine.page('''
+      const names = (app) => all(`.window[data-window="${app}"] .tab b`).map((tab) => tab.textContent);
+      const press = (node) => node.dispatchEvent(new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }));
+      act('window:open', 'notes');
+      await wait(800);
+      act('notes:new-with', 'First\\nin one tab');
+      await wait(800);
+      act('notes:new-with', 'Second\\nin another');
+      await wait(800);
+      press(all('.note-row').find((row) => row.innerText.includes('First')));
+      await wait(800);
+      const notes = names('notes');
+      act('tabs:step', '-1');
+      await wait(600);
+      const text = one('#note-text').innerText;
+      act('window:open', 'photos');
+      await wait(1000);
+      press(one('.photos .sidebar [data-value="favorites"]'));
+      await wait(800);
+      return { notes, text, photos: names('photos') };
+    ''')
+    machine.shot('tabs')
+    check('a middle click opens a note in a new tab', found['notes'] == ['Second', 'First'], found)
+    check('each tab has its own note', 'in another' in found['text'], found)
+    check('Photos has tabs', len(found['photos']) == 2, found)
+    machine.close_all()
+
+
 def drawing(machine):
     place = machine.page('''
       act('window:open', 'drawing');
@@ -610,7 +639,7 @@ def arabic(machine):
         machine.page(f"act('window:close', '{name}')")
 
 
-PARTS = [every_page, every_app, files, disk_image, notes, drawing, music, automations, words, emoji, right_click, services, airplane, activity, reach, arabic, locked, reports]
+PARTS = [every_page, every_app, files, disk_image, notes, tabs, drawing, music, automations, words, emoji, right_click, services, airplane, activity, reach, arabic, locked, reports]
 
 
 def main():

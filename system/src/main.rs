@@ -412,7 +412,7 @@ impl System {
             "storage.look" => storage::look(),
             // The user asked for it in Settings, with 7 to 365 days.
             "storage.tidy" => match number(0) {
-                days @ 7..=365 => run::run("date", &["--date", &format!("{days} days ago"), "+%Y-%m-%d"], 5).map(|day| files::empty_before(day.trim()).into()),
+                days @ 7..=365 => run::run("date", &["--date", &format!("{days} days ago"), "+%Y-%m-%d"], 5).map(|day| files::empty_before(day.trim(), days).into()),
                 _ => Err("Unknown request".into()),
             },
             "storage.twins" => storage::twins(|step| self.browser.event("storage", &step)),

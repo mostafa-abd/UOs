@@ -188,13 +188,31 @@ pub fn good_name(name: &str) -> Answer<&str> {
     Ok(name)
 }
 
+/// A name has at most so many bytes on the usual disks. An Arabic letter takes two of them.
+const LONGEST_NAME: usize = 255;
+
 /// "Plan.txt", then "Plan 2.txt" and so on.
 pub fn names(name: &str) -> impl Iterator<Item = String> + '_ {
+    names_up_to(name, LONGEST_NAME)
+}
+
+/// The same, where a name can have only so many bytes. Longer ones lose the end of their first part.
+fn names_up_to(name: &str, most: usize) -> impl Iterator<Item = String> + '_ {
     let (base, end) = match name.rfind('.') {
-        Some(at) if at > 0 => name.split_at(at),
+        // Something longer is no kind of file.
+        Some(at) if at > 0 && name.len() - at < 20 => name.split_at(at),
         _ => (name, ""),
     };
-    std::iter::once(name.to_owned()).chain((2..).map(move |count| format!("{base} {count}{end}")))
+    let first = if name.len() > most { fitting(base, "", end, most) } else { name.to_owned() };
+    std::iter::once(first).chain((2..).map(move |count| fitting(base, &format!(" {count}"), end, most)))
+}
+
+fn fitting(base: &str, number: &str, end: &str, most: usize) -> String {
+    let mut length = base.len().min(most.saturating_sub(number.len() + end.len()));
+    while !base.is_char_boundary(length) {
+        length -= 1;
+    }
+    format!("{}{number}{end}", &base[..length])
 }
 
 /// "Plan.txt" becomes "Plan 2.txt" when there is one already.
@@ -599,9 +617,25 @@ impl Bin {
         Ok(())
     }
 
+    /// Deletes everything in it. An item that stays keeps its note, so it can still be put back.
+    fn empty(&self, remove: &dyn Fn(&Path) -> std::io::Result<()>) -> std::io::Result<()> {
+        let mut result = Ok(());
+        for entry in fs::read_dir(self.files()).into_iter().flatten().flatten() {
+            result = remove(&entry.path()).and(result);
+        }
+        for entry in fs::read_dir(self.info()).into_iter().flatten().flatten() {
+            let item = entry.file_name().to_str().and_then(|name| name.strip_suffix(".trashinfo")).map(|name| self.files().join(name));
+            if item.is_none_or(|item| item.symlink_metadata().is_err()) {
+                result = fs::remove_file(entry.path()).or_else(|_| fs::remove_dir_all(entry.path())).and(result);
+            }
+        }
+        result
+    }
+
     /// Writes the note about an item under a name that is not taken, and returns note and place.
     fn note(&self, name: &str, text: &str) -> std::io::Result<(PathBuf, PathBuf)> {
-        for name in names(name) {
+        // The note has a longer name than the item, and it knows the right one.
+        for name in names_up_to(name, LONGEST_NAME - ".trashinfo".len()) {
             let (note, place) = (self.info().join(format!("{name}.trashinfo")), self.files().join(&name));
             // Never written through a link that is already there.
             match fs::File::create_new(&note) {
@@ -704,15 +738,41 @@ fn remove_all(path: &Path) -> std::io::Result<()> {
     fs::remove_dir_all(path).or_else(|_| vault::twin::remove(path).map_err(std::io::Error::other))
 }
 
-/// Deletes what was thrown away before `day`, such as "2026-11-25", and says how many items that
-/// were. Only in the home folder: other disks may belong to somebody else.
-pub fn empty_before(day: &str) -> u64 {
+#[derive(Debug, PartialEq)]
+enum Age {
+    New,
+    Old,
+    /// From before the Trash itself was made, so the clock was wrong then.
+    Impossible,
+}
+
+/// `written` is the moment when the note came to this disk, in seconds.
+fn age(written: i64, born: i64, now: i64, days: u64) -> Age {
+    match written {
+        written if written < born => Age::Impossible,
+        written if written < now - days as i64 * 24 * 3600 => Age::Old,
+        _ => Age::New,
+    }
+}
+
+/// Deletes what was thrown away before `day`, such as "2026-11-25", which was `days` days ago, and
+/// says how many items that were. Only in the home folder: other disks may belong to somebody else.
+pub fn empty_before(day: &str, days: u64) -> u64 {
     let bin = Bin::of_home();
+    let seconds = |time: std::time::SystemTime| time.duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs() as i64);
+    let born = bin.info().metadata().and_then(|about| about.created()).map_or(0, seconds);
+    let now = seconds(std::time::SystemTime::now());
     let mut gone = 0;
     for entry in fs::read_dir(bin.info()).into_iter().flatten().flatten() {
         let Some(name) = entry.file_name().to_str().and_then(|name| name.strip_suffix(".trashinfo")).map(str::to_owned) else { continue };
-        let is_old = read_note(&entry.path()).is_ok_and(|note| was_before(&note, day));
-        if is_old && good_trash_name(&name).is_ok() && remove(&bin.files().join(&name)).is_ok() {
+        let Ok(note) = read_note(&entry.path()) else { continue };
+        let age = entry.metadata().map_or(Age::New, |about| age(about.ctime(), born, now, days));
+        if age == Age::Impossible {
+            // Written again, it counts from today.
+            let _ = fs::write(entry.path(), note);
+            continue;
+        }
+        if age == Age::Old && was_before(&note, day) && good_trash_name(&name).is_ok() && remove(&bin.files().join(&name)).is_ok() {
             let _ = fs::remove_file(entry.path());
             gone += 1;
         }
@@ -783,11 +843,9 @@ pub fn trash_size() -> u64 {
 /// Empties every Trash. One that cannot be emptied does not keep the others full.
 pub fn empty_trash() -> Answer<Value> {
     let mut result = Ok(Value::Null);
-    for folder in Bin::all().iter().flat_map(|bin| [bin.files(), bin.info()]) {
-        for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
-            if let Err(error) = remove(&entry.path()) {
-                result = Err(why(error));
-            }
+    for bin in Bin::all() {
+        if let Err(error) = bin.empty(&remove) {
+            result = Err(why(error));
         }
     }
     result
@@ -1067,5 +1125,63 @@ mod tests {
     fn names_in_the_trash_survive_the_way_there_and_back() {
         let path = Path::new("/home/live/ملف 100%/a b.txt");
         assert_eq!(decode(&encode(path)), path);
+    }
+
+    #[test]
+    fn a_long_name_can_be_thrown_away() {
+        let top = std::env::temp_dir().join(format!("uos-long-names-{}", std::process::id()));
+        fs::create_dir_all(&top).unwrap();
+        let name = format!("{}.pdf", "\u{645}".repeat(123));
+        fs::write(top.join(&name), "x").unwrap();
+        let disk = disks::tests::pretend(top.clone());
+        for _ in 0..2 {
+            let gone = throw_away(&format!("/disk:{disk}/{name}")).unwrap();
+            let short = gone["name"].as_str().unwrap();
+            assert!(short.ends_with(".pdf") && short.len() <= 245);
+            put_back(short, Some(disk.into())).unwrap();
+            assert!(top.join(&name).exists(), "it gets its whole name back");
+            fs::copy(top.join(&name), top.join("other")).unwrap();
+            throw_away(&format!("/disk:{disk}/{name}")).unwrap();
+            fs::rename(top.join("other"), top.join(&name)).unwrap();
+        }
+        // The copy beside a file with a long name has room for its number.
+        assert!(free(&top, &name).file_name().unwrap().len() <= 255);
+        fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn a_name_is_cut_between_letters() {
+        let most = |name: &str, most| names_up_to(name, most).take(2).collect::<Vec<_>>();
+        assert_eq!(most("Plan.txt", 255), ["Plan.txt", "Plan 2.txt"]);
+        assert_eq!(most("مرحبا.txt", 11), ["مرح.txt", "مر 2.txt"]);
+        assert_eq!(most("no end but. a very long part of it", 12), ["no end but. ", "no end but 2"]);
+    }
+
+    #[test]
+    fn what_cannot_be_deleted_keeps_its_old_place() {
+        let top = std::env::temp_dir().join(format!("uos-empty-{}", std::process::id()));
+        let bin = Bin { folder: top.join("Trash"), ..Bin::of_home() };
+        bin.make().unwrap();
+        for name in ["a", "b"] {
+            let (_, place) = bin.note(name, "Path=x\nDeletionDate=2026-01-01T00:00:00\n").unwrap();
+            fs::write(place, name).unwrap();
+        }
+        fs::write(bin.info().join("lost.trashinfo"), "Path=x\n").unwrap();
+        bin.empty(&|path| if path.ends_with("b") { Err(std::io::ErrorKind::PermissionDenied.into()) } else { remove(path) }).unwrap_err();
+        let left = |folder: PathBuf| fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().file_name()).collect::<Vec<_>>();
+        assert_eq!((left(bin.files()), left(bin.info())), (vec!["b".into()], vec!["b.trashinfo".into()]));
+        bin.empty(&|path| remove(path)).unwrap();
+        assert!(left(bin.files()).is_empty() && left(bin.info()).is_empty());
+        fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn a_wrong_clock_does_not_empty_the_trash() {
+        let day = 24 * 3600;
+        let (born, now) = (20_000 * day, 20_100 * day);
+        assert_eq!(age(now - 40 * day, born, now, 30), Age::Old);
+        assert_eq!(age(now - 20 * day, born, now, 30), Age::New);
+        assert_eq!(age(born - 2000 * day, born, now, 30), Age::Impossible);
+        assert_eq!(age(born - 2000 * day, 0, now, 30), Age::Old, "a disk that does not know when it was made");
     }
 }

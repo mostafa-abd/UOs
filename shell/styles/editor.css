@@ -46,6 +46,25 @@
 ::highlight(editor-found-now) {
   background: light-dark(#ffb02e, #b87708);
 }
+/* The same text over a field, for the lines under wrong words. See shell/spelling.js. */
+.spelling-back {
+  position: absolute;
+  z-index: 1;
+  overflow: hidden;
+  color: transparent;
+  pointer-events: none;
+  user-select: none;
+  contain: strict;
+}
+.spelling-back > div {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+}
+::highlight(spelling) {
+  text-decoration: underline wavy light-dark(#e0352b, #ff6961);
+}
 /* While another field has the focus, the mark shows the match. */
 .editor-text:not(:focus)::selection {
   background: transparent;

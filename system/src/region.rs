@@ -164,9 +164,7 @@ fn tell_others(chosen: &Map<String, Value>, words: &[(String, String)], clock: O
     // Their translations come with the next update of each app.
     let mut languages: Vec<&str> = KINDS.iter().filter_map(|kind| chosen.get(*kind)?.as_str()?.split('_').next()).collect();
     languages.push("en");
-    languages.sort_unstable();
-    languages.dedup();
-    let _ = run("flatpak", &["config", "--user", "--set", "languages", &languages.join(";")], 20);
+    crate::store::set_languages(languages.into_iter().map(str::to_owned).collect());
 }
 
 #[cfg(test)]

@@ -4,8 +4,8 @@
 use crate::run::{run, Answer};
 use serde_json::{json, Value};
 
-const OUTPUT: &str = "@DEFAULT_AUDIO_SINK@";
-const INPUT: &str = "@DEFAULT_AUDIO_SOURCE@";
+pub const OUTPUT: &str = "@DEFAULT_AUDIO_SINK@";
+pub const INPUT: &str = "@DEFAULT_AUDIO_SOURCE@";
 /// Stands in when there is no sound card, and plays into nothing.
 const NOTHING: &str = "auto_null";
 
@@ -17,7 +17,7 @@ fn parse_volume(text: &str) -> Option<(u32, bool)> {
     Some(((value * 100.0).round() as u32, text.contains("[MUTED]")))
 }
 
-fn volume(of: &str) -> Value {
+pub fn volume(of: &str) -> Value {
     let text = run("wpctl", &["get-volume", of], 3).ok();
     match text.as_deref().and_then(parse_volume) {
         Some((volume, muted)) => json!({ "volume": volume, "muted": muted }),
@@ -52,11 +52,11 @@ pub fn dump() -> Answer<Vec<Value>> {
     serde_json::from_str(&text).map_err(|_| "The sound of this computer does not answer".into())
 }
 
-fn objects<'a>(dump: &'a [Value], kind: &'a str) -> impl Iterator<Item = &'a Value> {
+pub fn objects<'a>(dump: &'a [Value], kind: &'a str) -> impl Iterator<Item = &'a Value> {
     dump.iter().filter(move |object| object["type"].as_str().is_some_and(|name| name.strip_prefix("PipeWire:Interface:") == Some(kind)))
 }
 
-fn items(value: &Value) -> impl Iterator<Item = &Value> {
+pub fn items(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }
 
@@ -66,7 +66,7 @@ fn output_part(name: &str) -> Option<&str> {
 }
 
 /// Outputs or inputs, as Settings shows them. `key` is what `choose` takes.
-fn devices(dump: &[Value], inputs: bool) -> Vec<Value> {
+pub fn devices(dump: &[Value], inputs: bool) -> Vec<Value> {
     let (class, direction, default) = if inputs {
         ("Audio/Source", "Input", "default.audio.source")
     } else {
@@ -91,6 +91,8 @@ fn devices(dump: &[Value], inputs: bool) -> Vec<Value> {
         list.push(json!({
             "key": format!("node {}", node["id"]), "name": name, "used": props["node.name"] == *used,
             "plug": route.map(|route| &route["description"]),
+            // Some plugs tell when nothing is in them.
+            "empty": route.is_some_and(|route| route["available"] == "no"), "node": props["node.name"],
         }));
     }
     if !inputs {
@@ -137,6 +139,14 @@ pub fn choose(key: &str) -> Answer<Value> {
         _ => return Err("Unknown request".into()),
     }
     .map(|_| Value::Null)
+}
+
+/// Starts the programs for sound anew. Apps that play go on by themselves, most of them.
+pub fn start_again() -> Answer<()> {
+    let parts = ["wireplumber.service", "pipewire.service", "pipewire-pulse.service"];
+    // After too many starts in a short time systemd would refuse another one.
+    let _ = run("systemctl", &[&["--user", "reset-failed"][..], &parts].concat(), 5);
+    run("systemctl", &[&["--user", "restart"][..], &parts].concat(), 20).map(drop)
 }
 
 /// True while an app plays sound.

@@ -102,6 +102,16 @@ mesa-va-drivers
 # Runs the small scripts of video pages, for yt-dlp, which the user can fetch in the player
 quickjs
 
+# Finds words that are spelled wrong, in our apps and in those that ask Hunspell. 2.5 MB. Settings
+# gets the dictionaries of other languages when a keyboard for them is there.
+hunspell
+hunspell-ar
+hunspell-en-us
+# What words mean, without the internet: WordNet, English to Arabic, similar Arabic words. 12 MB.
+dict-wn
+dict-freedict-eng-ara
+mythes-ar
+
 # Networks, Bluetooth and sound
 network-manager
 # WireGuard is part of it. This adds the other kind of VPN file that providers give.

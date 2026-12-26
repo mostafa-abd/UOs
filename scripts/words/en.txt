@@ -161,3 +161,9 @@ writting=writing
 alot=a lot
 aswell=as well
 infact=in fact
+
+[wrong]
+# Many people write these, and they are mistakes all the same.
+definately belive recieve recieved grammer goverment happend everyones childrens childs infact seperate suprised theres theyre
+todays truely untill witten womans womens brough occured publically youve informations literatures alot aswell noone
+neccessary tommorow wierd accomodate embarass enviroment existance independant occurence persistant priviledge

@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 const MOST: usize = 200;
 const LONGEST_WORD: usize = 40;
 const LONGEST_TEXT: usize = 500;
-const MOST_LEARNED: usize = 500;
+const MOST_LEARNED: usize = 2000;
 /// So many letters may have come since the app told its text the last time.
 const FAST: usize = 3;
 

@@ -2,11 +2,12 @@
  * Replaces short words and puts wrong ones right while typing: here in our own apps, and by the
  * bridge in the others. One Backspace or ⌘Z right after it brings back what was written.
  */
-import { onPrefChange, prefs, setPref } from '../core/prefs.js';
+import { onPrefChange, prefs } from '../core/prefs.js';
 import { call, onSystem, system } from '../core/system.js';
 import { correctionAt, readWords } from '../data/correction.js';
 import { goodRules, replacementAt } from '../data/replacements.js';
 import { notify } from './notifications.js';
+import { addOwnWord } from './spelling.js';
 
 const TEXT = new Set(['text', 'search', '']);
 
@@ -15,7 +16,8 @@ const isProse = (target) => {
   const own = target.closest('[spellcheck]');
   return !own || own === document.documentElement || own.spellcheck;
 };
-const takesWords = (target) =>
+/** Whether people write sentences there. */
+export const takesWords = (target) =>
   isProse(target) &&
   (target.isContentEditable ||
     target.tagName === 'TEXTAREA' ||
@@ -75,10 +77,8 @@ async function readLists() {
   }
 }
 
-const MOST_LEARNED = 500;
 function learn(word) {
-  if (learned.has(word)) return;
-  setPref('ownWords', [...prefs.ownWords, word].slice(-MOST_LEARNED));
+  if (!learned.has(word)) addOwnWord(word);
 }
 
 /** Whether the correction is still right before the cursor. */
@@ -143,17 +143,13 @@ function send() {
   });
 }
 
-const setSpelling = () => (document.documentElement.spellcheck = prefs.spelling);
-
 const CORRECTING = ['correctWords', 'correctLanguages', 'ownWords'];
 const SENT = ['replaceText', 'replacements', 'replaceEverywhere', ...CORRECTING];
 
 export function initReplace() {
-  setSpelling();
   const failed = ({ message }) => notify('settings', 'Words are not corrected', message);
   if (prefs.correctWords) readLists().catch(() => {});
   onPrefChange((key) => {
-    if (key === 'spelling') setSpelling();
     if (CORRECTING.includes(key)) readLists().catch(failed);
   });
   document.addEventListener('input', onInput);

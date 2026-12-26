@@ -51,6 +51,14 @@ pub fn file(language: &str) -> Answer<String> {
     std::fs::read_to_string(format!("{FOLDER}/{language}.txt")).map_err(|_| "The words of this language are missing".into())
 }
 
+/// Words that people write often and that the dictionaries of Debian lack, see spelling.rs.
+pub fn more(language: &str) -> Answer<String> {
+    if !LANGUAGES.contains(&language) {
+        return Err("Unknown request".into());
+    }
+    std::fs::read_to_string(format!("{FOLDER}/{language}-more.txt")).map_err(|_| "The words of this language are missing".into())
+}
+
 /// What is the same for people in a hurry: every alef, and ه with ة, ى with ي at the end.
 fn fold(word: &str) -> impl Iterator<Item = char> + '_ {
     let mut letters = word.chars().peekable();
@@ -202,6 +210,20 @@ impl Words {
 
     pub fn learn(&mut self, word: &str) {
         self.learned.insert(word.to_owned());
+    }
+
+    fn list_of(&self, word: &str) -> Option<&List> {
+        if word.starts_with(is_arabic) { self.arabic.as_ref() } else { self.english.as_ref() }
+    }
+
+    /// What a word should be when the mistake is clear. A capital letter makes it a name.
+    pub fn right(&self, word: &str) -> Option<String> {
+        self.list_of(word)?.right(word).filter(|right| right != word)
+    }
+
+    /// How frequent a word is: 0 is the most frequent one.
+    pub fn rank(&self, word: &str) -> Option<u32> {
+        self.list_of(word)?.rank(word)
     }
 
     /// `before` is the text up to the cursor.

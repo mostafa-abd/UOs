@@ -64,6 +64,8 @@ function newBack(field) {
   const back = document.createElement('div');
   back.className = 'editor-text editor-marks';
   back.dataset.extra = '';
+  // A translated copy has other letters, and the marks would be in the wrong place.
+  back.translate = false;
   back.setAttribute('aria-hidden', 'true');
   field.before(back);
   return back;

@@ -456,6 +456,13 @@ Each kind of thing has a folder of its own, as `system/src/save_places.rs` and `
 - Older versions put screenshots on the desktop. They are counted by their exact names, and moved only when the user says so.
 - Downloads can be sorted by kind (`downloads.rs`). It is off at first. While it is on, the kernel tells about new files, and one that is empty or still growing waits.
 
+### Sound Check
+
+`apps/sound-check.js` asks one question at a time, and `data/sound-check.js` knows what can be wrong and in which order. `sound_check.rs` looks at everything at once and changes nothing: the chosen device, its plug, its volume, apps that play to another device, the mode of Bluetooth headphones, and whether PipeWire answers.
+
+- Something is only changed after a click, and each change keeps how it was, so it can be undone until the desktop starts again. A device that was tried and not heard is left again by itself.
+- The test of the microphone listens for five seconds without the filters of the browser. The microphone is closed before the recording is played, and also when somebody leaves the page. The recording is only in the memory of the page.
+
 ### Camera and microphone
 
 Camera and Voice Recorder are part of the page (`apps/camera.js`, `apps/voice.js`), so nothing starts for them before they are opened. Brave shows the camera and records.
@@ -506,7 +513,9 @@ They lie in a layer of the desktop, below all windows (`shell/stickies.js`), and
 
 ### Dictionary and Weather
 
-Both ask services on the internet that need no account, through `web.fetch`, and name them in the window. The meanings of words come from Wiktionary, the translations from the machine of MyMemory, and the weather from MET Norway. A text is only sent when the user presses Translate, in pieces of at most 450 bytes. Everything that comes back is treated as text and never as a page.
+Many words are known without the internet. `lookup.rs` finds them in the files of three packages from Debian: WordNet for English, FreeDict from English to Arabic, which is also read the other way round, and a list of similar Arabic words. It searches the files on the disk and keeps nothing in the memory. **Look Up** in the menu of a word asks only there.
+
+Everything else comes from services on the internet that need no account, through `web.fetch`, and the window names them. The meanings of words come from Wiktionary, the translations from the machine of MyMemory, and the weather from MET Norway. A text is only sent when the user presses Translate, in pieces of at most 450 bytes. Everything that comes back is treated as text and never as a page.
 
 ### Fonts
 
@@ -559,6 +568,9 @@ Drawing has one picture with up to eight layers, fewer on a small computer or fo
 - `shell/replace.js` hears what is typed in the apps of the desktop, and `replace.rs` does the same for other apps as an input method: the app tells what stands before the cursor and takes text in return. Fields for passwords, addresses and commands are left alone, and nothing that is typed is kept.
 - **Correction** (`data/correction.js`, `correct.rs`) changes a word when it ends, and only when it is one small step away from a frequent word: another alef, ه for ة or ى for ي at the end, a doubled letter, two letters in the wrong order, or the key beside the right one. What must not be changed although it is so near (other right words, Egyptian Arabic, names, and mistakes with two possible corrections) was found out beforehand and is in `shell/words`. `scripts/words.py` makes these lists, about 1.1 MB for Arabic and 0.1 MB for English. They are only in the memory while the switch is on.
 - Both programs are tested with the same mistakes and right words, in `tests/words`.
+- **Spelling** (`shell/spelling.js`, `data/spelling.js`, `spelling.rs`) puts a red line under wrong words where people write sentences. Fields for addresses, code, passwords and commands have none. A text field cannot mark parts of its text, so the same text lies over it, transparent, and only its lines show. Of a long text only the paragraphs that can be seen are copied. It looks a moment after the last key, and asks the bridge only about words it has not judged yet.
+- The bridge asks Hunspell with the dictionaries of Debian, adds what `shell/words/*-more.txt` knows (names, new words, the Arabic of every day) and what Correction calls a clear mistake. Hunspell ends two minutes after the last question. The languages are those of the keyboards. Arabic and English are in the image, and Settings gets the others with `extras.rs`.
+- Words of one's own are a choice of the desktop. The bridge copies them to the lists of Enchant and Hunspell, and links the dictionaries there, so apps with GTK and Qt know both. Apps from Flathub get their languages from Flatpak. Brave checks web pages with its own dictionary, which knows English and no Arabic, and neither it nor the programs of Office read the own words.
 
 ### Displays, pointer and time without use
 

@@ -43,8 +43,14 @@ export function whyNot(name, camera) {
 
 const wait = (time) => new Promise((done) => setTimeout(done, time));
 
-/** Turns the camera or the microphone on. An error has `why`, see `whyNot`. */
-export async function openStream(app, { camera = false, microphone = false, device = '' }) {
+/**
+ * Turns the camera or the microphone on. An error has `why`, see `whyNot`. A `plain` sound is not
+ * made louder or cleaner by the browser.
+ */
+export async function openStream(
+  app,
+  { camera = false, microphone = false, device = '', plain = false },
+) {
   users.set(app, { camera, microphone });
   const wish = {
     video: camera && {
@@ -52,7 +58,10 @@ export async function openStream(app, { camera = false, microphone = false, devi
       height: { ideal: 1080 },
       ...(device && { deviceId: { ideal: device } }),
     },
-    audio: microphone && { echoCancellation: false },
+    audio: microphone && {
+      echoCancellation: false,
+      ...(plain && { autoGainControl: false, noiseSuppression: false }),
+    },
   };
   const ask = () => navigator.mediaDevices.getUserMedia(wish);
   try {

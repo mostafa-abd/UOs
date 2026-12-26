@@ -790,6 +790,61 @@
 .check-step[data-state='bad'] > i {
   background: var(--warn);
 }
+/* One question of the Sound Check at a time */
+.sound-step {
+  padding: 18px 20px;
+}
+.sound-step > h2 {
+  font-size: 17px;
+}
+.sound-step > p {
+  margin-top: 5px;
+  color: var(--text-soft);
+}
+.sound-step .setting {
+  padding-inline: 0;
+}
+.sound-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.sound-sides {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+.sound-sides i {
+  flex: 1;
+  padding: 11px;
+  border-radius: 10px;
+  background: var(--control);
+  color: var(--text-soft);
+  font-style: normal;
+  text-align: center;
+}
+.sound-sides .on {
+  background: var(--accent);
+  color: #fff;
+}
+.sound-level {
+  height: 8px;
+  margin: 14px 0 6px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--control);
+}
+.sound-level i {
+  display: block;
+  height: 100%;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+.sound-level.on i {
+  transform: scaleX(var(--level, 0));
+  background: var(--good, #30b158);
+}
 .speed {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;

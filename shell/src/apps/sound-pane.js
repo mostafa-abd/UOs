@@ -63,7 +63,16 @@ const menu = (name, devices) =>
   );
 
 export function soundPane() {
-  const head = intro('sound', 'Where sound comes from, and how loud it is.') + problem(error);
+  const head =
+    intro('sound', 'Where sound comes from, and how loud it is.') +
+    problem(error) +
+    group(
+      row(
+        'Something is wrong?',
+        button('settings:open', 'sound-check', 'Sound Check…'),
+        'Finds out why you hear nothing, or why others do not hear you',
+      ),
+    );
   if (!sound) return error ? head : head + group(LOOKING);
   const { outputs, inputs, input } = sound;
   const apps = appSliders();

@@ -8,6 +8,7 @@ import { initRunDialog } from './run-dialog.js';
 import { initSaver } from './saver.js';
 import { initScreenTools } from './screen-tools.js';
 import { initSnap } from './snap.js';
+import { initSpelling } from './spelling.js';
 import { initWallpaperTime } from './wallpaper-time.js';
 import { initWindowKeys } from './window-keys.js';
 
@@ -20,6 +21,7 @@ export function initHelpers() {
   initRunDialog();
   initInsertPanel();
   initReplace();
+  initSpelling();
   initScreenTools();
   initWallpaperTime();
   initSaver();

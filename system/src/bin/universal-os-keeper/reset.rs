@@ -28,7 +28,7 @@ const FRESH: u64 = 3600;
 const TRIES: u64 = 3;
 /// Hidden, but made by the user, so it counts as files. Whoever keeps such things at a new place
 /// adds it here.
-const MADE: [&str; 27] = [
+const MADE: [&str; 28] = [
     ".local/share/Trash",
     ".local/share/universal-os/desktop/notes.json",
     ".local/share/universal-os/desktop/reminders.json",
@@ -68,6 +68,8 @@ const MADE: [&str; 27] = [
     ".local/share/universal-os/app-homes",
     // Passwords that apps have saved.
     ".local/share/universal-os/secrets",
+    // Words that somebody added to the dictionary of an app.
+    ".config/enchant",
 ];
 const OF_THE_COMPUTER: [&str; 10] = [
     "/etc/NetworkManager/system-connections",

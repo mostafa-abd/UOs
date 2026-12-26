@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Makes shell/words/ar.txt and en.txt, the lists for correcting words while writing.
+"""Makes shell/words/ar.txt and en.txt, the lists for correcting words while writing, and
+ar-more.txt and en-more.txt, the words that many people write and that the dictionary lacks.
 
 Usage: words.py ar|en FREQUENCIES HUNSPELL DICTIONARY
   FREQUENCIES  large_ar.msgpack.gz or large_en.msgpack.gz of wordfreq 3.1.1
@@ -28,6 +29,8 @@ FOR_SLIPS = {'ar': 455, 'en': 500}
 # So much more frequent has the better of two corrections to be.
 CLEARLY = 70
 SHORTEST_SLIP = 5
+# A word that is this frequent is no mistake only because the dictionary lacks it.
+FOR_MORE = 640
 
 
 def frequencies(path):
@@ -123,6 +126,23 @@ def unknown(words, hunspell, dictionary):
     return set(answer.stdout.decode().split())
 
 
+def more_words(language, often, wrong, leave, typos, hunspell, dictionary):
+    """Names, dialect and new words: what the spelling lets pass although hunspell does not know it."""
+    rare = {word for word in wrong if often[word] < FOR_MORE and word not in typos}
+    if language == 'en':
+        # A word that only lacks its capital letter is wrong, and so is "didn" without its end.
+        rare = {word for word in rare if "'" not in word and f"{word}'t" not in often}
+        for change in (str.capitalize, str.upper):
+            changed = unknown({change(word) for word in rare}, hunspell, dictionary)
+            rare = {word for word in rare if change(word) in changed}
+        return rare
+    right = set(often) - wrong
+    folds = {fold(word) for word in right}
+    # Two words without the space between them: لايعرف.
+    is_joined = lambda word: len(word) > 4 and word[:2] in ('لا', 'ما') and word[2:] in right
+    return {word for word in rare if word in leave or fold(word) not in folds and not is_joined(word)}
+
+
 def main(language, path, hunspell, dictionary):
     near = neighbours(ROWS[language])
     letters = re.compile('[\u0621-\u063a\u0641-\u064a]+' if language == 'ar' else "[a-z]+(?:'[a-z]+)?")
@@ -133,6 +153,7 @@ def main(language, path, hunspell, dictionary):
     pairs = dict(line.split('=') for line in kinds['pairs'].split('\n') if line)
 
     wrong = unknown(often, hunspell, dictionary)
+    typos = {*pairs, *kinds['wrong'].split()}
     known = {word: rare for word, rare in often.items() if word not in wrong and word not in pairs}
 
     # Alef with or without its hamza, and the ends of words.
@@ -190,6 +211,12 @@ def main(language, path, hunspell, dictionary):
     ]
     file = here.parent / f'shell/words/{language}.txt'
     file.write_text('\n'.join(lines) + '\n', 'utf-8', newline='\n')
+    more = more_words(language, often, wrong, set(leave), typos, hunspell, dictionary)
+    if language == 'ar':
+        more |= unknown(set(kinds['leave'].split()), hunspell, dictionary)
+    more = sorted(more, key=lambda word: (often.get(word, FOR_MORE), word))
+    (file.parent / f'{language}-more.txt').write_text(' '.join(more) + '\n', 'utf-8', newline='\n')
+    print(f'{len(more)} more words')
     print(f'{file}: {len(order)} words, {len(leave)} to leave, {len(pairs)} pairs, {file.stat().st_size / 1024:.0f} KB')
 
 

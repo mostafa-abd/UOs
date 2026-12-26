@@ -63,11 +63,11 @@ export function problemWith({ name, user, password, again, host }) {
   if (/[:,=\\"]/.test(name) || name.trim().length > 64)
     return 'The name is too long or contains a character that cannot be used.';
   if (!/^[a-z]([a-z0-9-]{0,29}[a-z0-9])?$/.test(user))
-    return 'The account name may contain only small English letters, numbers and dashes, and must begin with a letter.';
+    return 'The account name may contain only lowercase English letters, numbers and dashes, and must begin with a letter.';
   if (['root', 'live', 'guest'].includes(user))
     return 'This account name is reserved for the system.';
   if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(host))
-    return 'The computer name may contain only small English letters, numbers and dashes.';
+    return 'The computer name may contain only lowercase English letters, numbers and dashes.';
   return problemWithPassword(password, again);
 }
 

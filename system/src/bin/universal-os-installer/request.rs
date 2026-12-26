@@ -71,7 +71,7 @@ fn good_host(host: &str) -> Answer<()> {
         && !host.starts_with('-')
         && !host.ends_with('-')
         && host.bytes().all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'-');
-    if good { Ok(()) } else { Err("The computer name may contain only small English letters, numbers and dashes".into()) }
+    if good { Ok(()) } else { Err("The computer name may contain only lowercase English letters, numbers and dashes".into()) }
 }
 
 /// Such as "ar" or "pt-br". The shell stays in English when it has no file for it.

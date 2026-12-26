@@ -144,7 +144,7 @@ const isItemKept = ({ kind, id, from }) => {
 function roomNote({ required, available, fits }) {
   if (fits)
     return '<p class="setting-note">There is enough space for everything that you keep.</p>';
-  return `<p class="setting-problem" role="alert">There is not enough space, so the installation cannot start. ${sizeOf(required - available)} more are required. Switch off something below, or go back and keep fewer files and programs.</p>`;
+  return `<p class="setting-problem" role="alert">There is not enough space, so the installation cannot start. ${sizeOf(required - available)} more are required. Turn off something below, or go back and keep fewer files and programs.</p>`;
 }
 
 /** Below the last question: what is required, what is available, and what takes the most. */
@@ -190,7 +190,7 @@ function switchLarge(key) {
 
 /** Every partition with what happens to it, below the choice of the disk. */
 export function windowsPart() {
-  if (move.busy) return group(value('Windows is getting its place back…', ''));
+  if (move.busy) return group(value('Windows is being restored…', ''));
   if (move.problem) return `<p class="setting-problem" role="alert">${esc(move.problem)}</p>`;
   if (!move.looked) return group(value('Looking at the partitions…', ''));
   const all = windowsIn(move.looked);
@@ -247,7 +247,7 @@ async function goBack() {
   forgetMove();
   await refresh();
   // The list of the disks was read again, and this has to stay on the page.
-  move.problem = problem || 'Windows has its place back. You can restart the computer now.';
+  move.problem = problem || 'Windows was restored. You can restart the computer now.';
   draw();
 }
 
@@ -304,7 +304,7 @@ function keptBytes() {
 export const movePages = {
   files: () => ({
     title: 'Files That You Keep',
-    text: 'Everything is kept unless you switch it off. After the first start, these files are moved to your home folder.',
+    text: 'Everything is kept unless you turn it off. After the first start, these files are moved to your home folder.',
     html:
       groupsOf(list())
         .map(
@@ -317,7 +317,7 @@ export const movePages = {
       (closedFiles()
         ? '<p class="setting-note">Some files are stored only on the internet, for example in OneDrive, or in a form that only Windows can open. Start Windows, download them there, and then start this installer again. Otherwise they are not moved.</p>'
         : '') +
-      '<p class="setting-note">What you switch off remains in Windows for now, and is deleted when you remove Windows at the end.</p>',
+      '<p class="setting-note">What you turn off remains in Windows for now, and is deleted when you remove Windows at the end.</p>',
     next: 'Continue',
   }),
 

@@ -287,7 +287,7 @@ pub fn can_replace(disk: &Disk, table: &Value, start: &[u8], uefi: bool) -> Answ
 }
 
 pub const CHANGED: &str = "The chosen disk has changed. Open the list of disks again";
-pub const LOCKED: &str = "Windows on this disk is encrypted with BitLocker. Switch off BitLocker or Device Encryption in the settings of Windows, wait until this is complete, and shut down Windows";
+pub const LOCKED: &str = "Windows on this disk is encrypted with BitLocker. Turn off BitLocker or Device Encryption in the settings of Windows, wait until this is complete, and shut down Windows";
 
 /// What the page shows about a disk.
 pub fn describe(disk: &Disk) -> Value {
